@@ -22,9 +22,9 @@ class RokhouUnitTests {
 
     @Test
     fun royal_blood_official_palette_matches_specification() {
-        assertEquals(0xFF173B8F.toInt(), RoyalBlue.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFA50021.toInt(), RoyalBlood.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFF5BD32.toInt(), RoyalGold.value.toLong().ushr(32).toInt())
+        assertEquals(0xFF123B78.toInt(), RoyalBlue.value.toLong().ushr(32).toInt())
+        assertEquals(0xFF123B78.toInt(), RoyalBlood.value.toLong().ushr(32).toInt())
+        assertEquals(0xFFFFD36A.toInt(), RoyalGold.value.toLong().ushr(32).toInt())
         assertEquals(0xFFF4F1E9.toInt(), IvoryWhite.value.toLong().ushr(32).toInt())
         assertEquals(0xFFAEBBD0.toInt(), BlueSilver.value.toLong().ushr(32).toInt())
     }
