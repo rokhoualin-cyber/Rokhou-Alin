@@ -609,7 +609,7 @@ class RokhouRepairsVerificationTest {
     }
 
     @Test
-    fun multi_subscription_sync_preserves_existing_active_subscriptions_and_media3_candidates() = runBlocking {
+    fun subscription_switching_keeps_only_the_latest_selected_source_active_and_media3_candidates() = runBlocking {
         val repo = SubscriptionRepository(context, db.dao())
         val sub1 = repo.saveSubscription(
             name = "Sub Un",
@@ -630,7 +630,7 @@ class RokhouRepairsVerificationTest {
         val all = db.dao().observeSubscriptions().first()
         val s1 = all.first { it.id == sub1 }
         val s2 = all.first { it.id == sub2 }
-        assertTrue("First active subscription must stay active when adding a second one", s1.isActive)
+        assertFalse("Previous source remains saved but is no longer active", s1.isActive)
         assertTrue(s2.isActive)
         assertFalse(s1.isDefault)
         assertTrue(s2.isDefault)
