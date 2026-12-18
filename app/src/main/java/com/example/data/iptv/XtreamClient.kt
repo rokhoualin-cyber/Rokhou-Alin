@@ -188,32 +188,29 @@ internal inline fun <T> executeWithTransientRetry(
     request: Request,
     block: (Response) -> T
 ): T {
-    var lastTimeout: SocketTimeoutException? = null
-    for (attempt in 0..1) {
+    var lastRetryable: IOException? = null
+    for (attempt in 0..2) {
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt == 0 && (resp.code == 429 || resp.code in 500..599)) {
-                    if (resp.code == 429) {
-                        val retrySec = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 1L)
-                        val delayMs = (retrySec?.times(1000L) ?: 150L).coerceAtMost(250L)
-                        if (delayMs > 0L) {
-                            runCatching { Thread.sleep(delayMs) }
-                        }
-                    }
+                if (attempt < 2 && (resp.code == 429 || resp.code in 500..599)) {
+                    val retrySec = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 2L)
+                    val delayMs = (retrySec?.times(1000L) ?: (350L * (attempt + 1))).coerceAtMost(2_000L)
+                    if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
                 }
                 return block(resp)
             }
+        } catch (e: UnknownHostException) {
+            lastRetryable = e
+            if (attempt == 2) throw e
+            Thread.sleep(700L * (attempt + 1))
         } catch (e: SocketTimeoutException) {
-            if (attempt == 0) {
-                lastTimeout = e
-            } else {
-                throw e
-            }
+            lastRetryable = e
+            if (attempt == 2) throw e
+            Thread.sleep(500L * (attempt + 1))
         }
     }
-    if (lastTimeout != null) throw lastTimeout
-    return client.newCall(request).execute().use(block)
+    throw lastRetryable ?: IOException("Échec réseau temporaire")
 }
 
 internal inline fun <T> executeWithUaAndTransientRetry(
