@@ -30,6 +30,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Cache Gradle distributions and dependency artifacts between workflow runs.
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -59,6 +63,24 @@ jobs:
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+
+      # Download the wrapper distribution before the build, retrying transient network failures.
+      - name: Warm Gradle wrapper with retry
+        shell: bash
+        run: |
+          set -u
+          for attempt in 1 2 3 4; do
+            if ./gradlew --no-daemon --version; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 4 ]]; then
+              delay=$((attempt * 10))
+              echo "Gradle download failed; retrying in ${delay}s (attempt ${attempt}/4)."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle wrapper could not be downloaded after 4 attempts."
+          exit 1
 
       - name: Clean and assemble installable debug APK
         id: assemble
