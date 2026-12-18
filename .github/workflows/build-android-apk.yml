@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: rokhou-digital-pro-android-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   ANDROID_HOME: /usr/local/lib/android/sdk
   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -41,6 +45,8 @@ jobs:
           "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt"
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      # Debug signing is retained for compatibility with the current AI Studio workflow.
+      # A stable release keystore must be configured before promising in-place app upgrades.
       - name: Create local debug signing key
         run: |
           keytool -genkeypair -v \
@@ -54,17 +60,27 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Assemble installable debug APK
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Clean and assemble installable debug APK
+        id: assemble
+        run: ./gradlew --no-daemon clean assembleDebug
 
-      - name: Run unit tests (diagnostic; does not block APK delivery)
-        continue-on-error: true
+      - name: Run unit tests (blocking)
         run: ./gradlew --no-daemon testDebugUnitTest
 
       - name: Upload APK
+        if: always() && steps.assemble.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: ROKHOU-DIGITAL-PRO-debug-apk
+          name: ROKHOU-DIGITAL-PRO-debug-${{ github.run_number }}-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROKHOU-DIGITAL-PRO-test-reports-${{ github.run_number }}-${{ github.sha }}
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
           retention-days: 14
