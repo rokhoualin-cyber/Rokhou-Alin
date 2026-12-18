@@ -68,7 +68,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]))
+@Config(sdk = [35])
 class RokhouRepairsVerificationTest {
 
     private lateinit var context: Context
@@ -686,7 +686,7 @@ class RokhouRepairsVerificationTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w840dp-h720dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w840dp-h720dp-xhdpi")
 class RokhouRepairsUiVerificationTest {
 
     @get:Rule
