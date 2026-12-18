@@ -95,6 +95,9 @@ import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.CrimsonRich
 import com.example.ui.theme.IvoryWhite
 import com.example.ui.theme.RoyalBlood
+import com.example.ui.theme.RoyalBlue
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBlueMid
 import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.RoyalGradients
 import com.example.ui.theme.SilverBorder
@@ -177,7 +180,7 @@ fun RoyalBackdropLayer(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF2456C7), Color(0xFF315BA0), Color(0xFF7652D6))
+                    listOf(RoyalBlueDeep, RoyalBlue, RoyalBlood)
                 )
             )
     ) {
@@ -207,9 +210,9 @@ fun RoyalBackdropLayer(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            CinemaNoir.copy(alpha = 0.62f),
-                            CinemaObsidian.copy(alpha = 0.72f),
-                            CinemaNoir.copy(alpha = 0.90f)
+                            RoyalBlueDeep.copy(alpha = 0.26f),
+                            RoyalBlueMid.copy(alpha = 0.34f),
+                            RoyalBlood.copy(alpha = 0.40f)
                         )
                     )
                 )
@@ -220,7 +223,7 @@ fun RoyalBackdropLayer(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            CrimsonRich.copy(alpha = 0.22f),
+                            RoyalBlueMid.copy(alpha = 0.18f),
                             Color.Transparent
                         )
                     )
