@@ -216,18 +216,14 @@ class SubscriptionRepository(
 
         val now = System.currentTimeMillis()
         // Never replace or disrupt an existing working subscription when a brand-new subscription fails validation
-        val nextIsActive = when {
-            existing != null -> existing.isActive
-            !verifyBeforeSave -> allExisting.isEmpty() || setDefault
-            !test.success && allExisting.isNotEmpty() -> false
-            else -> true
-        }
-        val nextIsDefault = when {
-            existing != null -> setDefault || existing.isDefault
-            allExisting.isEmpty() -> true
-            !verifyBeforeSave -> setDefault
-            !test.success -> false
-            else -> true
+        // Keep the newest user-added subscription selectable even when the provider
+        // is temporarily unreachable during validation. The network error remains visible
+        // in status/lastError; it must not silently deactivate the newly added source.
+        val nextIsActive = if (existing != null) existing.isActive else true
+        val nextIsDefault = if (existing != null) {
+            setDefault || existing.isDefault
+        } else {
+            true
         }
 
         val entity = SubscriptionEntity(
