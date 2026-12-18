@@ -145,7 +145,7 @@ fun RoyalBackdropLayer(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(IvoryWhite, Color(0xFFE7E1D3), Color(0xFFDCDDE3))
+                        listOf(Color(0xFFEAF3FF), Color(0xFFDCE8FF), Color(0xFFEAE3FF))
                     )
                 )
         ) {
@@ -177,7 +177,7 @@ fun RoyalBackdropLayer(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF10090E))
+                    listOf(Color(0xFF2456C7), Color(0xFF315BA0), Color(0xFF7652D6))
                 )
             )
     ) {
@@ -200,7 +200,7 @@ fun RoyalBackdropLayer(
                 )
             }
         }
-        // Soft cinematic noir + deep crimson ambient veil
+        // Soft royal-blue and purple ambient veil
         Box(
             modifier = Modifier
                 .fillMaxSize()
