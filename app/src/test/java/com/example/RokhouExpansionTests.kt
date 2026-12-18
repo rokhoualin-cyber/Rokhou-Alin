@@ -178,7 +178,7 @@ class RokhouExpansionUnitTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35]))
 class RokhouExpansionServicesAndDbTest {
 
     @Test
@@ -416,7 +416,7 @@ class RokhouExpansionServicesAndDbTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [35]), qualifiers = "w411dp-h891dp-xxhdpi")
 class RokhouExpansionUiTests {
 
     @get:Rule
@@ -607,7 +607,7 @@ class RokhouExpansionUiTests {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [35]), qualifiers = "w411dp-h891dp-xxhdpi")
 class RokhouExpansionMainNavTest {
 
     @get:Rule
