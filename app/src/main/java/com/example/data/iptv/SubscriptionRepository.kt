@@ -204,12 +204,6 @@ class SubscriptionRepository(
         }
         val encryptedPass = CredentialVault.encrypt(effectivePassword)
 
-        val sourceIdentityChanged = existing != null && (
-            existing.type != type.name ||
-                !existing.serverUrl.equals(trimmedUrl, ignoreCase = true) ||
-                existing.username != trimmedUser ||
-                !existing.macAddress.equals(normalizedMac, ignoreCase = true)
-            )
         // Keep the previously imported catalog until a sync from the changed source succeeds.
         // Updating credentials or a URL must never erase the user's working cache on save.
         val now = System.currentTimeMillis()
