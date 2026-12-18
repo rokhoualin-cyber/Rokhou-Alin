@@ -10,13 +10,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val RoyalBloodDarkScheme = darkColorScheme(
-    primary = CrimsonDeep,
+    primary = RoyalBlue,
     onPrimary = SilverCrisp,
     primaryContainer = CinemaSurfaceElevated,
     onPrimaryContainer = SilverCrisp,
-    secondary = CrimsonGlow,
-    onSecondary = SilverCrisp,
-    secondaryContainer = CrimsonSoft,
+    secondary = RoyalGold,
+    onSecondary = CinemaNoir,
+    secondaryContainer = RoyalGoldSubtle,
     onSecondaryContainer = SilverCrisp,
     tertiary = SubtleGold,
     onTertiary = CinemaNoir,
@@ -28,19 +28,19 @@ private val RoyalBloodDarkScheme = darkColorScheme(
     onSurfaceVariant = SilverText,
     outline = SilverBorder,
     outlineVariant = SilverSurfaceSubtle,
-    error = RoyalBloodBright,
+    error = Color(0xFFCF6679),
     onError = SilverCrisp
 )
 
 private val RoyalBloodLightScheme = lightColorScheme(
-    primary = CrimsonDeep,
+    primary = RoyalBlue,
     onPrimary = IvoryWhite,
     primaryContainer = IvoryLightSurface,
     onPrimaryContainer = CinemaNoir,
-    secondary = CrimsonRich,
+    secondary = RoyalGoldDeep,
     onSecondary = IvoryWhite,
-    secondaryContainer = CrimsonSoft,
-    onSecondaryContainer = CrimsonDeep,
+    secondaryContainer = RoyalGoldSubtle,
+    onSecondaryContainer = RoyalBlueDeep,
     tertiary = SubtleGold,
     onTertiary = CinemaNoir,
     background = IvoryWhite,
@@ -50,7 +50,7 @@ private val RoyalBloodLightScheme = lightColorScheme(
     surfaceVariant = ColorTokens.IvoryCardLight,
     onSurfaceVariant = Color(0xFF424856),
     outline = SilverMuted,
-    error = CrimsonDeep,
+    error = Color(0xFFB3261E),
     onError = IvoryWhite
 )
 
@@ -59,11 +59,11 @@ private object ColorTokens {
 }
 
 val RokhouShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 @Composable
