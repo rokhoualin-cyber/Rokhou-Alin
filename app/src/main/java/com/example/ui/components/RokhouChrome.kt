@@ -177,7 +177,7 @@ fun RoyalBackdropLayer(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF10090E))
+                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF102744))
                 )
             )
     ) {
@@ -200,16 +200,16 @@ fun RoyalBackdropLayer(
                 )
             }
         }
-        // Soft cinematic noir + deep crimson ambient veil
+        // Soft cinematic midnight-blue veil with restrained champagne-gold ambience
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            CinemaNoir.copy(alpha = 0.62f),
-                            CinemaObsidian.copy(alpha = 0.72f),
-                            CinemaNoir.copy(alpha = 0.90f)
+                            CinemaNoir.copy(alpha = 0.48f),
+                            CinemaObsidian.copy(alpha = 0.64f),
+                            CinemaNoir.copy(alpha = 0.82f)
                         )
                     )
                 )
@@ -220,7 +220,7 @@ fun RoyalBackdropLayer(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            CrimsonRich.copy(alpha = 0.22f),
+                            RoyalGold.copy(alpha = 0.075f),
                             Color.Transparent
                         )
                     )
@@ -309,7 +309,7 @@ fun WallpaperLibrarySheet(
             }
 
             Text(
-                "Bibliothèque Royal Blood de ${WallpaperCatalog.wallpapers.size} fonds répartis par rubriques, avec décodage mémoire optimisé.",
+                "Bibliothèque ROKHOU GOLDEN de ${WallpaperCatalog.wallpapers.size} fonds répartis par rubriques, avec décodage mémoire optimisé.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = SilverMuted
             )
@@ -595,18 +595,25 @@ fun RoyalGlassCard(
     content: @Composable () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val borderBrush = when {
-        isFocused -> Brush.linearGradient(listOf(SubtleGold, CrimsonGlow))
-        highlightCrimson -> Brush.linearGradient(listOf(CrimsonGlow.copy(alpha = 0.85f), SubtleGold.copy(alpha = 0.35f)))
-        else -> Brush.linearGradient(listOf(SilverBorder, Color.Transparent))
-    }
+    val borderBrush = Brush.linearGradient(
+        listOf(RoyalGold.copy(alpha = if (isFocused) 0.90f else 0.24f), Color.Transparent)
+    )
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (highlightCrimson) RoyalGradients.BloodAccentCard else RoyalGradients.GlassCard)
-            .border(if (isFocused) 1.6.dp else 1.dp, borderBrush, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (highlightCrimson) RoyalGradients.BloodAccentCard
+                else Brush.verticalGradient(
+                    listOf(Color(0x66172B43), Color(0x33101F32), Color.Transparent)
+                )
+            )
+            .then(
+                if (isFocused || highlightCrimson) {
+                    Modifier.border(if (isFocused) 1.35.dp else 0.75.dp, borderBrush, RoundedCornerShape(18.dp))
+                } else Modifier
+            )
             .then(
                 if (onClick != null) {
                     Modifier
@@ -652,20 +659,12 @@ fun CinemaPosterCard(
     var isFocused by remember { mutableStateOf(false) }
     Surface(
         color = CinemaObsidian,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier
-            .width(152.dp)
-            .height(228.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .border(
-                width = if (isFocused) 1.8.dp else 1.dp,
-                brush = if (isFocused) {
-                    Brush.verticalGradient(listOf(SubtleGold, CrimsonGlow))
-                } else {
-                    Brush.verticalGradient(listOf(SilverBorder, CrimsonDeep.copy(alpha = 0.45f)))
-                },
-                shape = RoundedCornerShape(22.dp)
-            )
+            .width(164.dp)
+            .height(246.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (isFocused) Modifier.border(1.6.dp, Brush.verticalGradient(listOf(RoyalGold, RoyalGoldDeep)), RoundedCornerShape(16.dp)) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
     ) {
@@ -702,7 +701,7 @@ fun CinemaPosterCard(
 
             if (!badgeText.isNullOrBlank()) {
                 Surface(
-                    color = CrimsonDeep.copy(alpha = 0.94f),
+                    color = RoyalGoldDeep.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -711,7 +710,7 @@ fun CinemaPosterCard(
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = SilverCrisp,
+                        color = Color(0xFF071321),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
