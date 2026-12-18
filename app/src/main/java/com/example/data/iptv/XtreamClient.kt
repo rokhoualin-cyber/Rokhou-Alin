@@ -184,7 +184,8 @@ internal fun formatHttpErrorDiagnostic(protocolLabel: String, code: Int, message
     else -> SubscriptionStatus.ERROR to redactSensitiveCredentials("$protocolLabel HTTP $code${if (message.isNotBlank()) ": $message" else ""}")
 }
 
-private fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
+@PublishedApi
+internal fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
     val value = rawHeader?.trim().orEmpty()
     val seconds = value.toLongOrNull()
     if (seconds != null) return (seconds.coerceAtLeast(0L) * 1000L).coerceAtMost(10_000L)
