@@ -308,7 +308,7 @@ class SubscriptionRepository(
                     )
                 )
                 if (totalImported > 0) {
-                    dao.activateAndSetDefaultPreservingOthers(subId)
+                    dao.activateOnlySubscription(subId)
                 }
             }
             _syncProgress.value = SyncProgress(subId, false, "Import terminé", 1f)
@@ -807,12 +807,25 @@ class SubscriptionRepository(
             sub.expiryEpochSeconds != null -> SubscriptionStatus.ACTIVE.name
             else -> SubscriptionStatus.UNKNOWN_EXPIRY.name
         }
-        dao.updateSubscription(
-            sub.copy(
-                isActive = nextActive,
-                status = restoredStatus
+        if (nextActive) {
+            // Selecting a source makes it the sole active/default subscription.
+            dao.activateOnlySubscription(sub.id)
+            dao.updateSubscription(
+                sub.copy(
+                    isActive = true,
+                    isDefault = true,
+                    status = restoredStatus
+                )
             )
-        )
+            dao.setDefaultSubscription(sub.id)
+        } else {
+            dao.updateSubscription(
+                sub.copy(
+                    isActive = false,
+                    status = restoredStatus
+                )
+            )
+        }
     }
 
     suspend fun activateOnly(subId: Long) {
