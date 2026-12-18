@@ -81,6 +81,7 @@ import com.example.ui.theme.CinemaObsidian
 import com.example.ui.theme.CinemaSurface
 import com.example.ui.theme.CinemaSurfaceElevated
 import com.example.ui.theme.CrimsonDeep
+import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
@@ -173,7 +174,7 @@ fun SubscriptionsScreen(
                         Button(
                             onClick = onRequestUnlock,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBlue, contentColor = SilverCrisp)
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -366,7 +367,7 @@ fun SubscriptionsScreen(
                             )
                             if (sub.lastError.isNotBlank()) {
                                 Surface(
-                                    color = CrimsonDeep.copy(alpha = 0.18f),
+                                    color = RoyalBlue.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -385,7 +386,7 @@ fun SubscriptionsScreen(
                         Switch(
                             checked = sub.isActive,
                             onCheckedChange = { onToggleActive(sub) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = CrimsonDeep)
+                            colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = RoyalBlue)
                         )
                     }
 
