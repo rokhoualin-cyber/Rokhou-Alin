@@ -817,8 +817,8 @@ class SubscriptionRepository(
             else -> SubscriptionStatus.UNKNOWN_EXPIRY.name
         }
         if (nextActive) {
-            // Selecting a source makes it the sole active/default subscription.
-            dao.activateOnlySubscription(sub.id)
+            // Persist status first; the DAO's single SQL update is the final authority
+            // for the one-active/one-default invariant.
             dao.updateSubscription(
                 sub.copy(
                     isActive = true,
@@ -826,7 +826,7 @@ class SubscriptionRepository(
                     status = restoredStatus
                 )
             )
-            dao.setDefaultSubscription(sub.id)
+            dao.activateOnlySubscription(sub.id)
         } else {
             dao.updateSubscription(
                 sub.copy(
