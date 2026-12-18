@@ -175,6 +175,7 @@ internal fun formatHttpErrorDiagnostic(protocolLabel: String, code: Int, message
     }
     code == 404 -> SubscriptionStatus.ERROR to "$protocolLabel : endpoint ou playlist introuvable (HTTP 404)"
     code == 429 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : trop de requêtes vers le serveur (HTTP 429)"
+    code == 503 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : service temporairement indisponible (HTTP 503). Le serveur IPTV ou sa passerelle est momentanément surchargé; réessayez plus tard. Les identifiants ne sont pas déclarés invalides."
     code == 518 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : erreur serveur/proxy amont HTTP 518 (passerelle IPTV ou WAF surchargé/filtrant)"
     code in 500..599 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : erreur interne du serveur IPTV (HTTP $code)"
     code == 884 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : code fournisseur non standard 884 — requête refusée ou filtrée par le WAF/proxy IPTV. Vérifier l’URL, le domaine autorisé et les règles d’accès côté fournisseur; ce code ne prouve pas à lui seul que l’abonnement est expiré ou que le mot de passe est incorrect."
@@ -193,8 +194,8 @@ internal inline fun <T> executeWithTransientRetry(
         try {
             client.newCall(request).execute().use { resp ->
                 if (attempt < 2 && (resp.code == 429 || resp.code in 500..599)) {
-                    val retrySec = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 2L)
-                    val delayMs = (retrySec?.times(1000L) ?: (350L * (attempt + 1))).coerceAtMost(2_000L)
+                    val retrySec = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 10L)
+                    val delayMs = (retrySec?.times(1000L) ?: (500L * (attempt + 1))).coerceAtMost(10_000L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
                 }
