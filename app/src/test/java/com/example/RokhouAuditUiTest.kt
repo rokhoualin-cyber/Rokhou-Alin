@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class RokhouAuditPhoneUiTest {
 
     @get:Rule
@@ -181,7 +181,7 @@ class RokhouAuditPhoneUiTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w1280dp-h720dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w1280dp-h720dp-xhdpi")
 class RokhouAuditTvAndRoomTest {
 
     @get:Rule
@@ -319,7 +319,7 @@ class RokhouAuditTvAndRoomTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w1280dp-h720dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w1280dp-h720dp-xhdpi")
 class RokhouLiveTvSplitDesignTest {
 
     @get:Rule
