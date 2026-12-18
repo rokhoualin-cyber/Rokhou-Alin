@@ -246,7 +246,7 @@ fun SettingsScreen(
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Thème clair Ivoire Royal", color = SilverCrisp)
+                        Text("Thème clair Bleu Royal", color = SilverCrisp)
                         Switch(
                             checked = settings.isLightIvoryTheme,
                             onCheckedChange = onUpdateLightTheme,
