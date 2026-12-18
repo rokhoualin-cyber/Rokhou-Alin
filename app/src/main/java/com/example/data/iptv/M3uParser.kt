@@ -22,6 +22,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.URI
+import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -136,14 +137,19 @@ class M3uParser(
             val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
             var retryNextUa = false
             val t0 = System.currentTimeMillis()
-            val result = executeWithTransientRetry(client, req) { resp ->
-                val latency = System.currentTimeMillis() - t0
-                if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
-                    retryNextUa = true
-                    null
-                } else {
-                    block(resp, latency)
+            val result = try {
+                executeWithTransientRetry(client, req) { resp ->
+                    val latency = System.currentTimeMillis() - t0
+                    if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
+                        retryNextUa = true
+                        null
+                    } else {
+                        block(resp, latency)
+                    }
                 }
+            } catch (e: UnknownHostException) {
+                // User-Agent fallback cannot repair an unresolved hostname.
+                throw e
             }
             if (!retryNextUa && result != null) {
                 return result
