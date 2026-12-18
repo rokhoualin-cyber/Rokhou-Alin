@@ -184,6 +184,24 @@ internal fun formatHttpErrorDiagnostic(protocolLabel: String, code: Int, message
     else -> SubscriptionStatus.ERROR to redactSensitiveCredentials("$protocolLabel HTTP $code${if (message.isNotBlank()) ": $message" else ""}")
 }
 
+private fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
+    val value = rawHeader?.trim().orEmpty()
+    val seconds = value.toLongOrNull()
+    if (seconds != null) return (seconds.coerceAtLeast(0L) * 1000L).coerceAtMost(10_000L)
+    if (value.isNotEmpty()) {
+        val dateMillis = runCatching {
+            SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
+                isLenient = false
+                timeZone = java.util.TimeZone.getTimeZone("GMT")
+            }.parse(value)?.time
+        }.getOrNull()
+        if (dateMillis != null) {
+            return (dateMillis - System.currentTimeMillis()).coerceAtLeast(0L).coerceAtMost(10_000L)
+        }
+    }
+    return (500L * (attempt + 1)).coerceAtMost(10_000L)
+}
+
 internal inline fun <T> executeWithTransientRetry(
     client: OkHttpClient,
     request: Request,
@@ -194,8 +212,7 @@ internal inline fun <T> executeWithTransientRetry(
         try {
             client.newCall(request).execute().use { resp ->
                 if (attempt < 2 && (resp.code == 429 || resp.code in 500..599)) {
-                    val retrySec = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0L, 10L)
-                    val delayMs = (retrySec?.times(1000L) ?: (500L * (attempt + 1))).coerceAtMost(10_000L)
+                    val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
                 }
