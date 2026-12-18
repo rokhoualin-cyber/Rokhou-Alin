@@ -217,7 +217,7 @@ class SubscriptionForensicMatrixTest {
         }.build())
         val timeoutRes = timeoutRetryClient.authenticate("http://slow.test", "u", "p")
         assertEquals(SubscriptionStatus.UNREACHABLE, timeoutRes.status)
-        assertEquals(2, attempts.get())
+        assertEquals(3, attempts.get())
     }
 
     @Test
