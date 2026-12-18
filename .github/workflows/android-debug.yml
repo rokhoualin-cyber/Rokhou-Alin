@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - fix/royal-blue-subscriptions-ui
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
