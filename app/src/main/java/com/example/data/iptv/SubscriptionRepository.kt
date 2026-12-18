@@ -215,20 +215,18 @@ class SubscriptionRepository(
         }
 
         val now = System.currentTimeMillis()
-        // Never replace or disrupt an existing working subscription when a brand-new subscription fails validation
-        val nextIsActive = when {
-            existing != null -> existing.isActive
-            !verifyBeforeSave -> allExisting.isEmpty() || setDefault
-            !test.success && allExisting.isNotEmpty() -> false
-            else -> true
-        }
-        val nextIsDefault = when {
-            existing != null -> setDefault || existing.isDefault
-            allExisting.isEmpty() -> true
-            !verifyBeforeSave -> setDefault
-            !test.success -> false
-            else -> true
-        }
+        // Newest saved subscription becomes the selected active/default source.
+        // Expiry metadata alone (missing, malformed, zero, negative or expired) never blocks saving.
+        val expiryWasOnlyFailure =
+            test.status == SubscriptionStatus.EXPIRED ||
+            test.expiryStatus == ExpiryStatus.EXPIRED ||
+            (test.expiryEpochSeconds != null && test.expiryEpochSeconds <= 0L)
+        val savedExpiry = if (expiryWasOnlyFailure) null else test.expiryEpochSeconds?.takeIf { it > 0L }
+        val savedExpiryStatus = if (expiryWasOnlyFailure) ExpiryStatus.UNKNOWN else test.expiryStatus
+        val savedStatus = if (expiryWasOnlyFailure) SubscriptionStatus.UNKNOWN_EXPIRY else test.status
+
+        val nextIsActive = existing?.isActive ?: true
+        val nextIsDefault = if (existing != null) (setDefault || existing.isDefault) else true
 
         val entity = SubscriptionEntity(
             id = existingId,
@@ -241,9 +239,9 @@ class SubscriptionRepository(
             extraParamsJson = extraParams.trim(),
             isActive = nextIsActive,
             isDefault = nextIsDefault,
-            status = test.status.name,
-            expiryStatus = test.expiryStatus.name,
-            expiryEpochSeconds = test.expiryEpochSeconds,
+            status = savedStatus.name,
+            expiryStatus = savedExpiryStatus.name,
+            expiryEpochSeconds = savedExpiry,
             createdAt = existing?.createdAt ?: now,
             lastValidatedAt = now,
             lastConnectedAt = if (test.success) now else (existing?.lastConnectedAt ?: 0L),
@@ -254,7 +252,10 @@ class SubscriptionRepository(
             lastError = if (test.success) "" else redactSensitiveCredentials(test.message)
         )
         val savedId = dao.insertSubscription(entity)
-        if (entity.isDefault) {
+        if (existing == null) {
+            // The newest newly-added source becomes active/default; older entries remain saved.
+            dao.activateOnlySubscription(savedId)
+        } else if (entity.isDefault) {
             dao.setDefaultSubscription(savedId)
         }
         log("INFO", "SubscriptionSave", "Saved subscription #$savedId (${entity.name})")
@@ -801,8 +802,6 @@ class SubscriptionRepository(
         val restoredStatus = when {
             !nextActive -> SubscriptionStatus.DISABLED.name
             expiryState == ExpiryStatus.REJECTED -> SubscriptionStatus.AUTH_FAILED.name
-            sub.expiryEpochSeconds != null && sub.expiryEpochSeconds < System.currentTimeMillis() / 1000L ->
-                SubscriptionStatus.EXPIRED.name
             sub.lastSyncAt > 0L && sub.channelsCount == 0 && sub.moviesCount == 0 && sub.seriesCount == 0 ->
                 SubscriptionStatus.EMPTY_CATALOG.name
             sub.expiryEpochSeconds != null -> SubscriptionStatus.ACTIVE.name
