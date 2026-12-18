@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class SubscriptionForensicMatrixTest {
 
     private lateinit var context: Context
