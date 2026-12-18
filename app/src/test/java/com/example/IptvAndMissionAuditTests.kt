@@ -342,7 +342,7 @@ private class EmbeddedIptvTestServer {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]))
+@Config(sdk = [35])
 class IptvAndMissionAuditTests {
 
     private lateinit var context: Context
@@ -857,7 +857,7 @@ class IptvAndMissionAuditTests {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class AuditFeatureUiTests {
 
     @get:Rule
@@ -979,7 +979,7 @@ class AuditFeatureUiTests {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class AuditMainDrawerNavigationTest {
 
     @get:Rule
@@ -1003,7 +1003,7 @@ class AuditMainDrawerNavigationTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]))
+@Config(sdk = [35])
 class FinalDeliveryServiceVerificationTests {
 
     @Test
@@ -1196,7 +1196,7 @@ class FinalDeliveryServiceVerificationTests {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35]), qualifiers = "w840dp-h720dp-xhdpi")
+@Config(sdk = [35], qualifiers = "w840dp-h720dp-xhdpi")
 class FinalDeliveryUiVerificationTests {
 
     @get:Rule
