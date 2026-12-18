@@ -96,6 +96,7 @@ import com.example.ui.theme.CrimsonRich
 import com.example.ui.theme.IvoryWhite
 import com.example.ui.theme.RoyalBlood
 import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.RoyalGoldDeep
 import com.example.ui.theme.RoyalGradients
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
