@@ -15,12 +15,13 @@ permissions:
 
 # Keep only the newest validation run for this branch; avoid duplicate APK builds.
 concurrency:
-  group: android-debug-${{ github.ref }}
+  group: android-debug-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
