@@ -34,18 +34,18 @@ data class StalkerTestResult(
 
 class StalkerClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .callTimeout(120, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(240, TimeUnit.SECONDS)
+        .callTimeout(600, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 ) {
     private fun clientFor(timeoutSec: Int?): OkHttpClient {
-        val sec = timeoutSec?.coerceIn(5, 60)?.toLong() ?: return http
+        val sec = timeoutSec?.coerceIn(15, 120)?.toLong() ?: return http
         return http.newBuilder()
-            .connectTimeout(sec, TimeUnit.SECONDS)
-            .readTimeout(maxOf(sec * 3L, 45L), TimeUnit.SECONDS)
-            .callTimeout(maxOf(sec * 4L, 60L), TimeUnit.SECONDS)
+            .connectTimeout(maxOf(sec, 30L), TimeUnit.SECONDS)
+            .readTimeout(maxOf(sec * 4L, 240L), TimeUnit.SECONDS)
+            .callTimeout(maxOf(sec * 10L, 600L), TimeUnit.SECONDS)
             .build()
     }
 
