@@ -161,14 +161,19 @@ class StalkerClient(
             val req = buildStalkerRequest(url, normalizedMac, base, token, cookies, ua)
             val isLast = idx == STALKER_USER_AGENTS.lastIndex
             var retryNext = false
-            val res = executeWithTransientRetry(client, req) { resp ->
-                extractSetCookies(resp, cookies)
-                if (!isLast && !resp.isSuccessful && (resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
-                    retryNext = true
-                    null
-                } else {
-                    block(resp)
+            val res = try {
+                executeWithTransientRetry(client, req) { resp ->
+                    extractSetCookies(resp, cookies)
+                    if (!isLast && !resp.isSuccessful && (resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
+                        retryNext = true
+                        null
+                    } else {
+                        block(resp)
+                    }
                 }
+            } catch (e: UnknownHostException) {
+                // A different User-Agent cannot fix a DNS lookup failure.
+                throw e
             }
             if (!retryNext && res != null) return res
         }
