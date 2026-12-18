@@ -731,7 +731,7 @@ class MainViewModel(
 
     fun verifySubscriptionSample(subId: Long) {
         viewModelScope.launch {
-            val res = subRepo.verifySample(subId)
+            val res = smartIptvEngine.diagnose(subId)
             _statusBanner.value = res.getOrElse { "Vérification : ${it.localizedMessage}" }
         }
     }
