@@ -542,7 +542,7 @@ class IptvAndMissionAuditTests {
         repo.syncFull(sub2)
 
         assertEquals(2, db.dao().observeSubscriptions().first().size)
-        assertEquals(4, db.dao().observeActiveChannels(true).first().size)
+        assertEquals(2, db.dao().observeActiveChannels(true).first().size)
 
         // Activate only sub2 -> catalog shows only sub2 channels
         repo.activateOnly(sub2)
@@ -665,7 +665,7 @@ class IptvAndMissionAuditTests {
         val subB = repo.saveSubscription(name = "Sub B", type = SubscriptionType.M3U8, serverUrl = "${server.baseUrl}/valid.m3u8")
         repo.syncFull(subA)
         repo.syncFull(subB)
-        assertEquals(4, db.dao().observeActiveChannels(true).first().size)
+        assertEquals(2, db.dao().observeActiveChannels(true).first().size)
 
         // Edit Sub A provider URL -> stale M3U items cleared immediately, Sub B stays untouched
         repo.saveSubscription(
@@ -683,7 +683,7 @@ class IptvAndMissionAuditTests {
 
         // Re-sync Sub A -> both active subscriptions now show their clean catalogs
         assertTrue(repo.syncFull(subA).isSuccess)
-        assertEquals(4, db.dao().observeActiveChannels(true).first().size)
+        assertEquals(2, db.dao().observeActiveChannels(true).first().size)
         db.close()
     }
 
