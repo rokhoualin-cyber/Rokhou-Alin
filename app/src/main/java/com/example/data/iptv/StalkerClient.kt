@@ -17,6 +17,7 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.TimeUnit
