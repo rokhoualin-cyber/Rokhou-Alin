@@ -177,6 +177,7 @@ internal fun formatHttpErrorDiagnostic(protocolLabel: String, code: Int, message
     code == 429 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : trop de requêtes vers le serveur (HTTP 429)"
     code == 518 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : erreur serveur/proxy amont HTTP 518 (passerelle IPTV ou WAF surchargé/filtrant)"
     code in 500..599 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : erreur interne du serveur IPTV (HTTP $code)"
+    code == 884 -> SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : code fournisseur non standard 884 — requête refusée ou filtrée par le WAF/proxy IPTV. Vérifier l’URL, le domaine autorisé et les règles d’accès côté fournisseur; ce code ne prouve pas à lui seul que l’abonnement est expiré ou que le mot de passe est incorrect."
     code == 885 -> SubscriptionStatus.ERROR to "$protocolLabel : code HTTP non standard 885 renvoyé par le serveur IPTV (blocage User-Agent, WAF ou proxy fournisseur)"
     code in 600..999 -> SubscriptionStatus.ERROR to "$protocolLabel : code HTTP non standard $code renvoyé par le serveur IPTV (filtrage WAF ou proxy)"
     else -> SubscriptionStatus.ERROR to redactSensitiveCredentials("$protocolLabel HTTP $code${if (message.isNotBlank()) ": $message" else ""}")
