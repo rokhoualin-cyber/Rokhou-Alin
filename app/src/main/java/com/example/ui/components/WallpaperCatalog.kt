@@ -474,12 +474,12 @@ object WallpaperCatalog {
         // 8..15: Accueil, Salon & Luxe (8 additional -> total 15 so far)
         val homeThemes = listOf(
             Triple("wp_home_imperial", "Palais Royal Impérial", imgHero to WallpaperPattern.ROYAL_RAYS),
-            Triple("wp_home_crimson_velvet", "Velours Sang & Bleu", imgLounge to WallpaperPattern.GLASS_AURORA),
+            Triple("wp_home_crimson_velvet", "Velours Bleu & Violet", imgLounge to WallpaperPattern.GLASS_AURORA),
             Triple("wp_home_gold_horizon", "Horizon Or Royal", imgHero to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_home_aurora_blue", "Aurore Saphir", null to WallpaperPattern.GLASS_AURORA),
             Triple("wp_home_prism_glass", "Prisme Cristallin", imgLounge to WallpaperPattern.ROYAL_RAYS),
             Triple("wp_home_sovereign", "Trône Souverain", imgHero to WallpaperPattern.NONE),
-            Triple("wp_home_midnight_silk", "Soie de Minuit", null to WallpaperPattern.DIAMOND_ROYAL),
+            Triple("wp_home_midnight_silk", "Soie Saphir", null to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_home_crown_vault", "Voûte Couronne", imgLounge to WallpaperPattern.CINEMA_CURTAIN)
         )
         homeThemes.forEachIndexed { idx, (id, title, visual) ->
@@ -532,7 +532,7 @@ object WallpaperCatalog {
         val cinemaThemes = listOf(
             Triple("wp_cinema_velvet_screen", "Grand Écran Velours", imgCinema to WallpaperPattern.CINEMA_CURTAIN),
             Triple("wp_cinema_premiere", "Soirée Avant-Première", imgCinema to WallpaperPattern.ROYAL_RAYS),
-            Triple("wp_cinema_oscar_gold", "Tapis Or & Sang", imgCinema to WallpaperPattern.DIAMOND_ROYAL),
+            Triple("wp_cinema_oscar_gold", "Tapis Bleu & Or", imgCinema to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_cinema_noir_cobalt", "Polar Cobalt", null to WallpaperPattern.CINEMA_CURTAIN),
             Triple("wp_series_drama_box", "Coffret Séries Royal", imgCinema to WallpaperPattern.GLASS_AURORA),
             Triple("wp_series_saga_night", "Nuit des Sagas", imgLounge to WallpaperPattern.CINEMA_CURTAIN),
@@ -559,7 +559,7 @@ object WallpaperCatalog {
         // 32..39: Sport & Jeux (8)
         val sportGamesThemes = listOf(
             Triple("wp_sport_champions", "Stade Champions", imgSport to WallpaperPattern.ARENA_SPOTLIGHT),
-            Triple("wp_sport_derby_blood", "Derby Sang & Or", imgSport to WallpaperPattern.ROYAL_RAYS),
+            Triple("wp_sport_derby_blood", "Derby Bleu & Or", imgSport to WallpaperPattern.ROYAL_RAYS),
             Triple("wp_sport_track_night", "Circuit Nocturne", imgSport to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_sport_boxing_ring", "Ring Royal Pro", null to WallpaperPattern.ARENA_SPOTLIGHT),
             Triple("wp_games_arcade_royal", "Arcade Royale N°3", imgGames to WallpaperPattern.ARCADE_GRID),
