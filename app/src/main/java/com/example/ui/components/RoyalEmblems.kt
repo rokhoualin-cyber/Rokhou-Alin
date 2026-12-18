@@ -97,39 +97,40 @@ import com.example.ui.theme.SilverText
 import com.example.ui.theme.SubtleGold
 
 @Composable
-fun RokhouGoldenCrownIcon(
-    size: Dp = 24.dp,
-    modifier: Modifier = Modifier
-) {
+fun RokhouGoldenCrownIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val crownPath = Path().apply {
-            moveTo(w * 0.08f, h * 0.74f)
-            lineTo(w * 0.16f, h * 0.28f)
-            lineTo(w * 0.36f, h * 0.52f)
-            lineTo(w * 0.50f, h * 0.14f)
-            lineTo(w * 0.64f, h * 0.52f)
-            lineTo(w * 0.84f, h * 0.28f)
-            lineTo(w * 0.92f, h * 0.74f)
+        val gold = Brush.linearGradient(
+            colors = listOf(Color(0xFFFFE8B0), RoyalGold, RoyalGoldDeep),
+            start = Offset(0f, 0f), end = Offset(w, h)
+        )
+        val monogram = Path().apply {
+            moveTo(w * 0.78f, h * 0.12f)
+            lineTo(w * 0.32f, h * 0.12f)
+            quadraticTo(w * 0.12f, h * 0.12f, w * 0.12f, h * 0.32f)
+            lineTo(w * 0.12f, h * 0.88f)
+            lineTo(w * 0.30f, h * 0.88f)
+            lineTo(w * 0.30f, h * 0.36f)
+            quadraticTo(w * 0.30f, h * 0.29f, w * 0.39f, h * 0.29f)
+            lineTo(w * 0.65f, h * 0.29f)
+            quadraticTo(w * 0.76f, h * 0.29f, w * 0.76f, h * 0.42f)
+            quadraticTo(w * 0.76f, h * 0.54f, w * 0.63f, h * 0.54f)
+            lineTo(w * 0.43f, h * 0.54f)
+            lineTo(w * 0.76f, h * 0.88f)
+            lineTo(w * 0.96f, h * 0.88f)
+            lineTo(w * 0.68f, h * 0.62f)
+            quadraticTo(w * 0.93f, h * 0.58f, w * 0.93f, h * 0.41f)
+            quadraticTo(w * 0.93f, h * 0.12f, w * 0.78f, h * 0.12f)
             close()
         }
-        drawPath(
-            path = crownPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFFFE6A1), RoyalGold, RoyalGoldDeep)
-            )
-        )
-        drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(RoyalGoldDeep, SubtleGold, RoyalGoldDeep)),
-            topLeft = Offset(w * 0.09f, h * 0.79f),
-            size = Size(w * 0.82f, h * 0.12f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-        )
-        // Signature golden crown details
-        drawCircle(RoyalGold, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.12f))
-        drawCircle(SubtleGold, radius = w * 0.045f, center = Offset(w * 0.15f, h * 0.26f))
-        drawCircle(SubtleGold, radius = w * 0.045f, center = Offset(w * 0.85f, h * 0.26f))
+        drawPath(monogram, brush = gold)
+        drawPath(Path().apply {
+            moveTo(w * 0.40f, h * 0.37f)
+            lineTo(w * 0.61f, h * 0.43f)
+            lineTo(w * 0.40f, h * 0.49f)
+            close()
+        }, color = Color(0xFF071321))
     }
 }
 
@@ -164,7 +165,7 @@ fun RokhouRoyalLogo(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                RokhouGoldenCrownIcon(size = if (compact) 23.dp else 29.dp)
+                RokhouGoldenCrownIcon(size = if (compact) 25.dp else 31.dp)
             }
 
         }
@@ -190,7 +191,7 @@ fun RokhouRoyalLogo(
             }
             if (showSubtitle) {
                 Text(
-                    text = "GOLDEN • DIGITAL PRO",
+                    text = "GOLDEN EDITION",
                     style = MaterialTheme.typography.labelSmall,
                     letterSpacing = 1.1.sp,
                     color = SilverText.copy(alpha = 0.88f),
