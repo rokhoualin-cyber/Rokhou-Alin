@@ -228,13 +228,18 @@ internal inline fun <T> executeWithUaAndTransientRetry(
             .build()
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
-        val result = executeWithTransientRetry(client, req) { resp ->
-            if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
-                retryNextUa = true
-                null
-            } else {
-                block(resp)
+        val result = try {
+            executeWithTransientRetry(client, req) { resp ->
+                if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
+                    retryNextUa = true
+                    null
+                } else {
+                    block(resp)
+                }
             }
+        } catch (e: UnknownHostException) {
+            // User-Agent cannot change DNS resolution; stop cycling through agents.
+            throw e
         }
         if (!retryNextUa && result != null) {
             return result
