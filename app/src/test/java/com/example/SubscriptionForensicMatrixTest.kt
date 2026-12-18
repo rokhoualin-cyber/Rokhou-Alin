@@ -196,6 +196,8 @@ class SubscriptionForensicMatrixTest {
         assertEquals(SubscriptionStatus.ERROR, probeHttp(404).status)
         assertEquals(SubscriptionStatus.NETWORK_ERROR, probeHttp(429).status)
         assertEquals(SubscriptionStatus.NETWORK_ERROR, probeHttp(500).status)
+        assertEquals(SubscriptionStatus.NETWORK_ERROR, probeHttp(884).status)
+        assertTrue(probeHttp(884).serverMessage.contains("884"))
         assertEquals(SubscriptionStatus.ERROR, probeHttp(204).status)
         val htmlRes = probeHttp(200, "<!doctype html><html><body>Login</body></html>", "text/html")
         assertFalse(htmlRes.ok)
