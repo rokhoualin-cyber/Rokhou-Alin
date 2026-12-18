@@ -15,6 +15,7 @@ import com.example.BuildConfig
 import com.example.RokhouApplication
 import com.example.data.iptv.ConnectionTestReport
 import com.example.data.iptv.SubscriptionRepository
+import com.example.data.iptv.SmartIptvEngine
 import com.example.data.iptv.SyncProgress
 import com.example.data.iptv.redactSensitiveCredentials
 import com.example.data.local.AppNotificationEntity
@@ -281,6 +282,9 @@ class MainViewModel(
     val openPublicPlaylists: List<OpenPublicPlaylistPreset>
         get() = worldStremioService.openPublicPlaylists
 
+    // One orchestration entry point for subscription diagnostics and catalog sync.
+    private val smartIptvEngine = SmartIptvEngine(subRepo)
+
     private val activeSyncJobs = ConcurrentHashMap<Long, Job>()
 
     private fun launchSyncJob(
@@ -295,7 +299,7 @@ class MainViewModel(
         }
         val job = viewModelScope.launch {
             try {
-                val res = subRepo.syncFull(subId)
+                val res = smartIptvEngine.synchronize(subId)
                 if (activateIfNewAndSuccess && res.isSuccess) {
                     subRepo.activateAndSetDefaultPreservingOthers(subId)
                 }
