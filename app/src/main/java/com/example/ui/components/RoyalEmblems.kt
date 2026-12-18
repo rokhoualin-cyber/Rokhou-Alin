@@ -117,7 +117,7 @@ fun RokhouGoldenCrownIcon(
         drawPath(
             path = crownPath,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFF6D97B), SubtleGold, RoyalGoldDeep)
+                colors = listOf(Color(0xFFFFE6A1), RoyalGold, RoyalGoldDeep)
             )
         )
         drawRoundRect(
@@ -126,8 +126,8 @@ fun RokhouGoldenCrownIcon(
             size = Size(w * 0.82f, h * 0.12f),
             cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
         )
-        // Discreet Royal Blood ruby jewels at the crown tips
-        drawCircle(CrimsonGlow, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.12f))
+        // Signature golden crown details
+        drawCircle(RoyalGold, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.12f))
         drawCircle(SubtleGold, radius = w * 0.045f, center = Offset(w * 0.15f, h * 0.26f))
         drawCircle(SubtleGold, radius = w * 0.045f, center = Offset(w * 0.85f, h * 0.26f))
     }
@@ -147,21 +147,26 @@ fun RokhouRoyalLogo(
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Box(contentAlignment = Alignment.TopCenter) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_rokhou_royal_1797342858333),
-                contentDescription = "ROKHOU ROYAL BLOOD",
-                contentScale = ContentScale.Crop,
+            Box(
                 modifier = Modifier
                     .padding(top = if (compact) 6.dp else 8.dp)
                     .size(emblemSize)
                     .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF1C4777), Color(0xFF071321))
+                        )
+                    )
                     .border(
                         width = 1.5.dp,
-                        brush = Brush.linearGradient(listOf(SubtleGold, RoyalGoldDeep, CrimsonGlow.copy(alpha = 0.7f))),
+                        brush = Brush.linearGradient(listOf(RoyalGold, RoyalGoldDeep, SilverText)),
                         shape = CircleShape
-                    )
-            )
-            RokhouGoldenCrownIcon(size = if (compact) 16.dp else 20.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                RokhouGoldenCrownIcon(size = if (compact) 23.dp else 29.dp)
+            }
+
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(
@@ -185,7 +190,7 @@ fun RokhouRoyalLogo(
             }
             if (showSubtitle) {
                 Text(
-                    text = "ROYAL BLOOD • PRO",
+                    text = "GOLDEN • DIGITAL PRO",
                     style = MaterialTheme.typography.labelSmall,
                     letterSpacing = 1.1.sp,
                     color = SilverText.copy(alpha = 0.88f),
