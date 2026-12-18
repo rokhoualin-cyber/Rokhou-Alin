@@ -3,92 +3,59 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// =====================================================================
-// OFFICIAL PALETTE: ROYAL BLOOD — CINEMATIC NOIR EDITION
-// Noir cinématique • Rouge élégant et profond • Argent • Or discret
-// =====================================================================
+// ROKHOU DIGITAL PRO — ROYAL BLUE / SKY / PURPLE palette.
+// Legacy names are retained to avoid breaking existing screens.
+val RoyalBlue = Color(0xFF2456C7)
+val RoyalBlueDeep = Color(0xFF183B91)
+val RoyalBlueMid = Color(0xFF3975E8)
+val RoyalBlueSurface = Color(0xCC356BD5)
+val RoyalBlueSurfaceLight = Color(0x993F83EA)
+val RoyalBlood = Color(0xFF7652D6)
+val RoyalBloodBright = Color(0xFF9B7AF2)
+val RoyalBloodSubtle = Color(0x387B5CE1)
+val RoyalGold = Color(0xFFF0C65A)
+val RoyalGoldDeep = Color(0xFFD9A92F)
+val RoyalGoldSubtle = Color(0x2EF0C65A)
+val IvoryWhite = Color(0xFFF7FAFF)
+val IvoryLightSurface = Color(0xFFEAF1FF)
+val IvoryMuted = Color(0xFFD8E5FA)
+val BlueSilver = Color(0xFFB9C9E2)
+val BlueSilverBorder = Color(0x6697B2D9)
+val BlueSilverSubtle = Color(0x3397B2D9)
 
-// Core Legacy Constants (preserved for backward API/test compatibility)
-val RoyalBlue = Color(0xFF173B8F)
-val RoyalBlueDeep = Color(0xFF0E2661)
-val RoyalBlueMid = Color(0xFF1D48AD)
-val RoyalBlueSurface = Color(0xCC13327A)
-val RoyalBlueSurfaceLight = Color(0x991E4AA8)
-
-val RoyalBlood = Color(0xFFA50021)         // Deep Blood Crimson
-val RoyalBloodBright = Color(0xFFC81336)   // Focused crimson highlight
-val RoyalBloodSubtle = Color(0x38A50021)   // Subtle crimson tint
-
-val RoyalGold = Color(0xFFF5BD32)          // Discreet Royal Gold (logo & subtle accents)
-val RoyalGoldDeep = Color(0xFFD19A18)
-val RoyalGoldSubtle = Color(0x2EF5BD32)
-
-val IvoryWhite = Color(0xFFF4F1E9)
-val IvoryLightSurface = Color(0xFFEDE8DC)
-val IvoryMuted = Color(0xFFD8DFEC)
-
-val BlueSilver = Color(0xFFAEBBD0)
-val BlueSilverBorder = Color(0x4DAEBBD0)
-val BlueSilverSubtle = Color(0x1FAEBBD0)
-
-// Cinematic Noir & Deep Crimson Surface System
-val CinemaNoir = Color(0xFF07080D)             // Pure cinematic noir canvas
-val CinemaObsidian = Color(0xFF0D0F16)         // Deep obsidian backdrop & sheets
-val CinemaSurface = Color(0xFF141822)          // Soft elevated surface
-val CinemaSurfaceElevated = Color(0xFF1C2130)  // Interactive cards & pills
-val CinemaSurfaceGlass = Color(0xD911141D)     // Frosted translucent obsidian (85%)
-
-val CrimsonDeep = Color(0xFFA50021)            // Elegant deep royal crimson
-val CrimsonRich = Color(0xFF7A091F)            // Rich wine crimson depth
-val CrimsonGlow = Color(0xFFC81336)            // Focused crimson rim/pill
-val CrimsonSoft = Color(0x2AA50021)            // Ambient crimson sheen
-
-val SilverCrisp = Color(0xFFEDF0F6)            // Primary high-contrast silver-white text
-val SilverText = Color(0xFFC6CEDC)             // Secondary silver text & icons
-val SilverMuted = Color(0xFF8C96A8)            // Muted silver metadata
-val SilverBorder = Color(0x2AC6CEDC)           // Ultra-thin soft silver border
-val SilverSurfaceSubtle = Color(0x14C6CEDC)    // Subtle silver glass highlight
-
-val SubtleGold = Color(0xFFD9AE44)             // Discreet brushed gold for logo & select details
-
-val StatusEmerald = Color(0xFF2EC486)
-val StatusAmber = Color(0xFFF59E0B)
+// Compatibility surface tokens use royal/navy blue, never black.
+val CinemaNoir = Color(0xFF18336F)
+val CinemaObsidian = Color(0xFF244887)
+val CinemaSurface = Color(0xFF315BA0)
+val CinemaSurfaceElevated = Color(0xFF416DB5)
+val CinemaSurfaceGlass = Color(0xD92D5598)
+val CrimsonDeep = Color(0xFF6545C4)
+val CrimsonRich = Color(0xFF5535AE)
+val CrimsonGlow = Color(0xFF9A7AF0)
+val CrimsonSoft = Color(0x337B5CE1)
+val SilverCrisp = Color(0xFFF5F8FF)
+val SilverText = Color(0xFFD9E4F5)
+val SilverMuted = Color(0xFF9FB2D0)
+val SilverBorder = Color(0x559FB2D0)
+val SilverSurfaceSubtle = Color(0x229FB2D0)
+val SubtleGold = Color(0xFFD9B65A)
+val StatusEmerald = Color(0xFF2EAD83)
+val StatusAmber = Color(0xFFE7A52C)
 
 object RoyalGradients {
     val MainBackdrop = Brush.verticalGradient(
-        colors = listOf(
-            CinemaNoir,
-            CinemaObsidian,
-            Color(0xFF110A10)
-        )
+        colors = listOf(Color(0xFFEAF3FF), Color(0xFFDCE8FF), Color(0xFFEAE3FF))
     )
-
     val HeroOverlay = Brush.horizontalGradient(
-        colors = listOf(
-            CinemaNoir.copy(alpha = 0.94f),
-            CinemaObsidian.copy(alpha = 0.78f),
-            CrimsonRich.copy(alpha = 0.34f)
-        )
+        colors = listOf(Color(0xEE173B85), Color(0xBB2456C7), Color(0x667B5CE1))
     )
-
     val GlassCard = Brush.linearGradient(
-        colors = listOf(
-            CinemaSurfaceElevated.copy(alpha = 0.78f),
-            CinemaObsidian.copy(alpha = 0.88f)
-        )
+        colors = listOf(Color(0xEFFFFFFF), Color(0xDDE8F0FF))
     )
-
     val BloodAccentCard = Brush.linearGradient(
-        colors = listOf(
-            CrimsonRich.copy(alpha = 0.86f),
-            CinemaObsidian.copy(alpha = 0.94f)
-        )
+        colors = listOf(Color(0xFF7652D6), Color(0xFF315BA0))
     )
-
     val GoldPremiumPill = Brush.horizontalGradient(
-        colors = listOf(
-            SubtleGold,
-            Color(0xFFE5C469)
-        )
+        colors = listOf(SubtleGold, Color(0xFFF5D98A))
     )
 }

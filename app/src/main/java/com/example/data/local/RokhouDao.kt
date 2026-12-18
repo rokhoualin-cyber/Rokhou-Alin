@@ -33,7 +33,7 @@ interface RokhouDao {
     @Query("UPDATE subscriptions SET isDefault = (id = :id)")
     suspend fun setDefaultSubscription(id: Long)
 
-    @Query("UPDATE subscriptions SET isActive = CASE WHEN id = :id THEN 1 ELSE isActive END, isDefault = (id = :id)")
+    @Query("UPDATE subscriptions SET isActive = (id = :id), isDefault = (id = :id)")
     suspend fun activateAndSetDefaultPreservingOthers(id: Long)
 
     @Query("UPDATE subscriptions SET isActive = (id = :id), isDefault = (id = :id)")

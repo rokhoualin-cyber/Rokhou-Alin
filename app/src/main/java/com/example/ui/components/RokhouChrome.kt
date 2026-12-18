@@ -95,6 +95,9 @@ import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.CrimsonRich
 import com.example.ui.theme.IvoryWhite
 import com.example.ui.theme.RoyalBlood
+import com.example.ui.theme.RoyalBlue
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBlueMid
 import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.RoyalGradients
 import com.example.ui.theme.SilverBorder
@@ -145,7 +148,7 @@ fun RoyalBackdropLayer(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(IvoryWhite, Color(0xFFE7E1D3), Color(0xFFDCDDE3))
+                        listOf(Color(0xFFEAF3FF), Color(0xFFDCE8FF), Color(0xFFEAE3FF))
                     )
                 )
         ) {
@@ -177,7 +180,7 @@ fun RoyalBackdropLayer(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF10090E))
+                    listOf(RoyalBlueDeep, RoyalBlue, RoyalBlood)
                 )
             )
     ) {
@@ -200,16 +203,16 @@ fun RoyalBackdropLayer(
                 )
             }
         }
-        // Soft cinematic noir + deep crimson ambient veil
+        // Soft royal-blue and purple ambient veil
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            CinemaNoir.copy(alpha = 0.62f),
-                            CinemaObsidian.copy(alpha = 0.72f),
-                            CinemaNoir.copy(alpha = 0.90f)
+                            RoyalBlueDeep.copy(alpha = 0.26f),
+                            RoyalBlueMid.copy(alpha = 0.34f),
+                            RoyalBlood.copy(alpha = 0.40f)
                         )
                     )
                 )
@@ -220,7 +223,7 @@ fun RoyalBackdropLayer(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            CrimsonRich.copy(alpha = 0.22f),
+                            RoyalBlueMid.copy(alpha = 0.18f),
                             Color.Transparent
                         )
                     )

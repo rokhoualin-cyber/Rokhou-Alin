@@ -114,6 +114,10 @@ import com.example.ui.theme.CrimsonDeep
 import com.example.ui.theme.CrimsonGlow
 import com.example.ui.theme.CrimsonRich
 import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.RoyalBlue
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBlueMid
+import com.example.ui.theme.RoyalBlood
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
@@ -325,7 +329,7 @@ fun HomeScreen(
                             BadgedBox(
                                 badge = {
                                     if (unreadCount > 0) {
-                                        Badge(containerColor = CrimsonDeep, contentColor = SilverCrisp) {
+                                        Badge(containerColor = RoyalBlue, contentColor = SilverCrisp) {
                                             Text(unreadCount.toString())
                                         }
                                     }
@@ -415,9 +419,9 @@ fun HomeScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        CinemaNoir.copy(alpha = 0.96f),
-                                        CinemaObsidian.copy(alpha = 0.82f),
-                                        CrimsonRich.copy(alpha = 0.36f)
+                                        RoyalBlueDeep.copy(alpha = 0.82f),
+                                        RoyalBlueMid.copy(alpha = 0.58f),
+                                        RoyalBlood.copy(alpha = 0.34f)
                                     )
                                 )
                             )
@@ -429,7 +433,7 @@ fun HomeScreen(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        CinemaNoir.copy(alpha = 0.88f)
+                                        RoyalBlueDeep.copy(alpha = 0.72f)
                                     )
                                 )
                             )
@@ -449,7 +453,7 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(if (isUltraCompactViewport) 6.dp else 10.dp)
                         ) {
                             Surface(
-                                color = CrimsonDeep.copy(alpha = 0.94f),
+                                color = RoyalBlue.copy(alpha = 0.92f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.border(1.dp, SubtleGold.copy(alpha = 0.45f), RoundedCornerShape(50))
                             ) {
@@ -594,12 +598,12 @@ fun HomeScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Transparent, CinemaNoir.copy(alpha = 0.85f))
+                                                listOf(Color.Transparent, RoyalBlueDeep.copy(alpha = 0.76f))
                                             )
                                         )
                                 )
                                 Surface(
-                                    color = CrimsonDeep,
+                                    color = RoyalBlue,
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)

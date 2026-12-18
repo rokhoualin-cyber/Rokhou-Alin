@@ -177,7 +177,6 @@ class SubscriptionRepository(
         verifyBeforeSave: Boolean = true
     ): Long {
         migrateLegacySharedPreferencesIfNeeded()
-        val allExisting = dao.getAllSubscriptionsOnce()
         val existing = if (existingId > 0L) dao.getSubscriptionById(existingId) else null
         val trimmedUrl = serverUrl.trim()
         val trimmedUser = username.trim()
@@ -215,20 +214,19 @@ class SubscriptionRepository(
         }
 
         val now = System.currentTimeMillis()
-        // Never replace or disrupt an existing working subscription when a brand-new subscription fails validation
-        val nextIsActive = when {
-            existing != null -> existing.isActive
-            !verifyBeforeSave -> allExisting.isEmpty() || setDefault
-            !test.success && allExisting.isNotEmpty() -> false
-            else -> true
-        }
-        val nextIsDefault = when {
-            existing != null -> setDefault || existing.isDefault
-            allExisting.isEmpty() -> true
-            !verifyBeforeSave -> setDefault
-            !test.success -> false
-            else -> true
-        }
+        // Newest saved subscription becomes the selected active/default source.
+        // Expiry metadata alone (missing, malformed, zero, negative or expired) never blocks saving.
+        val expiryWasOnlyFailure =
+            test.expiryStatus == ExpiryStatus.EXPIRED ||
+            (test.status == SubscriptionStatus.EXPIRED && test.expiryStatus != ExpiryStatus.REJECTED) ||
+            (test.expiryEpochSeconds != null && test.expiryEpochSeconds <= 0L &&
+                test.status != SubscriptionStatus.AUTH_FAILED)
+        val savedExpiry = if (expiryWasOnlyFailure) null else test.expiryEpochSeconds?.takeIf { it > 0L }
+        val savedExpiryStatus = if (expiryWasOnlyFailure) ExpiryStatus.UNKNOWN else test.expiryStatus
+        val savedStatus = if (expiryWasOnlyFailure) SubscriptionStatus.UNKNOWN_EXPIRY else test.status
+
+        val nextIsActive = existing?.isActive ?: true
+        val nextIsDefault = if (existing != null) (setDefault || existing.isDefault) else true
 
         val entity = SubscriptionEntity(
             id = existingId,
@@ -241,9 +239,9 @@ class SubscriptionRepository(
             extraParamsJson = extraParams.trim(),
             isActive = nextIsActive,
             isDefault = nextIsDefault,
-            status = test.status.name,
-            expiryStatus = test.expiryStatus.name,
-            expiryEpochSeconds = test.expiryEpochSeconds,
+            status = savedStatus.name,
+            expiryStatus = savedExpiryStatus.name,
+            expiryEpochSeconds = savedExpiry,
             createdAt = existing?.createdAt ?: now,
             lastValidatedAt = now,
             lastConnectedAt = if (test.success) now else (existing?.lastConnectedAt ?: 0L),
@@ -254,7 +252,10 @@ class SubscriptionRepository(
             lastError = if (test.success) "" else redactSensitiveCredentials(test.message)
         )
         val savedId = dao.insertSubscription(entity)
-        if (entity.isDefault) {
+        if (existing == null) {
+            // The newest newly-added source becomes active/default; older entries remain saved.
+            dao.activateOnlySubscription(savedId)
+        } else if (entity.isDefault) {
             dao.setDefaultSubscription(savedId)
         }
         log("INFO", "SubscriptionSave", "Saved subscription #$savedId (${entity.name})")
@@ -307,7 +308,7 @@ class SubscriptionRepository(
                     )
                 )
                 if (totalImported > 0) {
-                    dao.activateAndSetDefaultPreservingOthers(subId)
+                    dao.activateOnlySubscription(subId)
                 }
             }
             _syncProgress.value = SyncProgress(subId, false, "Import terminé", 1f)
@@ -800,20 +801,40 @@ class SubscriptionRepository(
         val expiryState = ExpiryStatus.fromStringOrDefault(sub.expiryStatus)
         val restoredStatus = when {
             !nextActive -> SubscriptionStatus.DISABLED.name
-            expiryState == ExpiryStatus.REJECTED -> SubscriptionStatus.AUTH_FAILED.name
-            sub.expiryEpochSeconds != null && sub.expiryEpochSeconds < System.currentTimeMillis() / 1000L ->
-                SubscriptionStatus.EXPIRED.name
+            expiryState == ExpiryStatus.REJECTED ||
+                sub.status == SubscriptionStatus.AUTH_FAILED.name ->
+                SubscriptionStatus.AUTH_FAILED.name
+            sub.status == SubscriptionStatus.UNREACHABLE.name ||
+                sub.status == SubscriptionStatus.NETWORK_ERROR.name ||
+                sub.status == SubscriptionStatus.ERROR.name ->
+                sub.status
             sub.lastSyncAt > 0L && sub.channelsCount == 0 && sub.moviesCount == 0 && sub.seriesCount == 0 ->
                 SubscriptionStatus.EMPTY_CATALOG.name
-            sub.expiryEpochSeconds != null -> SubscriptionStatus.ACTIVE.name
+            // A locally expired or absent expiry value is not a rejection. Prior successful
+            // connectivity is enough to restore the source as selected; the server remains
+            // authoritative for any real authentication/authorization failure.
+            sub.lastConnectedAt > 0L -> SubscriptionStatus.ACTIVE.name
             else -> SubscriptionStatus.UNKNOWN_EXPIRY.name
         }
-        dao.updateSubscription(
-            sub.copy(
-                isActive = nextActive,
-                status = restoredStatus
+        if (nextActive) {
+            // Persist status first; the DAO's single SQL update is the final authority
+            // for the one-active/one-default invariant.
+            dao.updateSubscription(
+                sub.copy(
+                    isActive = true,
+                    isDefault = true,
+                    status = restoredStatus
+                )
             )
-        )
+            dao.activateOnlySubscription(sub.id)
+        } else {
+            dao.updateSubscription(
+                sub.copy(
+                    isActive = false,
+                    status = restoredStatus
+                )
+            )
+        }
     }
 
     suspend fun activateOnly(subId: Long) {

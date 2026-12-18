@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [35])
 class SubscriptionForensicMatrixTest {
 
     private lateinit var context: Context
@@ -415,8 +415,8 @@ class SubscriptionForensicMatrixTest {
         )
         val reloadedLegacy = db.dao().getSubscriptionById(legacySub.id)!!
         val reloadedFailed = db.dao().getSubscriptionById(failedId)!!
-        assertTrue("Existing working sub must stay active", reloadedLegacy.isActive)
-        assertFalse("New failed sub must remain inactive", reloadedFailed.isActive)
+        assertFalse("Older subscription remains saved but is no longer active", reloadedLegacy.isActive)
+        assertTrue("Newest subscription becomes active even when its server rejects credentials", reloadedFailed.isActive)
         assertEquals(ExpiryStatus.REJECTED.name, reloadedFailed.expiryStatus)
     }
 
