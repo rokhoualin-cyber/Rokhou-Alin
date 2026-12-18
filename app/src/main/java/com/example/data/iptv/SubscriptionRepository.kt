@@ -177,7 +177,6 @@ class SubscriptionRepository(
         verifyBeforeSave: Boolean = true
     ): Long {
         migrateLegacySharedPreferencesIfNeeded()
-        val allExisting = dao.getAllSubscriptionsOnce()
         val existing = if (existingId > 0L) dao.getSubscriptionById(existingId) else null
         val trimmedUrl = serverUrl.trim()
         val trimmedUser = username.trim()
@@ -218,9 +217,10 @@ class SubscriptionRepository(
         // Newest saved subscription becomes the selected active/default source.
         // Expiry metadata alone (missing, malformed, zero, negative or expired) never blocks saving.
         val expiryWasOnlyFailure =
-            test.status == SubscriptionStatus.EXPIRED ||
             test.expiryStatus == ExpiryStatus.EXPIRED ||
-            (test.expiryEpochSeconds != null && test.expiryEpochSeconds <= 0L)
+            (test.status == SubscriptionStatus.EXPIRED && test.expiryStatus != ExpiryStatus.REJECTED) ||
+            (test.expiryEpochSeconds != null && test.expiryEpochSeconds <= 0L &&
+                test.status != SubscriptionStatus.AUTH_FAILED)
         val savedExpiry = if (expiryWasOnlyFailure) null else test.expiryEpochSeconds?.takeIf { it > 0L }
         val savedExpiryStatus = if (expiryWasOnlyFailure) ExpiryStatus.UNKNOWN else test.expiryStatus
         val savedStatus = if (expiryWasOnlyFailure) SubscriptionStatus.UNKNOWN_EXPIRY else test.status
