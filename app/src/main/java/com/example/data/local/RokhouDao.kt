@@ -60,6 +60,24 @@ interface RokhouDao {
     @Query("DELETE FROM channels WHERE subscriptionId = :subId")
     suspend fun deleteChannelsForSubscription(subId: Long)
 
+    @Query("UPDATE channels SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedChannels(targetId: Long, stagingId: Long)
+
+    @Query("UPDATE vod_movies SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedMovies(targetId: Long, stagingId: Long)
+
+    @Query("UPDATE series_items SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedSeries(targetId: Long, stagingId: Long)
+
+    @Query("UPDATE series_episodes SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), seriesDbId = CAST(:targetId AS TEXT) || substr(seriesDbId, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedEpisodes(targetId: Long, stagingId: Long)
+
+    @Query("UPDATE epg_programs SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedEpg(targetId: Long, stagingId: Long)
+
+    @Query("UPDATE categories SET id = CAST(:targetId AS TEXT) || substr(id, length(CAST(:stagingId AS TEXT)) + 1), subscriptionId = :targetId WHERE subscriptionId = :stagingId")
+    suspend fun moveStagedCategories(targetId: Long, stagingId: Long)
+
     @Query("UPDATE channels SET isAvailableVerified = :available, lastCheckedAt = :checkedAt WHERE id = :channelId")
     suspend fun updateChannelAvailability(channelId: String, available: Boolean, checkedAt: Long)
 
@@ -294,6 +312,28 @@ interface RokhouDao {
         deleteEpisodesForSubscription(subId)
         deleteEpgForSubscription(subId)
         deleteCategoriesForSubscription(subId)
+    }
+
+    /**
+     * Atomically swaps a fully parsed M3U staging subscription into the real subscription.
+     * The caller must only invoke this after the complete parse and category writes succeed.
+     */
+    @Transaction
+    suspend fun commitStagedM3uCatalog(targetId: Long, stagingId: Long) {
+        deleteChannelsForSubscription(targetId)
+        deleteMoviesForSubscription(targetId)
+        deleteSeriesForSubscription(targetId)
+        deleteEpisodesForSubscription(targetId)
+        deleteEpgForSubscription(targetId)
+        deleteCategoriesForSubscription(targetId)
+
+        moveStagedChannels(targetId, stagingId)
+        moveStagedMovies(targetId, stagingId)
+        moveStagedSeries(targetId, stagingId)
+        moveStagedEpisodes(targetId, stagingId)
+        moveStagedEpg(targetId, stagingId)
+        moveStagedCategories(targetId, stagingId)
+        deleteSubscriptionById(stagingId)
     }
 
     @Query("DELETE FROM channels")
