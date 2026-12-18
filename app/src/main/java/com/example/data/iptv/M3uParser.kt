@@ -354,10 +354,13 @@ class M3uParser(
                 trace.copy(detailMessage = "Direct TS reachable")
             )
             nonEmptyLines == 0 -> M3uProbeResult(
-                false,
-                SubscriptionStatus.ERROR,
-                "Playlist M3U vide",
-                trace.copy(detailMessage = "Empty body")
+                // HTTP 200 with an empty body is a valid empty catalog response.
+                // Let syncFull preserve the previous catalog and report EMPTY_CATALOG,
+                // rather than treating an empty playlist as a transport/auth failure.
+                true,
+                SubscriptionStatus.UNKNOWN_EXPIRY,
+                "Playlist M3U vide : aucun contenu à importer",
+                trace.copy(detailMessage = "Empty catalog body")
             )
             else -> M3uProbeResult(
                 false,
