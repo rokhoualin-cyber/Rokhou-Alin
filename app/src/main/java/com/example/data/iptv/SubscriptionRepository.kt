@@ -801,10 +801,19 @@ class SubscriptionRepository(
         val expiryState = ExpiryStatus.fromStringOrDefault(sub.expiryStatus)
         val restoredStatus = when {
             !nextActive -> SubscriptionStatus.DISABLED.name
-            expiryState == ExpiryStatus.REJECTED -> SubscriptionStatus.AUTH_FAILED.name
+            expiryState == ExpiryStatus.REJECTED ||
+                sub.status == SubscriptionStatus.AUTH_FAILED.name ->
+                SubscriptionStatus.AUTH_FAILED.name
+            sub.status == SubscriptionStatus.UNREACHABLE.name ||
+                sub.status == SubscriptionStatus.NETWORK_ERROR.name ||
+                sub.status == SubscriptionStatus.ERROR.name ->
+                sub.status
             sub.lastSyncAt > 0L && sub.channelsCount == 0 && sub.moviesCount == 0 && sub.seriesCount == 0 ->
                 SubscriptionStatus.EMPTY_CATALOG.name
-            sub.expiryEpochSeconds != null -> SubscriptionStatus.ACTIVE.name
+            // A locally expired or absent expiry value is not a rejection. Prior successful
+            // connectivity is enough to restore the source as selected; the server remains
+            // authoritative for any real authentication/authorization failure.
+            sub.lastConnectedAt > 0L -> SubscriptionStatus.ACTIVE.name
             else -> SubscriptionStatus.UNKNOWN_EXPIRY.name
         }
         if (nextActive) {
