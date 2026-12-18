@@ -208,7 +208,11 @@ class M3uParser(
             }
             executeM3uGetWithUaFallback(clientFor(timeoutSec), cleanUrl) { resp, latencyMs ->
                 if (!resp.isSuccessful) {
-                    val (errStatus, errMsg) = formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message)
+                    val contentType = resp.header("Content-Type").orEmpty()
+                    val sample = runCatching { resp.peekBody(2048).string() }.getOrDefault("")
+                    val (errStatus, errMsg) = formatHttpErrorDiagnostic(
+                        "M3U/M3U8", resp.code, resp.message, contentType, sample
+                    )
                     val trace = buildResponseTrace("M3U_PROBE", cleanUrl, resp, latencyMs, errMsg)
                     return@executeM3uGetWithUaFallback M3uProbeResult(false, errStatus, errMsg, trace)
                 }
