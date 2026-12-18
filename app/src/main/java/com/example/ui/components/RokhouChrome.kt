@@ -664,7 +664,7 @@ fun CinemaPosterCard(
             .width(164.dp)
             .height(246.dp)
             .clip(RoundedCornerShape(16.dp))
-            .then(if (isFocused) Modifier.border(1.6.dp, Brush.verticalGradient(listOf(RoyalGold, RoyalGoldDeep)), RoundedCornerShape(16.dp)) else Modifier)
+            .then(if (isFocused) Modifier.border(1.6.dp, Brush.verticalGradient(listOf(RoyalGold, Color(0xFFFFD98A))), RoundedCornerShape(16.dp)) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
     ) {
@@ -808,125 +808,86 @@ fun SportDirectArenaCard(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    Surface(
-        color = CinemaObsidian,
-        shape = RoundedCornerShape(22.dp),
+    Box(
         modifier = modifier
-            .width(248.dp)
-            .height(132.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .border(
-                width = if (isFocused) 1.8.dp else 1.2.dp,
-                brush = if (isFocused) {
-                    Brush.linearGradient(listOf(SubtleGold, CrimsonGlow))
-                } else {
-                    Brush.linearGradient(listOf(CrimsonDeep.copy(alpha = 0.9f), SilverBorder))
-                },
-                shape = RoundedCornerShape(22.dp)
+            .width(264.dp)
+            .height(142.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (isFocused) Modifier.border(
+                    1.5.dp,
+                    Brush.linearGradient(listOf(RoyalGold, Color(0xFFFFD98A))),
+                    RoundedCornerShape(18.dp)
+                ) else Modifier
             )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            SampledBackdropImage(
-                resId = R.drawable.img_sport_royal_1797342861535,
-                contentDescription = title,
-                reqWidth = 480,
-                reqHeight = 270,
-                alpha = 0.56f,
-                modifier = Modifier.fillMaxSize()
+        SampledBackdropImage(
+            resId = R.drawable.img_sport_royal_1797342861535,
+            contentDescription = title,
+            reqWidth = 520,
+            reqHeight = 280,
+            alpha = 0.78f,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xE6071426), Color(0x68101F32), Color(0xD9071426))
+                )
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                CinemaNoir.copy(alpha = 0.92f),
-                                CrimsonRich.copy(alpha = 0.45f),
-                                CinemaObsidian.copy(alpha = 0.78f)
-                            )
-                        )
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(13.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+        )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(SubtleGold)
-                            )
-                            Text(
-                                text = badgeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SilverCrisp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    if (logoUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = logoUrl,
-                            contentDescription = title,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CinemaNoir.copy(alpha = 0.6f))
-                                .padding(3.dp)
-                        )
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFFD98A)))
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFFFE8B5),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SilverCrisp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SilverText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(CrimsonDeep)
-                            .border(1.dp, SubtleGold.copy(alpha = 0.55f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SilverCrisp, modifier = Modifier.size(20.dp))
-                    }
+                if (logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = logoUrl,
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(34.dp).clip(CircleShape)
+                    )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SilverCrisp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SilverText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFFFFD98A), modifier = Modifier.size(30.dp))
             }
         }
     }
