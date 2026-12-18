@@ -667,7 +667,7 @@ class IptvAndMissionAuditTests {
         repo.syncFull(subB)
         assertEquals(4, db.dao().observeActiveChannels(true).first().size)
 
-        // Edit Sub A provider URL -> stale M3U items cleared immediately, Sub B stays untouched
+        // Editing provider details preserves the last working catalog until a replacement sync succeeds.
         repo.saveSubscription(
             existingId = subA,
             name = "Sub A Modifiée",
@@ -675,15 +675,19 @@ class IptvAndMissionAuditTests {
             serverUrl = "${server.baseUrl}/valid.m3u8"
         )
         val afterEditChannels = db.dao().observeActiveChannels(true).first()
-        assertEquals(2, afterEditChannels.size)
-        assertTrue(afterEditChannels.all { it.subscriptionId == subB })
+        assertEquals(4, afterEditChannels.size)
+        assertEquals(2, afterEditChannels.count { it.subscriptionId == subA })
+        assertEquals(2, afterEditChannels.count { it.subscriptionId == subB })
         val editedEntity = db.dao().getSubscriptionById(subA)!!
         assertEquals("Sub A Modifiée", editedEntity.name)
-        assertEquals(0, editedEntity.channelsCount)
+        assertEquals(2, editedEntity.channelsCount)
 
-        // Re-sync Sub A -> both active subscriptions now show their clean catalogs
+        // Re-sync Sub A -> atomically replace its preserved catalog; Sub B remains untouched.
         assertTrue(repo.syncFull(subA).isSuccess)
-        assertEquals(4, db.dao().observeActiveChannels(true).first().size)
+        val afterResyncChannels = db.dao().observeActiveChannels(true).first()
+        assertEquals(4, afterResyncChannels.size)
+        assertEquals(2, afterResyncChannels.count { it.subscriptionId == subA })
+        assertEquals(2, afterResyncChannels.count { it.subscriptionId == subB })
         db.close()
     }
 
