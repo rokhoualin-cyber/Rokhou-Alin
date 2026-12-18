@@ -210,20 +210,18 @@ class SubscriptionRepository(
                 existing.username != trimmedUser ||
                 !existing.macAddress.equals(normalizedMac, ignoreCase = true)
             )
-        if (sourceIdentityChanged) {
-            dao.clearSubscriptionCache(existingId)
-        }
-
+        // Keep the previously imported catalog until a sync from the changed source succeeds.
+        // Updating credentials or a URL must never erase the user's working cache on save.
         val now = System.currentTimeMillis()
-        // Never replace or disrupt an existing working subscription when a brand-new subscription fails validation
-        // Keep the newest user-added subscription selectable even when the provider
-        // is temporarily unreachable during validation. The network error remains visible
-        // in status/lastError; it must not silently deactivate the newly added source.
-        val nextIsActive = if (existing != null) existing.isActive else true
+        // Temporary network failures do not block adding/selecting a source. A confirmed
+        // provider authentication rejection is saved for correction, but stays inactive.
+        val explicitlyRejected = test.status == SubscriptionStatus.AUTH_FAILED ||
+            test.expiryStatus == ExpiryStatus.REJECTED
+        val nextIsActive = existing?.isActive ?: !explicitlyRejected
         val nextIsDefault = if (existing != null) {
             setDefault || existing.isDefault
         } else {
-            true
+            !explicitlyRejected
         }
 
         val entity = SubscriptionEntity(
@@ -243,10 +241,10 @@ class SubscriptionRepository(
             createdAt = existing?.createdAt ?: now,
             lastValidatedAt = now,
             lastConnectedAt = if (test.success) now else (existing?.lastConnectedAt ?: 0L),
-            channelsCount = if (sourceIdentityChanged) 0 else (existing?.channelsCount ?: 0),
-            moviesCount = if (sourceIdentityChanged) 0 else (existing?.moviesCount ?: 0),
-            seriesCount = if (sourceIdentityChanged) 0 else (existing?.seriesCount ?: 0),
-            lastSyncAt = if (sourceIdentityChanged) 0L else (existing?.lastSyncAt ?: 0L),
+            channelsCount = existing?.channelsCount ?: 0,
+            moviesCount = existing?.moviesCount ?: 0,
+            seriesCount = existing?.seriesCount ?: 0,
+            lastSyncAt = existing?.lastSyncAt ?: 0L,
             lastError = if (test.success) "" else redactSensitiveCredentials(test.message)
         )
         val savedId = dao.insertSubscription(entity)
@@ -411,6 +409,7 @@ class SubscriptionRepository(
         var channelsCount = sub.channelsCount
         var moviesCount = sub.moviesCount
         var seriesCount = sub.seriesCount
+        var emptyM3uPreserved = false
         val stageWarnings = mutableListOf<String>()
         var m3uStagingId = 0L
 
@@ -588,9 +587,11 @@ class SubscriptionRepository(
                         moviesCount = counts.moviesCount
                         seriesCount = counts.seriesCount
                     } else {
+                        // A valid but empty playlist is not a network failure. Discard staging
+                        // data and retain the previous live catalog and its counts.
                         discardM3uStagingSubscription(m3uStagingId)
                         m3uStagingId = 0L
-                        stageWarnings.add("Playlist vide : ancien catalogue conservé")
+                        emptyM3uPreserved = true
                     }
                 }
 
@@ -692,6 +693,7 @@ class SubscriptionRepository(
             val finalError = when {
                 hasPartialWarning -> redactSensitiveCredentials("Chargement partiel : ${stageWarnings.joinToString(" • ")}")
                 isEmptyCatalog -> "Connexion valide mais catalogue vide (0 chaîne, 0 film, 0 série)"
+                emptyM3uPreserved -> "Playlist vide : ancien catalogue conservé"
                 else -> ""
             }
             val finishTime = System.currentTimeMillis()
