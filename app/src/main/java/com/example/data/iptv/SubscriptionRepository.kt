@@ -258,16 +258,20 @@ class SubscriptionRepository(
     }
 
     suspend fun importM3uFile(subId: Long, fileUri: Uri): Result<Int> {
+        var stagingId = 0L
+        var committed = false
         return try {
-            _syncProgress.value = SyncProgress(subId, true, "Lecture du fichier M3U...", 0.3f)
+            _syncProgress.value = SyncProgress(subId, true, "Lecture du fichier M3U...", 0.12f)
             val stream = context.contentResolver.openInputStream(fileUri)
                 ?: return Result.failure(IllegalStateException("Impossible d'ouvrir le fichier"))
-            dao.clearSubscriptionCache(subId)
+            val original = dao.getSubscriptionById(subId)
+                ?: return Result.failure(IllegalStateException("Abonnement introuvable"))
+            stagingId = createM3uStagingSubscription(original)
             val liveCats = LinkedHashSet<String>()
             val vodCats = LinkedHashSet<String>()
             val seriesCats = LinkedHashSet<String>()
             val counts = stream.use { input ->
-                m3uParser.parseStreamChunked(subId, input, batchSize = 800) { batch ->
+                m3uParser.parseStreamChunked(stagingId, input, batchSize = 800) { batch ->
                     liveCats.addAll(batch.liveCategories)
                     vodCats.addAll(batch.vodCategories)
                     seriesCats.addAll(batch.seriesCategories)
@@ -280,18 +284,26 @@ class SubscriptionRepository(
             liveCats.addAll(counts.liveCategories)
             vodCats.addAll(counts.vodCategories)
             seriesCats.addAll(counts.seriesCategories)
-            persistGroupCategories(subId, "LIVE", liveCats.toList())
-            persistGroupCategories(subId, "VOD", vodCats.toList())
-            persistGroupCategories(subId, "SERIES", seriesCats.toList())
+            persistGroupCategories(stagingId, "LIVE", liveCats.toList())
+            persistGroupCategories(stagingId, "VOD", vodCats.toList())
+            persistGroupCategories(stagingId, "SERIES", seriesCats.toList())
+
             val totalImported = counts.channelsCount + counts.moviesCount + counts.seriesCount
+            if (totalImported <= 0) {
+                throw IllegalStateException("Playlist vide : ancien catalogue conservé, aucun remplacement effectué")
+            }
+
+            dao.commitStagedM3uCatalog(subId, stagingId)
+            committed = true
+            stagingId = 0L
+
             val sub = dao.getSubscriptionById(subId)
             val now = System.currentTimeMillis()
             if (sub != null) {
-                val nextStatus = if (totalImported == 0) SubscriptionStatus.EMPTY_CATALOG.name else SubscriptionStatus.UNKNOWN_EXPIRY.name
                 dao.updateSubscription(
                     sub.copy(
-                        isActive = if (totalImported > 0) true else sub.isActive,
-                        status = nextStatus,
+                        isActive = true,
+                        status = SubscriptionStatus.UNKNOWN_EXPIRY.name,
                         expiryStatus = ExpiryStatus.UNKNOWN.name,
                         channelsCount = counts.channelsCount,
                         moviesCount = counts.moviesCount,
@@ -299,18 +311,18 @@ class SubscriptionRepository(
                         lastValidatedAt = now,
                         lastConnectedAt = now,
                         lastSyncAt = now,
-                        lastError = if (totalImported == 0) "Playlist M3U vide (aucune chaîne ou VOD détectée)" else ""
+                        lastError = ""
                     )
                 )
-                if (totalImported > 0) {
-                    dao.activateAndSetDefaultPreservingOthers(subId)
-                }
+                dao.activateAndSetDefaultPreservingOthers(subId)
             }
             _syncProgress.value = SyncProgress(subId, false, "Import terminé", 1f)
             Result.success(totalImported)
         } catch (e: CancellationException) {
+            if (stagingId > 0L && !committed) discardM3uStagingSubscription(stagingId)
             throw e
         } catch (e: Exception) {
+            if (stagingId > 0L && !committed) discardM3uStagingSubscription(stagingId)
             _syncProgress.value = SyncProgress()
             Result.failure(e)
         }
@@ -400,6 +412,7 @@ class SubscriptionRepository(
         var moviesCount = sub.moviesCount
         var seriesCount = sub.seriesCount
         val stageWarnings = mutableListOf<String>()
+        var m3uStagingId = 0L
 
         return try {
             _syncProgress.value = SyncProgress(subId, true, "Connexion au serveur...", 0.08f)
@@ -542,16 +555,16 @@ class SubscriptionRepository(
                     verifiedExpiry = null
 
                     _syncProgress.value = SyncProgress(subId, true, "Chargement & sauvegarde du catalogue M3U/M3U8...", 0.45f)
+                    m3uStagingId = createM3uStagingSubscription(sub)
                     val liveCats = LinkedHashSet<String>()
                     val vodCats = LinkedHashSet<String>()
                     val seriesCats = LinkedHashSet<String>()
                     val counts = m3uParser.parseFromUrlChunked(
-                        subId = subId,
+                        subId = m3uStagingId,
                         url = sub.serverUrl,
                         timeoutSec = timeout,
                         batchSize = 800,
-                        cacheDir = context.cacheDir,
-                        onBeforeFlushFirstBatch = { dao.clearSubscriptionCache(subId) }
+                        cacheDir = context.cacheDir
                     ) { batch ->
                         liveCats.addAll(batch.liveCategories)
                         vodCats.addAll(batch.vodCategories)
@@ -564,12 +577,21 @@ class SubscriptionRepository(
                     liveCats.addAll(counts.liveCategories)
                     vodCats.addAll(counts.vodCategories)
                     seriesCats.addAll(counts.seriesCategories)
-                    persistGroupCategories(subId, "LIVE", liveCats.toList())
-                    persistGroupCategories(subId, "VOD", vodCats.toList())
-                    persistGroupCategories(subId, "SERIES", seriesCats.toList())
-                    channelsCount = counts.channelsCount
-                    moviesCount = counts.moviesCount
-                    seriesCount = counts.seriesCount
+                    persistGroupCategories(m3uStagingId, "LIVE", liveCats.toList())
+                    persistGroupCategories(m3uStagingId, "VOD", vodCats.toList())
+                    persistGroupCategories(m3uStagingId, "SERIES", seriesCats.toList())
+                    val importedTotal = counts.channelsCount + counts.moviesCount + counts.seriesCount
+                    if (importedTotal > 0) {
+                        dao.commitStagedM3uCatalog(subId, m3uStagingId)
+                        m3uStagingId = 0L
+                        channelsCount = counts.channelsCount
+                        moviesCount = counts.moviesCount
+                        seriesCount = counts.seriesCount
+                    } else {
+                        discardM3uStagingSubscription(m3uStagingId)
+                        m3uStagingId = 0L
+                        stageWarnings.add("Playlist vide : ancien catalogue conservé")
+                    }
                 }
 
                 SubscriptionType.STALKER -> {
@@ -712,8 +734,10 @@ class SubscriptionRepository(
                 )
             }
         } catch (e: CancellationException) {
+            if (m3uStagingId > 0L) discardM3uStagingSubscription(m3uStagingId)
             throw e
         } catch (e: Exception) {
+            if (m3uStagingId > 0L) discardM3uStagingSubscription(m3uStagingId)
             val (errStatus, errMsg) = classifyIptvNetworkError(e)
             val effectiveStatus = if (channelsCount > 0 || moviesCount > 0 || seriesCount > 0) {
                 SubscriptionStatus.PARTIAL
@@ -873,6 +897,28 @@ class SubscriptionRepository(
             )
         }
         dao.replaceCategoriesForSubscription(subId, mediaType, entities)
+    }
+
+    private suspend fun createM3uStagingSubscription(original: SubscriptionEntity): Long {
+        val staging = original.copy(
+            id = 0L,
+            name = "TEMP_M3U_STAGE_${original.id}",
+            isActive = false,
+            isDefault = false,
+            channelsCount = 0,
+            moviesCount = 0,
+            seriesCount = 0,
+            lastSyncAt = 0L,
+            lastError = ""
+        )
+        return dao.insertSubscription(staging)
+    }
+
+    private suspend fun discardM3uStagingSubscription(stagingId: Long) {
+        runCatching {
+            dao.clearSubscriptionCache(stagingId)
+            dao.deleteSubscriptionById(stagingId)
+        }
     }
 
     private suspend fun persistGroupCategories(subId: Long, mediaType: String, groups: List<String>) {
