@@ -360,14 +360,15 @@ object WallpaperCatalog {
     private val imgDailyWorld = R.drawable.img_bg_daily_world_1797594976004
     private val imgRamadan = R.drawable.img_bg_ramadan_night_1797594975257
 
-    private val gRoyalBase = listOf(CinemaNoir, CinemaObsidian, Color(0xFF151926))
-    private val gRoyalCrimson = listOf(CinemaNoir, Color(0xFF1B0910), CrimsonRich.copy(alpha = 0.78f))
-    private val gRoyalGold = listOf(CinemaNoir, CinemaSurface, Color(0xFF282012))
-    private val gSacredEmerald = listOf(CinemaNoir, Color(0xFF0C1821), Color(0xFF1A1219))
-    private val gWorldAtlas = listOf(CinemaNoir, CinemaSurfaceElevated, Color(0xFF21111B))
-    private val gArenaNight = listOf(CinemaNoir, CinemaObsidian, Color(0xFF3E0817))
-    private val gKidsDream = listOf(CinemaObsidian, CinemaSurfaceElevated, Color(0xFF470B20))
-    private val gPureMinimal = listOf(CinemaNoir, CinemaObsidian, CinemaSurface)
+    // Every wallpaper family follows the approved bright royal-blue / sky-blue / purple identity.
+    private val gRoyalBase = listOf(Color(0xFF2456C7), Color(0xFF6FA7F5), Color(0xFFE5EEFF))
+    private val gRoyalCrimson = listOf(Color(0xFF315BA0), Color(0xFF7652D6), Color(0xFFDCD2FF))
+    private val gRoyalGold = listOf(Color(0xFF3F70C8), Color(0xFFB9D5FF), Color(0xFFF0DDA5))
+    private val gSacredEmerald = listOf(Color(0xFF254D9B), Color(0xFF6B8FD8), Color(0xFFE5EFFF))
+    private val gWorldAtlas = listOf(Color(0xFF244887), Color(0xFF5F8DE0), Color(0xFFB8C9F5))
+    private val gArenaNight = listOf(Color(0xFF1F4A9C), Color(0xFF4E7FE0), Color(0xFFB7CFFF))
+    private val gKidsDream = listOf(Color(0xFF73B8F5), Color(0xFF9B8AF0), Color(0xFFE9E5FF))
+    private val gPureMinimal = listOf(Color(0xFFEAF3FF), Color(0xFFDCE8FF), Color(0xFFEAE3FF))
 
     val wallpapers: List<RoyalWallpaperSpec> = buildList {
         // 1..7: Core official presets aligned 1:1 with BackdropStyle
