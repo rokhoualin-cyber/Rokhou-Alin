@@ -45,7 +45,7 @@ class SubscriptionRepository(
     private val xtreamClient: XtreamClient = XtreamClient(),
     private val m3uParser: M3uParser = M3uParser(),
     private val stalkerClient: StalkerClient = StalkerClient(),
-    private val timeoutSecondsProvider: () -> Int = { 15 }
+    private val timeoutSecondsProvider: () -> Int = { 60 }
 ) {
     private val _syncProgress = MutableStateFlow(SyncProgress())
     val syncProgress: StateFlow<SyncProgress> = _syncProgress.asStateFlow()
