@@ -1,0 +1,6 @@
+{
+  "name": "Rokhou Pro",
+  "description": "ROKHOU DIGITAL PRO — Plateforme multimédia IPTV premium avec télévision en direct, films, séries, sport, jeunesse, replay, contrôle parental et lecteur Media3.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

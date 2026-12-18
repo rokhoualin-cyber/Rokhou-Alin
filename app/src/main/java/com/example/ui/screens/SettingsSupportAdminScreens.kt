@@ -1,0 +1,940 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.local.DiagnosticLogEntity
+import com.example.data.prefs.AudioLangPref
+import com.example.data.prefs.InterfaceMode
+import com.example.data.prefs.PlayerEnginePref
+import com.example.data.prefs.SubtitleLangPref
+import com.example.data.prefs.UserSettings
+import com.example.data.prefs.VideoQualityPref
+import com.example.data.services.AdminDashboardSnapshot
+import com.example.data.services.UpdateCheckResult
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalStrings
+import com.example.ui.components.CompatiblePlatformsStrip
+import com.example.ui.components.ParentalPinDialog
+import com.example.ui.components.RoyalGlassCard
+import com.example.ui.components.RubricIdentityBanner
+import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.resolveBackdropDrawable
+import com.example.ui.theme.CinemaObsidian
+import com.example.ui.theme.CinemaSurface
+import com.example.ui.theme.CrimsonDeep
+import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.SilverBorder
+import com.example.ui.theme.SilverCrisp
+import com.example.ui.theme.SilverMuted
+import com.example.ui.theme.SilverText
+import com.example.ui.theme.StatusEmerald
+import com.example.ui.viewmodel.DiagnosticsReport
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(
+    settings: UserSettings,
+    parentalUnlocked: Boolean,
+    updateResult: UpdateCheckResult,
+    diagnostics: DiagnosticsReport = DiagnosticsReport(),
+    totalCatalogItems: Int = 0,
+    onUpdateLanguage: (AppLanguage) -> Unit,
+    onUpdateLightTheme: (Boolean) -> Unit,
+    onOpenWallpaperLibrary: () -> Unit,
+    onResetOriginalBackdrop: () -> Unit,
+    onUpdateAutoRotateWallpaper: (Boolean) -> Unit = {},
+    onUpdateInterfaceMode: (InterfaceMode) -> Unit,
+    onUpdateIntroAnim: (Boolean) -> Unit,
+    onUpdateVideoQuality: (VideoQualityPref) -> Unit,
+    onUpdatePlayerEngine: (PlayerEnginePref) -> Unit,
+    onUpdateAudioLang: (AudioLangPref) -> Unit,
+    onUpdateSubtitleLang: (SubtitleLangPref) -> Unit,
+    onUpdateNetworkTimeout: (Int) -> Unit,
+    onUpdateAutoReconnect: (Boolean) -> Unit,
+    onUpdateAllowMetered: (Boolean) -> Unit,
+    onUpdateProfileName: (String) -> Unit,
+    onUpdateNotifications: (Boolean) -> Unit,
+    onUpdateAutoUpdates: (Boolean) -> Unit,
+    onUpdateBlockAdult: (Boolean) -> Unit,
+    onUpdateProtectSensitive: (Boolean) -> Unit,
+    onSetPin: suspend (String) -> Unit,
+    onVerifyPin: suspend (String) -> Boolean,
+    onLockParental: () -> Unit,
+    onRemovePin: () -> Unit,
+    onClearCache: () -> Unit,
+    onExportBackup: (Uri, String, Boolean) -> Unit,
+    onImportBackup: (Uri, String) -> Unit,
+    onUpdateManifestUrl: (String) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDeferUpdate: (Int) -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenQrTransfer: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenAdmin: () -> Unit
+) {
+    val strings = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var profileDraft by remember(settings.profileName) { mutableStateOf(settings.profileName) }
+    var manifestDraft by remember(settings.updateManifestUrl) { mutableStateOf(settings.updateManifestUrl) }
+
+    var showCreatePinDialog by remember { mutableStateOf(false) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
+    var pinError by remember { mutableStateOf<String?>(null) }
+
+    var showBackupExportDialog by remember { mutableStateOf(false) }
+    var showBackupImportDialog by remember { mutableStateOf(false) }
+    var pendingBackupPass by remember { mutableStateOf("") }
+    var includeHistoryInBackup by remember { mutableStateOf(true) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val createDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null && pendingBackupPass.length >= 6) {
+            onExportBackup(uri, pendingBackupPass, includeHistoryInBackup)
+            pendingBackupPass = ""
+        }
+    }
+
+    val openDocLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            pendingRestoreUri = uri
+            showBackupImportDialog = true
+        }
+    }
+
+    val isSensitiveLocked = settings.parentalPinConfigured && settings.protectSensitiveSettings && !parentalUnlocked
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("settings_lazy_column"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            RubricIdentityBanner(
+                spec = RubricVisualSpec.SETTINGS,
+                title = strings.menuSettings,
+                subtitle = "${settings.language.label} • ${settings.interfaceMode.name}"
+            )
+        }
+
+        if (isSensitiveLocked) {
+            item {
+                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Paramètres sensibles verrouillés", style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
+                            Text("Déverrouillez avec votre code PIN pour modifier sécurité, sauvegardes et abonnements.", color = SilverText)
+                        }
+                        Button(
+                            onClick = { showUnlockDialog = true },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            modifier = Modifier.testTag("settings_unlock_button")
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.unlock)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance, Themes & Language
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.settingsAppearance, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+
+                    OutlinedTextField(
+                        value = profileDraft,
+                        onValueChange = { profileDraft = it },
+                        label = { Text("Nom du profil") },
+                        trailingIcon = {
+                            TextButton(onClick = { onUpdateProfileName(profileDraft) }) { Text("OK", color = CrimsonGlow) }
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_profile_input")
+                    )
+
+                    Text("Langue (FR / AR RTL / EN)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AppLanguage.entries) { lang ->
+                            FilterChip(
+                                selected = settings.language == lang,
+                                onClick = { onUpdateLanguage(lang) },
+                                label = { Text(lang.label) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_lang_${lang.name}")
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Thème clair Ivoire Royal", color = SilverCrisp)
+                        Switch(
+                            checked = settings.isLightIvoryTheme,
+                            onCheckedChange = onUpdateLightTheme,
+                            modifier = Modifier.testTag("settings_light_theme_switch")
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Animation d'introduction au démarrage", color = SilverCrisp)
+                        Switch(
+                            checked = settings.introAnimationEnabled,
+                            onCheckedChange = onUpdateIntroAnim,
+                            modifier = Modifier.testTag("settings_intro_anim_switch")
+                        )
+                    }
+
+                    Text("Présentation (Auto / Tactile / Android TV)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(InterfaceMode.entries) { mode ->
+                            FilterChip(
+                                selected = settings.interfaceMode == mode,
+                                onClick = { onUpdateInterfaceMode(mode) },
+                                label = { Text(mode.name) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_mode_${mode.name}")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wallpaper Library, Preview & Restore Original
+        item {
+            val currentThumb = resolveBackdropDrawable(settings.backdropStyle, "HOME")
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Wallpaper, contentDescription = null, tint = CrimsonGlow)
+                        Text("Fonds d'écran & Bibliothèque", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(RoyalGradients.MainBackdrop)
+                            .border(1.dp, SilverBorder, RoundedCornerShape(20.dp))
+                    ) {
+                        if (currentThumb != null) {
+                            Image(
+                                painter = painterResource(id = currentThumb),
+                                contentDescription = settings.backdropStyle.label(settings.language),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Box(modifier = Modifier.fillMaxSize().background(RoyalGradients.HeroOverlay))
+                        Column(modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                            Text("Fond actif", style = MaterialTheme.typography.labelSmall, color = SilverText)
+                            Text(settings.backdropStyle.label(settings.language), style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = onOpenWallpaperLibrary,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            modifier = Modifier.weight(1f).testTag("settings_open_wallpapers")
+                        ) {
+                            Icon(Icons.Default.Wallpaper, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Bibliothèque & Aperçu", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onResetOriginalBackdrop,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("settings_reset_wallpaper")
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, tint = SilverText)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Origine", color = SilverCrisp)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Rotation automatique des fonds (60 s)", color = SilverCrisp)
+                        Switch(
+                            checked = settings.autoRotateWallpaper,
+                            onCheckedChange = onUpdateAutoRotateWallpaper,
+                            modifier = Modifier.testTag("settings_autorotate_switch")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Player, Audio, Subtitles & Video Quality
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.settingsPlayer, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+
+                    Text("Qualité vidéo préférée", color = SilverText)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(VideoQualityPref.entries) { q ->
+                            FilterChip(
+                                selected = settings.videoQuality == q,
+                                onClick = { onUpdateVideoQuality(q) },
+                                label = { Text(q.name) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_quality_${q.name}")
+                            )
+                        }
+                    }
+
+                    Text("Piste audio préférée", color = SilverText)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(AudioLangPref.entries) { a ->
+                            FilterChip(
+                                selected = settings.audioLangPref == a,
+                                onClick = { onUpdateAudioLang(a) },
+                                label = { Text(a.label(settings.language)) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_audio_${a.name}")
+                            )
+                        }
+                    }
+
+                    Text("Sous-titres par défaut", color = SilverText)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(SubtitleLangPref.entries) { s ->
+                            FilterChip(
+                                selected = settings.subtitleLangPref == s,
+                                onClick = { onUpdateSubtitleLang(s) },
+                                label = { Text(s.label(settings.language)) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_sub_${s.name}")
+                            )
+                        }
+                    }
+
+                    Text("Lecteur par défaut", color = SilverText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerEnginePref.entries.forEach { eng ->
+                            FilterChip(
+                                selected = settings.playerEngine == eng,
+                                onClick = { onUpdatePlayerEngine(eng) },
+                                label = { Text(eng.name) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_engine_${eng.name}")
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Notifications", color = SilverCrisp)
+                        Switch(
+                            checked = settings.notificationsEnabled,
+                            onCheckedChange = onUpdateNotifications,
+                            modifier = Modifier.testTag("settings_notifications_switch")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Network, Storage & Cache
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Réseau, Stockage & Cache", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+
+                    Text("Délai réseau HTTP (${settings.networkTimeoutSec} s)", color = SilverText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(10, 15, 25, 40).forEach { sec ->
+                            FilterChip(
+                                selected = settings.networkTimeoutSec == sec,
+                                onClick = { onUpdateNetworkTimeout(sec) },
+                                label = { Text("${sec}s") },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_timeout_$sec")
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Reconnexion auto en cas de coupure", color = SilverCrisp)
+                        Switch(
+                            checked = settings.autoReconnectStream,
+                            onCheckedChange = onUpdateAutoReconnect,
+                            modifier = Modifier.testTag("settings_autoreconnect_switch")
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Autoriser lecture sur réseau mobile (4G/5G)", color = SilverCrisp)
+                        Switch(
+                            checked = settings.allowMeteredPlayback,
+                            onCheckedChange = onUpdateAllowMetered,
+                            modifier = Modifier.testTag("settings_metered_switch")
+                        )
+                    }
+
+                    Text(
+                        "Stockage local : $totalCatalogItems élément(s) indexé(s) • Cache disque : ${diagnostics.cacheSizeKb} Ko",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SilverText
+                    )
+                    OutlinedButton(
+                        onClick = onClearCache,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_clear_cache_button")
+                    ) {
+                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = SilverText)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Vider le cache média et catalogue", color = SilverCrisp)
+                    }
+                }
+            }
+        }
+
+        // Parental Control & Security
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = CrimsonGlow)
+                        Text(strings.settingsSecurity, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bloquer les contenus adultes (+18)", color = SilverCrisp)
+                        Switch(
+                            enabled = !isSensitiveLocked,
+                            checked = settings.blockAdultContent,
+                            onCheckedChange = onUpdateBlockAdult,
+                            modifier = Modifier.testTag("settings_block_adult_switch")
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Protéger les paramètres sensibles par PIN", color = SilverCrisp)
+                        Switch(
+                            enabled = settings.parentalPinConfigured && !isSensitiveLocked,
+                            checked = settings.protectSensitiveSettings,
+                            onCheckedChange = onUpdateProtectSensitive,
+                            modifier = Modifier.testTag("settings_protect_pin_switch")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            enabled = !isSensitiveLocked,
+                            onClick = { showCreatePinDialog = true },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            modifier = Modifier.weight(1f).testTag("settings_pin_button")
+                        ) {
+                            Text(if (settings.parentalPinConfigured) strings.changePin else strings.createPin)
+                        }
+                        if (settings.parentalPinConfigured && parentalUnlocked) {
+                            OutlinedButton(onClick = onLockParental, shape = RoundedCornerShape(50)) {
+                                Text("Verrouiller", color = SilverCrisp)
+                            }
+                            OutlinedButton(onClick = onRemovePin, shape = RoundedCornerShape(50)) {
+                                Text("Effacer PIN", color = CrimsonGlow)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Backup & Restore (Encrypted)
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.settingsBackup, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    Text(
+                        "Les mots de passe et identifiants sont protégés par chiffrement AES-256-GCM (jamais en clair).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SilverText
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            enabled = !isSensitiveLocked,
+                            onClick = { showBackupExportDialog = true },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Backup, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Exporter", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = { openDocLauncher.launch(arrayOf("*/*")) },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, tint = SilverText)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Restaurer", color = SilverCrisp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // App Updates
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = CrimsonGlow)
+                        Text(strings.settingsUpdates, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    }
+                    Text("Version installée : ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", color = SilverCrisp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Vérifier au démarrage", color = SilverCrisp)
+                        Switch(checked = settings.autoCheckUpdates, onCheckedChange = onUpdateAutoUpdates)
+                    }
+                    OutlinedTextField(
+                        value = manifestDraft,
+                        onValueChange = { manifestDraft = it },
+                        label = { Text("URL Manifeste HTTPS de mise à jour") },
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                onUpdateManifestUrl(manifestDraft)
+                                onCheckUpdates()
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                        ) {
+                            Text(strings.checkUpdates)
+                        }
+                    }
+                    when (updateResult) {
+                        UpdateCheckResult.UpToDate -> Text(strings.upToDate, color = StatusEmerald)
+                        is UpdateCheckResult.Error -> Text(updateResult.message, color = CrimsonGlow)
+                        is UpdateCheckResult.Available -> {
+                            Text("${strings.updateAvailable}: v${updateResult.info.versionName}", color = SilverCrisp, fontWeight = FontWeight.Bold)
+                            if (updateResult.info.releaseNotes.isNotBlank()) {
+                                Text(updateResult.info.releaseNotes, color = SilverText)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateResult.info.downloadUrl))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        runCatching {
+                                            context.startActivity(intent)
+                                        }.onFailure {
+                                            Toast.makeText(context, "Aucun navigateur compatible disponible", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                ) {
+                                    Text("Télécharger", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(onClick = { onDeferUpdate(updateResult.info.versionCode) }, shape = RoundedCornerShape(50)) {
+                                    Text(strings.deferUpdate, color = SilverCrisp)
+                                }
+                            }
+                        }
+                        UpdateCheckResult.NotConfigured -> {
+                            Text("Configurez une URL manifeste HTTPS pour activer les mises à jour distantes.", color = SilverMuted)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Shortcuts & Admin
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.settingsSystem, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onOpenSubscriptions, enabled = !isSensitiveLocked, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Subscriptions, contentDescription = null, tint = SilverText)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Abonnements", color = SilverCrisp)
+                        }
+                        OutlinedButton(onClick = onOpenQrTransfer, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.QrCode2, contentDescription = null, tint = SilverText)
+                            Spacer(Modifier.width(4.dp))
+                            Text("QR Code", color = SilverCrisp)
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenSupport, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Build, contentDescription = null, tint = SilverText)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Assistance & Diagnostic", color = SilverCrisp)
+                    }
+                    Button(
+                        onClick = onOpenAdmin,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_open_admin")
+                    ) {
+                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.adminSpaceTitle)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreatePinDialog) {
+        ParentalPinDialog(
+            title = if (settings.parentalPinConfigured) strings.changePin else strings.createPin,
+            isCreateMode = true,
+            errorMessage = null,
+            onConfirmPin = { pin ->
+                scope.launch {
+                    onSetPin(pin)
+                    showCreatePinDialog = false
+                }
+            },
+            onDismiss = { showCreatePinDialog = false }
+        )
+    }
+
+    if (showUnlockDialog) {
+        ParentalPinDialog(
+            title = strings.parentalLockedTitle,
+            isCreateMode = false,
+            errorMessage = pinError,
+            onConfirmPin = { pin ->
+                scope.launch {
+                    if (onVerifyPin(pin)) {
+                        pinError = null
+                        showUnlockDialog = false
+                    } else {
+                        pinError = strings.wrongPin
+                    }
+                }
+            },
+            onDismiss = {
+                pinError = null
+                showUnlockDialog = false
+            }
+        )
+    }
+
+    if (showBackupExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupExportDialog = false },
+            containerColor = CinemaObsidian,
+            shape = RoundedCornerShape(26.dp),
+            title = { Text(strings.exportBackup, color = SilverCrisp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Définissez une phrase secrète (6 caractères min.) pour chiffrer la sauvegarde.", color = SilverText)
+                    OutlinedTextField(
+                        value = pendingBackupPass,
+                        onValueChange = { pendingBackupPass = it },
+                        label = { Text("Mot de passe de chiffrement") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeHistoryInBackup, onCheckedChange = { includeHistoryInBackup = it })
+                        Text("Inclure l'historique de lecture", color = SilverCrisp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = pendingBackupPass.length >= 6,
+                    onClick = {
+                        showBackupExportDialog = false
+                        createDocLauncher.launch("rokhou_backup.rokhoubackup")
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                ) { Text("Exporter") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackupExportDialog = false }) { Text(strings.cancel, color = SilverMuted) }
+            }
+        )
+    }
+
+    if (showBackupImportDialog && pendingRestoreUri != null) {
+        var restorePass by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showBackupImportDialog = false },
+            containerColor = CinemaObsidian,
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("Confirmer la restauration", color = SilverCrisp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Attention : la restauration remplace vos abonnements et favoris actuels.", color = SilverText)
+                    OutlinedTextField(
+                        value = restorePass,
+                        onValueChange = { restorePass = it },
+                        label = { Text("Mot de passe de la sauvegarde") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = restorePass.length >= 6,
+                    onClick = {
+                        val uri = pendingRestoreUri!!
+                        showBackupImportDialog = false
+                        pendingRestoreUri = null
+                        onImportBackup(uri, restorePass)
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                ) { Text("Restaurer") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showBackupImportDialog = false
+                    pendingRestoreUri = null
+                }) { Text(strings.cancel, color = SilverMuted) }
+            }
+        )
+    }
+}
+
+@Composable
+fun SupportScreen(
+    diagnostics: DiagnosticsReport,
+    logs: List<DiagnosticLogEntity>,
+    onRunDiagnostics: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearLogs: () -> Unit = {}
+) {
+    val strings = LocalStrings.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            RubricIdentityBanner(
+                spec = RubricVisualSpec.SUPPORT,
+                title = strings.menuSupport,
+                subtitle = "Télémétrie temps réel, sonde réseau & journaux"
+            )
+        }
+
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("État système & télémétrie réelle", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                    Text("Réseau : ${if (diagnostics.isOnline) "En ligne" else "Hors ligne"} (${diagnostics.transportLabel})", color = SilverText)
+                    Text("Sonde serveur : ${diagnostics.httpProbeStatus}", color = CrimsonGlow)
+                    Text("Cache disque : ${diagnostics.cacheSizeKb} Ko • RAM JVM : ${diagnostics.memoryUsedMb}/${diagnostics.memoryMaxMb} Mo", color = SilverText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onRunDiagnostics,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            modifier = Modifier.testTag("support_run_diagnostics")
+                        ) {
+                            Text(strings.runDiagnostics, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = onClearCache, shape = RoundedCornerShape(50)) {
+                            Text("Vider cache", color = SilverCrisp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionHeader("Plateformes & formats vérifiés")
+            CompatiblePlatformsStrip()
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Journal de diagnostic (${logs.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (logs.isNotEmpty()) {
+                    TextButton(onClick = onClearLogs) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = CrimsonGlow)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Vider journal", color = CrimsonGlow)
+                    }
+                }
+            }
+        }
+        items(logs.take(40), key = { it.id }) { log ->
+            RoyalGlassCard(contentPadding = PaddingValues(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Text("[${log.level}] ${log.source}", style = MaterialTheme.typography.labelSmall, color = CrimsonGlow)
+                    Text(log.message, style = MaterialTheme.typography.bodyMedium, color = SilverCrisp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminScreen(
+    initialAdminUrl: String,
+    snapshot: AdminDashboardSnapshot?,
+    onConnect: (String, String) -> Unit
+) {
+    val strings = LocalStrings.current
+    var adminUrl by remember(initialAdminUrl) { mutableStateOf(initialAdminUrl) }
+    var bearerToken by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            RubricIdentityBanner(
+                spec = RubricVisualSpec.ADMIN,
+                title = strings.adminSpaceTitle,
+                subtitle = "Authentification HTTPS Bearer sans mot de passe intégré"
+            )
+        }
+        item {
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(strings.adminSecurityNotice, style = MaterialTheme.typography.bodyMedium, color = SilverText)
+                    OutlinedTextField(
+                        value = adminUrl,
+                        onValueChange = { adminUrl = it },
+                        label = { Text("Endpoint API Admin (https://...)") },
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = bearerToken,
+                        onValueChange = { bearerToken = it },
+                        label = { Text("Jeton d'accès Bearer") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(18.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = { onConnect(adminUrl, bearerToken) },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Authentifier la session Admin")
+                    }
+                }
+            }
+        }
+
+        if (snapshot != null && snapshot.connected) {
+            item {
+                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Vue d'ensemble serveur", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
+                        Text("Utilisateurs : ${snapshot.totalUsers}", color = SilverText)
+                        Text("Licences actives : ${snapshot.activeLicenses}", color = SilverText)
+                        Text("Paiements confirmés : ${snapshot.confirmedPaymentsCount}", color = SilverText)
+                        Text("Dernière version publiée : ${snapshot.latestAppVersion}", color = SilverText)
+                        Text("Tickets support ouverts : ${snapshot.openSupportTickets}", color = SilverMuted)
+                    }
+                }
+            }
+        }
+    }
+}
