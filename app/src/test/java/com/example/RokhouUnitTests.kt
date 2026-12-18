@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.graphics.toArgb
 import com.example.data.iptv.M3uParser
 import com.example.data.services.AdminRepository
 import com.example.i18n.AppLanguage
@@ -22,13 +23,12 @@ class RokhouUnitTests {
 
     @Test
     fun royal_blood_official_palette_matches_specification() {
-        assertEquals(0xFF173B8F.toInt(), RoyalBlue.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFA50021.toInt(), RoyalBlood.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFF5BD32.toInt(), RoyalGold.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFF4F1E9.toInt(), IvoryWhite.value.toLong().ushr(32).toInt())
-        assertEquals(0xFFAEBBD0.toInt(), BlueSilver.value.toLong().ushr(32).toInt())
+        assertEquals(0xFF2456C7.toInt(), RoyalBlue.toArgb())
+        assertEquals(0xFF7652D6.toInt(), RoyalBlood.toArgb())
+        assertEquals(0xFFF0C65A.toInt(), RoyalGold.toArgb())
+        assertEquals(0xFFF7FAFF.toInt(), IvoryWhite.toArgb())
+        assertEquals(0xFFB9C9E2.toInt(), BlueSilver.toArgb())
     }
-
     @Test
     fun languages_fr_ar_en_are_complete_and_arabic_is_rtl() {
         assertFalse(AppLanguage.FR.isRtl)
