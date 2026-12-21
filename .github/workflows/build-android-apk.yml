@@ -3,7 +3,7 @@ name: Build ROKHOU DIGITAL PRO APK
 on:
   workflow_dispatch:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "feat/rokhou-world-launcher"]
 
 permissions:
   contents: read
@@ -30,7 +30,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Cache Gradle distributions and dependency artifacts between workflow runs.
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
@@ -49,8 +48,6 @@ jobs:
           "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt"
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      # Debug signing is retained for compatibility with the current AI Studio workflow.
-      # A stable release keystore must be configured before promising in-place app upgrades.
       - name: Create local debug signing key
         run: |
           keytool -genkeypair -v \
@@ -64,7 +61,6 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      # Download the wrapper distribution before the build, retrying transient network failures.
       - name: Warm Gradle wrapper with retry
         shell: bash
         run: |
@@ -93,7 +89,7 @@ jobs:
         if: always() && steps.assemble.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: ROKHOU-DIGITAL-PRO-debug-${{ github.run_number }}-${{ github.sha }}
+          name: ROKHOU-WORLD-LAUNCHER-debug-${{ github.run_number }}-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -102,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ROKHOU-DIGITAL-PRO-test-reports-${{ github.run_number }}-${{ github.sha }}
+          name: ROKHOU-WORLD-LAUNCHER-test-reports-${{ github.run_number }}-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 14
