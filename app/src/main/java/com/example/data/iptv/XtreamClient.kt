@@ -668,7 +668,7 @@ class XtreamClient(
                 val reader = openJsonArrayReader(resp.body) ?: run {
                     if (strict) {
                         val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                            .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                            .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
                             .take(180)
                         throw IllegalStateException("Réponse catégories Séries invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
                     }
@@ -1034,7 +1034,7 @@ class XtreamClient(
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Séries", resp.code, resp.message).second)
             val reader = openJsonArrayReader(resp.body) ?: run {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
                     .take(180)
                 throw IllegalStateException("Réponse liste Séries invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
             }
