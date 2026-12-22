@@ -341,14 +341,26 @@ fun RokhouAppRoot(
     val freeChannelsError by viewModel.freeChannelsError.collectAsStateWithLifecycle()
     val freeChannelFavoriteIds by viewModel.freeChannelFavoriteIds.collectAsStateWithLifecycle()
 
-    val smartProfile = remember(subscriptions, channels, movies, series, favorites, history) {
+    // Full catalog analysis is only needed while the AI hub or its assistant is visible.
+    // Outside those surfaces, keep the lightweight subscription status for the floating alert
+    // and avoid rescanning thousands of channel/movie/series rows on unrelated UI updates.
+    val needsSmartProfile = destination == AppDestination.AI_HUB || showGlobalAiSheet
+    val smartProfile = remember(
+        needsSmartProfile,
+        subscriptions,
+        if (needsSmartProfile) channels else emptyList(),
+        if (needsSmartProfile) movies else emptyList(),
+        if (needsSmartProfile) series else emptyList(),
+        if (needsSmartProfile) favorites else emptyList(),
+        if (needsSmartProfile) history else emptyList()
+    ) {
         com.example.ai.SmartPreferenceEngine.buildProfile(
             subscriptions = subscriptions,
-            channels = channels,
-            movies = movies,
-            series = series,
-            favorites = favorites,
-            history = history
+            channels = if (needsSmartProfile) channels else emptyList(),
+            movies = if (needsSmartProfile) movies else emptyList(),
+            series = if (needsSmartProfile) series else emptyList(),
+            favorites = if (needsSmartProfile) favorites else emptyList(),
+            history = if (needsSmartProfile) history else emptyList()
         )
     }
 
