@@ -1,0 +1,106 @@
+name: Publish ROKHOU WORLD LAUNCHER APK
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/publish-rokhou-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rokhou-public-apk
+  cancel-in-progress: false
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "Android sdkmanager was not found under $ANDROID_HOME/cmdline-tools"
+            exit 1
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          printf 'y\\n%.0s' {1..100} > "$RUNNER_TEMP/android-sdk-licenses.txt"
+          "$SDKMANAGER" --licenses < "$RUNNER_TEMP/android-sdk-licenses.txt"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Create debug signing key
+        run: |
+          keytool -genkeypair -v \\
+            -keystore debug.keystore \\
+            -storepass android \\
+            -alias androiddebugkey \\
+            -keypass android \\
+            -keyalg RSA -keysize 2048 -validity 10000 \\
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build installable APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p release
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n1)"
+          test -n "$APK"
+          cp "$APK" release/ROKHOU-WORLD-LAUNCHER-Build71.apk
+
+      - name: Upload APK for release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: rokhou-world-launcher-apk
+          path: release/ROKHOU-WORLD-LAUNCHER-Build71.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: rokhou-world-launcher-apk
+          path: release
+
+      - name: Publish public GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rokhou-build-71-public
+          name: ROKHOU WORLD LAUNCHER — Build 71
+          body: |
+            Public Android APK distribution for ROKHOU WORLD LAUNCHER.
+            This APK is rebuilt from the repository main branch.
+            Note: unit tests are not run by this publishing workflow; validate playback and series loading on-device.
+          files: release/ROKHOU-WORLD-LAUNCHER-Build71.apk
+          draft: false
+          prerelease: false
+          make_latest: true
