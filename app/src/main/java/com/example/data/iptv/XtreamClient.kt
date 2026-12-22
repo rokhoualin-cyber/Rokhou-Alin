@@ -650,15 +650,30 @@ class XtreamClient(
         fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_vod_categories"), timeoutSec)
 
     suspend fun fetchSeriesCategories(baseUrl: String, user: String, pass: String, timeoutSec: Int? = null): Map<String, String> =
-        fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_series_categories"), timeoutSec)
+        fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_series_categories"), timeoutSec, strict = true)
 
-    private suspend fun fetchCategoryMap(url: String, timeoutSec: Int? = null): Map<String, String> = withContext(Dispatchers.IO) {
+    private suspend fun fetchCategoryMap(
+        url: String,
+        timeoutSec: Int? = null,
+        strict: Boolean = false
+    ): Map<String, String> = withContext(Dispatchers.IO) {
         val result = LinkedHashMap<String, String>()
-        val parsed = url.toHttpUrlOrNull() ?: return@withContext result
+        val parsed = url.toHttpUrlOrNull() ?: if (strict) throw IllegalStateException("Adresse des catégories Séries invalide") else return@withContext result
         try {
             executeWithUaAndTransientRetry(clientFor(timeoutSec), parsed) { resp ->
-                if (!resp.isSuccessful) return@executeWithUaAndTransientRetry
-                val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+                if (!resp.isSuccessful) {
+                    if (strict) throw IllegalStateException("Catégories Séries refusées (HTTP ${resp.code})")
+                    return@executeWithUaAndTransientRetry
+                }
+                val reader = openJsonArrayReader(resp.body) ?: run {
+                    if (strict) {
+                        val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                            .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                            .take(180)
+                        throw IllegalStateException("Réponse catégories Séries invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+                    }
+                    return@executeWithUaAndTransientRetry
+                }
                 reader.use { jr ->
                     jr.beginArray()
                     while (jr.hasNext()) {
@@ -686,7 +701,8 @@ class XtreamClient(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (strict) throw e
         }
         result
     }
@@ -1016,7 +1032,12 @@ class XtreamClient(
                 throw IptvAuthException("Accès Séries refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Séries", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException("Réponse liste Séries invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+            }
             var index = 0
             reader.use { jr ->
                 jr.beginArray()
