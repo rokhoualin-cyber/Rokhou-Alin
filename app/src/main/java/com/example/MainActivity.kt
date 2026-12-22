@@ -131,7 +131,6 @@ import com.example.ui.components.FloatingSmartAiPill
 import com.example.ui.components.GlobalAiAssistantSheet
 import com.example.ui.components.WallpaperCatalog
 import com.example.ui.components.WallpaperLibrarySheet
-import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ai.configureAppCheck
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiHubScreen
@@ -516,12 +515,19 @@ fun RokhouAppRoot(
                             awaitPointerEventScope {
                                 while (true) {
                                     awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                    lastUserActivityMs = System.currentTimeMillis()
+                                    val now = System.currentTimeMillis()
+                                    // Avoid invalidating the whole root composition for every pointer-move event.
+                                    if (now - lastUserActivityMs >= 750L) {
+                                        lastUserActivityMs = now
+                                    }
                                 }
                             }
                         }
                         .onPreviewKeyEvent {
-                            lastUserActivityMs = System.currentTimeMillis()
+                            val now = System.currentTimeMillis()
+                            if (now - lastUserActivityMs >= 250L) {
+                                lastUserActivityMs = now
+                            }
                             false
                         }
                 ) {
@@ -574,7 +580,13 @@ fun RokhouAppRoot(
                             ) {
                                 Crossfade(
                                     targetState = destination,
-                                    animationSpec = tween(durationMillis = 320),
+                                    animationSpec = tween(
+                                        durationMillis = if (
+                                            settings.economyMode ||
+                                            settings.reduceEffects ||
+                                            settings.interfaceMode == InterfaceMode.TV_DPAD
+                                        ) 100 else 180
+                                    ),
                                     label = "screen_spectral_xfade"
                                 ) { activeDest ->
                                 when (activeDest) {
@@ -1758,10 +1770,10 @@ private fun RokhouSideNavigationRail(
                         )
                         .then(
                             if (selected || isFocused) {
-                                Modifier.orbitingGoldenFocusGlow(
-                                    focused = true,
-                                    cornerRadius = 16.dp,
-                                    strokeWidth = if (isFocused) 2.2.dp else 1.5.dp
+                                Modifier.border(
+                                    width = if (isFocused) 2.dp else 1.dp,
+                                    color = if (isFocused) SoftGold else spectral.primaryGlow.copy(alpha = 0.72f),
+                                    shape = itemShape
                                 )
                             } else Modifier
                         )
