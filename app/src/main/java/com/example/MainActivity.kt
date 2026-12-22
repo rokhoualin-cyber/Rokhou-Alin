@@ -158,7 +158,6 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SportScreen
-import com.example.ui.screens.StoreScreen
 import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.SupportScreen
 import com.example.ui.screens.WorldScreen
@@ -199,7 +198,6 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
     HISTORY(Icons.Default.History, "nav_history"),
     SEARCH(Icons.Default.Search, "nav_search"),
     SUBSCRIPTIONS(Icons.Default.Subscriptions, "nav_subscriptions"),
-    STORE(Icons.Default.ShoppingBag, "nav_store"),
     SETTINGS(Icons.Default.Settings, "nav_settings"),
     SUPPORT(Icons.Default.SupportAgent, "nav_support"),
     QR_TRANSFER(Icons.Default.QrCode2, "nav_qr_transfer"),
@@ -229,7 +227,6 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
         HISTORY -> strings.menuHistory
         SEARCH -> strings.menuSearch
         SUBSCRIPTIONS -> strings.menuSubscriptions
-        STORE -> strings.menuStore
         SETTINGS -> strings.menuSettings
         SUPPORT -> strings.menuSupport
         QR_TRANSFER -> strings.qrTransferTitle
@@ -251,7 +248,7 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
         val mainMenuRubrics = listOf(
             HOME, APPS, AI_HUB, LIVE_TV, FREE_CHANNELS, MOVIES, SERIES, SPORT, KIDS, DOCUMENTARY, REPLAY,
             DAILY_WORLD, WORLD, COUNTRIES, RADIO, QURAN, RAMADAN, GAMES,
-            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, STORE, DIAGNOSTICS, SETTINGS, SUPPORT
+            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, DIAGNOSTICS, SETTINGS, SUPPORT
         )
     }
 }
@@ -288,7 +285,6 @@ fun RokhouAppRoot(
     val epgPrograms by viewModel.epgPrograms.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
-    val licenses by viewModel.licenses.collectAsStateWithLifecycle()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val syncProgress by viewModel.syncProgress.collectAsStateWithLifecycle()
@@ -934,14 +930,6 @@ fun RokhouAppRoot(
                                             )
                                         },
                                         onCancelSync = viewModel::cancelSync
-                                    )
-
-                                    AppDestination.STORE -> StoreScreen(
-                                        offers = viewModel.storeOffers,
-                                        licenses = licenses,
-                                        onActivateCode = viewModel::activateLicenseCode,
-                                        onSelectOffer = viewModel::requestOfferCheckout,
-                                        onOpenSupport = { destination = AppDestination.SUPPORT }
                                     )
 
                                     AppDestination.SETTINGS -> SettingsScreen(
