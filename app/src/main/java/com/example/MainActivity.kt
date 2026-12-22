@@ -341,29 +341,6 @@ fun RokhouAppRoot(
     val freeChannelsError by viewModel.freeChannelsError.collectAsStateWithLifecycle()
     val freeChannelFavoriteIds by viewModel.freeChannelFavoriteIds.collectAsStateWithLifecycle()
 
-    // Full catalog analysis is only needed while the AI hub or its assistant is visible.
-    // Outside those surfaces, keep the lightweight subscription status for the floating alert
-    // and avoid rescanning thousands of channel/movie/series rows on unrelated UI updates.
-    val needsSmartProfile = destination == AppDestination.AI_HUB || showGlobalAiSheet
-    val smartProfile = remember(
-        needsSmartProfile,
-        subscriptions,
-        if (needsSmartProfile) channels else emptyList(),
-        if (needsSmartProfile) movies else emptyList(),
-        if (needsSmartProfile) series else emptyList(),
-        if (needsSmartProfile) favorites else emptyList(),
-        if (needsSmartProfile) history else emptyList()
-    ) {
-        com.example.ai.SmartPreferenceEngine.buildProfile(
-            subscriptions = subscriptions,
-            channels = if (needsSmartProfile) channels else emptyList(),
-            movies = if (needsSmartProfile) movies else emptyList(),
-            series = if (needsSmartProfile) series else emptyList(),
-            favorites = if (needsSmartProfile) favorites else emptyList(),
-            history = if (needsSmartProfile) history else emptyList()
-        )
-    }
-
     val strings = remember(settings.language) { StringsProvider.get(settings.language) }
     val layoutDirection = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -401,6 +378,30 @@ fun RokhouAppRoot(
     var aiInitialTab by remember { mutableStateOf(AiHubTab.CONCIERGE) }
     var aiDoctorSubId by remember { mutableStateOf<Long?>(null) }
     var showGlobalAiSheet by remember { mutableStateOf(false) }
+
+    // Full catalog analysis is only needed while the AI hub or its assistant is visible.
+    // Outside those surfaces, keep the lightweight subscription status for the floating alert
+    // and avoid rescanning thousands of channel/movie/series rows on unrelated UI updates.
+    val needsSmartProfile = destination == AppDestination.AI_HUB || showGlobalAiSheet
+    val smartProfile = remember(
+        needsSmartProfile,
+        subscriptions,
+        if (needsSmartProfile) channels else emptyList(),
+        if (needsSmartProfile) movies else emptyList(),
+        if (needsSmartProfile) series else emptyList(),
+        if (needsSmartProfile) favorites else emptyList(),
+        if (needsSmartProfile) history else emptyList()
+    ) {
+        com.example.ai.SmartPreferenceEngine.buildProfile(
+            subscriptions = subscriptions,
+            channels = if (needsSmartProfile) channels else emptyList(),
+            movies = if (needsSmartProfile) movies else emptyList(),
+            series = if (needsSmartProfile) series else emptyList(),
+            favorites = if (needsSmartProfile) favorites else emptyList(),
+            history = if (needsSmartProfile) history else emptyList()
+        )
+    }
+
     var showAllMenuSheet by remember { mutableStateOf(false) }
     var showWallpaperSheet by remember { mutableStateOf(false) }
     var showControlCenterSheet by remember { mutableStateOf(false) }
