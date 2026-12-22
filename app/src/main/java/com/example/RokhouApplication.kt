@@ -98,7 +98,7 @@ class RokhouApplication : Application(), ImageLoaderFactory {
                             .build()
                     }
                     .allowRgb565(true)
-                    .crossfade(true)
+                    .crossfade(false)
                     .build()
                     .also { sharedImageLoader = it }
             }
