@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
 import coil.ImageLoader
