@@ -19,7 +19,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 enum class BackdropStyle(val labelFr: String, val labelEn: String, val labelAr: String) {
     AUTO_BY_RUBRIC("Cinéma par Rubrique (Origine)", "Per-Rubric Cinema (Original)", "خلفيات مخصصة لكل قسم"),
-    ROYAL_GLASS("Verre Royal Blood", "Royal Blood Glass", "زجاج رويال بلود"),
+    ROYAL_GLASS("Verre Royal Sapphire", "Royal Sapphire Glass", "زجاج رويال سافير"),
     ROYAL_CINEMA("Salle Cinéma Royale", "Royal Cinema Hall", "صالة السينما الملكية"),
     ROYAL_STADIUM("Arène Sport Royale", "Royal Sport Arena", "ملعب الرياضة الملكي"),
     ROYAL_THEATER("Univers Jeunesse Royal", "Royal Kids Theater", "عالم الأطفال الملكي"),
@@ -100,8 +100,49 @@ data class UserSettings(
     val ramadanIftarNotify: Boolean = true,
     val gameBestQuizScore: Int = 0,
     val gameBestMemoryMoves: Int = 0,
-    val gameWinsCount: Int = 0
-)
+    val gameWinsCount: Int = 0,
+    val economyMode: Boolean = false,
+    val pinnedAppPackagesCsv: String = "",
+    val hiddenAppPackagesCsv: String = "",
+    val recentAppPackagesCsv: String = "",
+    val userProfilesCsv: String = "Principal,Famille,Kids",
+    val introDurationSec: Int = 10,
+    val screensaverEnabled: Boolean = true,
+    val screensaverTimeoutMin: Int = 5,
+    val fontScaleFactor: Float = 1.0f,
+    val reduceEffects: Boolean = false,
+    val appSortMode: String = "ALPHA",
+    val appFoldersJson: String = "",
+    val manualAppOrderCsv: String = "",
+    val appUsageCountsJson: String = "",
+    val lockedAppPackagesCsv: String = "",
+    val weatherCity: String = "",
+    val watchLaterKeysCsv: String = "",
+    val smartSuggestionsEnabled: Boolean = true,
+    val newEpisodeRemindersEnabled: Boolean = true,
+    val episodeCountsJson: String = ""
+) {
+    val pinnedAppPackages: List<String>
+        get() = pinnedAppPackagesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    val hiddenAppPackages: Set<String>
+        get() = hiddenAppPackagesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    val recentAppPackages: List<String>
+        get() = recentAppPackagesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    val manualAppOrder: List<String>
+        get() = manualAppOrderCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    val lockedAppPackages: Set<String>
+        get() = lockedAppPackagesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    val watchLaterKeys: Set<String>
+        get() = watchLaterKeysCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    val userProfiles: List<String>
+        get() = userProfilesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("Principal") }
+}
 
 class UserPreferencesRepository(private val context: Context) {
 
@@ -140,6 +181,26 @@ class UserPreferencesRepository(private val context: Context) {
         val GAME_BEST_QUIZ_SCORE = intPreferencesKey("game_best_quiz_score")
         val GAME_BEST_MEMORY_MOVES = intPreferencesKey("game_best_memory_moves")
         val GAME_WINS_COUNT = intPreferencesKey("game_wins_count")
+        val ECONOMY_MODE = booleanPreferencesKey("economy_mode")
+        val PINNED_APPS_CSV = stringPreferencesKey("pinned_apps_csv")
+        val HIDDEN_APPS_CSV = stringPreferencesKey("hidden_apps_csv")
+        val RECENT_APPS_CSV = stringPreferencesKey("recent_apps_csv")
+        val USER_PROFILES_CSV = stringPreferencesKey("user_profiles_csv")
+        val INTRO_DURATION_SEC = intPreferencesKey("intro_duration_sec")
+        val SCREENSAVER_ENABLED = booleanPreferencesKey("screensaver_enabled")
+        val SCREENSAVER_TIMEOUT_MIN = intPreferencesKey("screensaver_timeout_min")
+        val FONT_SCALE_FACTOR = intPreferencesKey("font_scale_pct")
+        val REDUCE_EFFECTS = booleanPreferencesKey("reduce_effects")
+        val APP_SORT_MODE = stringPreferencesKey("app_sort_mode")
+        val APP_FOLDERS_JSON = stringPreferencesKey("app_folders_json")
+        val MANUAL_APP_ORDER_CSV = stringPreferencesKey("manual_app_order_csv")
+        val APP_USAGE_COUNTS_JSON = stringPreferencesKey("app_usage_counts_json")
+        val LOCKED_APPS_CSV = stringPreferencesKey("locked_apps_csv")
+        val WEATHER_CITY = stringPreferencesKey("weather_city")
+        val WATCH_LATER_KEYS_CSV = stringPreferencesKey("watch_later_keys_csv")
+        val SMART_SUGGESTIONS_ENABLED = booleanPreferencesKey("smart_suggestions_enabled")
+        val NEW_EPISODE_REMINDERS_ENABLED = booleanPreferencesKey("new_episode_reminders_enabled")
+        val EPISODE_COUNTS_JSON = stringPreferencesKey("episode_counts_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -183,7 +244,27 @@ class UserPreferencesRepository(private val context: Context) {
             ramadanIftarNotify = prefs[Keys.RAMADAN_IFTAR_NOTIFY] ?: true,
             gameBestQuizScore = prefs[Keys.GAME_BEST_QUIZ_SCORE] ?: 0,
             gameBestMemoryMoves = prefs[Keys.GAME_BEST_MEMORY_MOVES] ?: 0,
-            gameWinsCount = prefs[Keys.GAME_WINS_COUNT] ?: 0
+            gameWinsCount = prefs[Keys.GAME_WINS_COUNT] ?: 0,
+            economyMode = prefs[Keys.ECONOMY_MODE] ?: false,
+            pinnedAppPackagesCsv = prefs[Keys.PINNED_APPS_CSV] ?: "",
+            hiddenAppPackagesCsv = prefs[Keys.HIDDEN_APPS_CSV] ?: "",
+            recentAppPackagesCsv = prefs[Keys.RECENT_APPS_CSV] ?: "",
+            userProfilesCsv = prefs[Keys.USER_PROFILES_CSV]?.takeIf { it.isNotBlank() } ?: "Principal,Famille,Kids",
+            introDurationSec = (prefs[Keys.INTRO_DURATION_SEC] ?: 10).coerceIn(3, 15),
+            screensaverEnabled = prefs[Keys.SCREENSAVER_ENABLED] ?: true,
+            screensaverTimeoutMin = (prefs[Keys.SCREENSAVER_TIMEOUT_MIN] ?: 5).coerceIn(1, 30),
+            fontScaleFactor = ((prefs[Keys.FONT_SCALE_FACTOR] ?: 100).coerceIn(85, 125)) / 100f,
+            reduceEffects = prefs[Keys.REDUCE_EFFECTS] ?: false,
+            appSortMode = prefs[Keys.APP_SORT_MODE] ?: "ALPHA",
+            appFoldersJson = prefs[Keys.APP_FOLDERS_JSON] ?: "",
+            manualAppOrderCsv = prefs[Keys.MANUAL_APP_ORDER_CSV] ?: "",
+            appUsageCountsJson = prefs[Keys.APP_USAGE_COUNTS_JSON] ?: "",
+            lockedAppPackagesCsv = prefs[Keys.LOCKED_APPS_CSV] ?: "",
+            weatherCity = prefs[Keys.WEATHER_CITY] ?: "",
+            watchLaterKeysCsv = prefs[Keys.WATCH_LATER_KEYS_CSV] ?: "",
+            smartSuggestionsEnabled = prefs[Keys.SMART_SUGGESTIONS_ENABLED] ?: true,
+            newEpisodeRemindersEnabled = prefs[Keys.NEW_EPISODE_REMINDERS_ENABLED] ?: true,
+            episodeCountsJson = prefs[Keys.EPISODE_COUNTS_JSON] ?: ""
         )
     }
 
@@ -395,6 +476,249 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun incrementGameWins() {
         context.dataStore.edit { prefs ->
             prefs[Keys.GAME_WINS_COUNT] = (prefs[Keys.GAME_WINS_COUNT] ?: 0) + 1
+        }
+    }
+
+    suspend fun updateEconomyMode(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ECONOMY_MODE] = enabled
+        }
+    }
+
+    suspend fun togglePinnedApp(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PINNED_APPS_CSV].orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            if (!current.remove(pkg)) {
+                current.add(pkg)
+            }
+            prefs[Keys.PINNED_APPS_CSV] = current.distinct().joinToString(",")
+        }
+    }
+
+    suspend fun toggleHiddenApp(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_APPS_CSV].orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (!current.add(pkg)) {
+                current.remove(pkg)
+            }
+            prefs[Keys.HIDDEN_APPS_CSV] = current.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun recordRecentApp(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_APPS_CSV].orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() && it != pkg }.toMutableList()
+            current.add(0, pkg)
+            prefs[Keys.RECENT_APPS_CSV] = current.take(12).joinToString(",")
+        }
+    }
+
+    suspend fun addUserProfile(name: String) {
+        val clean = name.replace(",", " ").trim().take(28)
+        if (clean.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.USER_PROFILES_CSV]?.takeIf { it.isNotBlank() } ?: "Principal,Famille,Kids")
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            if (current.none { it.equals(clean, ignoreCase = true) } && current.size < 8) {
+                current.add(clean)
+            }
+            prefs[Keys.USER_PROFILES_CSV] = current.joinToString(",")
+            prefs[Keys.PROFILE_NAME] = clean
+        }
+    }
+
+    suspend fun removeUserProfile(name: String) {
+        val clean = name.trim()
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.USER_PROFILES_CSV]?.takeIf { it.isNotBlank() } ?: "Principal,Famille,Kids")
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            if (current.size <= 1) return@edit
+            current.removeAll { it.equals(clean, ignoreCase = true) }
+            if (current.isEmpty()) current.add("Principal")
+            prefs[Keys.USER_PROFILES_CSV] = current.joinToString(",")
+            if (prefs[Keys.PROFILE_NAME].equals(clean, ignoreCase = true)) {
+                prefs[Keys.PROFILE_NAME] = current.first()
+            }
+        }
+    }
+
+    suspend fun updateIntroDurationSec(sec: Int) {
+        context.dataStore.edit { it[Keys.INTRO_DURATION_SEC] = sec.coerceIn(3, 15) }
+    }
+
+    suspend fun updateScreensaver(enabled: Boolean, timeoutMin: Int? = null) {
+        context.dataStore.edit {
+            it[Keys.SCREENSAVER_ENABLED] = enabled
+            if (timeoutMin != null) it[Keys.SCREENSAVER_TIMEOUT_MIN] = timeoutMin.coerceIn(1, 30)
+        }
+    }
+
+    suspend fun updateFontScaleFactor(scale: Float) {
+        val pct = (scale * 100f).toInt().coerceIn(85, 125)
+        context.dataStore.edit { it[Keys.FONT_SCALE_FACTOR] = pct }
+    }
+
+    suspend fun updateReduceEffects(reduce: Boolean) {
+        context.dataStore.edit { it[Keys.REDUCE_EFFECTS] = reduce }
+    }
+
+    suspend fun updateAppSortMode(mode: String) {
+        context.dataStore.edit { it[Keys.APP_SORT_MODE] = mode }
+    }
+
+    suspend fun updateAppFoldersJson(json: String) {
+        context.dataStore.edit { it[Keys.APP_FOLDERS_JSON] = json }
+    }
+
+    suspend fun updateManualAppOrder(packages: List<String>) {
+        context.dataStore.edit { it[Keys.MANUAL_APP_ORDER_CSV] = packages.distinct().joinToString(",") }
+    }
+
+    suspend fun incrementAppUsage(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val map = com.example.data.launcher.AppFolderDefaults
+                .parseUsageCounts(prefs[Keys.APP_USAGE_COUNTS_JSON].orEmpty())
+                .toMutableMap()
+            map[pkg] = (map[pkg] ?: 0) + 1
+            prefs[Keys.APP_USAGE_COUNTS_JSON] = com.example.data.launcher.AppFolderDefaults.serializeUsageCounts(map)
+        }
+    }
+
+    suspend fun toggleLockedApp(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val set = prefs[Keys.LOCKED_APPS_CSV].orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (!set.add(pkg)) set.remove(pkg)
+            prefs[Keys.LOCKED_APPS_CSV] = set.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun updateWeatherCity(city: String) {
+        context.dataStore.edit { it[Keys.WEATHER_CITY] = city.trim().take(60) }
+    }
+
+    suspend fun toggleWatchLater(mediaType: String, itemId: String) {
+        val cleanId = itemId.trim()
+        if (cleanId.isEmpty()) return
+        val key = "${mediaType.uppercase()}:$cleanId"
+        context.dataStore.edit { prefs ->
+            val set = prefs[Keys.WATCH_LATER_KEYS_CSV].orEmpty()
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (!set.add(key)) set.remove(key)
+            // Keep bounded to avoid unbounded preference growth.
+            val trimmed = if (set.size > 300) set.toList().takeLast(300) else set.toList()
+            prefs[Keys.WATCH_LATER_KEYS_CSV] = trimmed.joinToString(",")
+        }
+    }
+
+    suspend fun updateSmartSuggestionsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SMART_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun updateNewEpisodeRemindersEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NEW_EPISODE_REMINDERS_ENABLED] = enabled }
+    }
+
+    /**
+     * Records the observed episode count for a series and returns the previously stored count
+     * (or -1 if this series has not been recorded before).
+     */
+    suspend fun recordSeriesEpisodeCount(seriesId: String, currentCount: Int): Int {
+        if (seriesId.isBlank() || currentCount <= 0) return -1
+        var previous = -1
+        context.dataStore.edit { prefs ->
+            val raw = prefs[Keys.EPISODE_COUNTS_JSON].orEmpty()
+            val obj = runCatching { if (raw.isBlank()) org.json.JSONObject() else org.json.JSONObject(raw) }
+                .getOrElse { org.json.JSONObject() }
+            if (obj.has(seriesId)) {
+                previous = obj.optInt(seriesId, -1)
+            }
+            obj.put(seriesId, currentCount)
+            // Keep bounded to last 200 tracked series.
+            while (obj.length() > 200) {
+                val firstKey = obj.keys().asSequence().firstOrNull() ?: break
+                obj.remove(firstKey)
+            }
+            prefs[Keys.EPISODE_COUNTS_JSON] = obj.toString()
+        }
+        return previous
+    }
+
+    suspend fun applyLauncherConfigBackup(
+        pinnedCsv: String,
+        hiddenCsv: String,
+        manualOrderCsv: String,
+        foldersJson: String,
+        profilesCsv: String,
+        wallpaperId: String,
+        sortMode: String,
+        introSec: Int,
+        screensaverEnabled: Boolean,
+        screensaverTimeoutMin: Int,
+        weatherCity: String,
+        watchLaterKeysCsv: String? = null,
+        smartSuggestionsEnabled: Boolean? = null,
+        newEpisodeRemindersEnabled: Boolean? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PINNED_APPS_CSV] = pinnedCsv
+            prefs[Keys.HIDDEN_APPS_CSV] = hiddenCsv
+            prefs[Keys.MANUAL_APP_ORDER_CSV] = manualOrderCsv
+            prefs[Keys.APP_FOLDERS_JSON] = foldersJson
+            if (profilesCsv.isNotBlank()) prefs[Keys.USER_PROFILES_CSV] = profilesCsv
+            if (wallpaperId.isNotBlank()) prefs[Keys.SELECTED_WALLPAPER_ID] = wallpaperId
+            if (sortMode.isNotBlank()) prefs[Keys.APP_SORT_MODE] = sortMode
+            prefs[Keys.INTRO_DURATION_SEC] = introSec.coerceIn(3, 15)
+            prefs[Keys.SCREENSAVER_ENABLED] = screensaverEnabled
+            prefs[Keys.SCREENSAVER_TIMEOUT_MIN] = screensaverTimeoutMin.coerceIn(1, 30)
+            prefs[Keys.WEATHER_CITY] = weatherCity.trim().take(60)
+            if (watchLaterKeysCsv != null) prefs[Keys.WATCH_LATER_KEYS_CSV] = watchLaterKeysCsv
+            if (smartSuggestionsEnabled != null) prefs[Keys.SMART_SUGGESTIONS_ENABLED] = smartSuggestionsEnabled
+            if (newEpisodeRemindersEnabled != null) prefs[Keys.NEW_EPISODE_REMINDERS_ENABLED] = newEpisodeRemindersEnabled
+        }
+    }
+
+    /**
+     * Resets UI & player preferences to safe defaults without touching subscriptions,
+     * Room catalogs, favorites, history, or parental control PIN.
+     */
+    suspend fun resetSafeSettings() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LIGHT_IVORY_THEME] = false
+            prefs[Keys.BACKDROP_STYLE] = BackdropStyle.ORIGINAL_DEFAULT.name
+            prefs[Keys.SELECTED_WALLPAPER_ID] = BackdropStyle.AUTO_BY_RUBRIC.name
+            prefs[Keys.AUTO_ROTATE_WALLPAPER] = false
+            prefs[Keys.INTERFACE_MODE] = InterfaceMode.AUTO.name
+            prefs[Keys.INTRO_ANIMATION] = true
+            prefs[Keys.INTRO_DURATION_SEC] = 10
+            prefs[Keys.SCREENSAVER_ENABLED] = true
+            prefs[Keys.SCREENSAVER_TIMEOUT_MIN] = 5
+            prefs[Keys.FONT_SCALE_FACTOR] = 100
+            prefs[Keys.REDUCE_EFFECTS] = false
+            prefs[Keys.ECONOMY_MODE] = false
+            prefs[Keys.VIDEO_QUALITY] = VideoQualityPref.AUTO.name
+            prefs[Keys.PLAYER_ENGINE] = PlayerEnginePref.MEDIA3_EXO.name
+            prefs[Keys.AUDIO_LANG] = AudioLangPref.AUTO.name
+            prefs[Keys.SUBTITLE_LANG] = SubtitleLangPref.OFF.name
+            prefs[Keys.NETWORK_TIMEOUT_SEC] = 15
+            prefs[Keys.AUTO_RECONNECT] = true
+            prefs[Keys.ALLOW_METERED] = true
+            prefs[Keys.NOTIFICATIONS_ENABLED] = true
+            prefs[Keys.SMART_SUGGESTIONS_ENABLED] = true
+            prefs[Keys.NEW_EPISODE_REMINDERS_ENABLED] = true
         }
     }
 }

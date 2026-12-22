@@ -82,14 +82,15 @@ import com.example.security.CredentialVault
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalSurface
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.SubtleGold
 import com.google.zxing.BinaryBitmap
@@ -126,7 +127,7 @@ fun QrTransferScreen(
                 subtitle = "Partage Wi-Fi LAN & Relais HTTPS Internet sécurisé"
             )
         }
-        TabRow(selectedTabIndex = activeTab, containerColor = CinemaObsidian, contentColor = CrimsonGlow) {
+        TabRow(selectedTabIndex = activeTab, containerColor = RoyalCanvas, contentColor = SkyBlueGlow) {
             Tab(
                 selected = activeTab == 0,
                 onClick = { activeTab = 0 },
@@ -220,9 +221,9 @@ private fun TvReceiverTab(
                     label = { Text("Réseau Local (Wi-Fi LAN)") },
                     shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
+                        containerColor = RoyalSurface.copy(alpha = 0.72f),
                         labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
+                        selectedContainerColor = RoyalBluePrimary,
                         selectedLabelColor = SilverCrisp,
                         selectedLeadingIconColor = SilverCrisp
                     ),
@@ -235,9 +236,9 @@ private fun TvReceiverTab(
                     label = { Text("Internet (Relais HTTPS)") },
                     shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
+                        containerColor = RoyalSurface.copy(alpha = 0.72f),
                         labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
+                        selectedContainerColor = RoyalBluePrimary,
                         selectedLabelColor = SilverCrisp,
                         selectedLeadingIconColor = SubtleGold
                     ),
@@ -273,7 +274,7 @@ private fun TvReceiverTab(
                             )
                             Text(sessionState.transferUrl, style = MaterialTheme.typography.labelSmall, color = SilverMuted)
                         } else if (!isLanTokenConsumed) {
-                            Icon(Icons.Default.QrCode2, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(84.dp))
+                            Icon(Icons.Default.QrCode2, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(84.dp))
                         }
 
                         if (sessionState.receivedSubscriptionName != null) {
@@ -306,7 +307,7 @@ private fun TvReceiverTab(
                             Button(
                                 onClick = onStartLan,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                 modifier = Modifier.testTag("qr_lan_start_button")
                             ) {
                                 Text(
@@ -333,7 +334,7 @@ private fun TvReceiverTab(
             if (pendingInternetTransfer != null) {
                 item {
                     RoyalGlassCard(
-                        highlightCrimson = true,
+                        highlightAccent = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("qr_internet_confirm_card")
@@ -381,7 +382,7 @@ private fun TvReceiverTab(
                                 Button(
                                     onClick = onConfirmInternetTransfer,
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("qr_internet_confirm_button")
@@ -395,7 +396,7 @@ private fun TvReceiverTab(
                                         .weight(1f)
                                         .testTag("qr_internet_reject_button")
                                 ) {
-                                    Text("Refuser", color = CrimsonGlow, fontWeight = FontWeight.Bold)
+                                    Text("Refuser", color = StatusAlert, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -449,7 +450,7 @@ private fun TvReceiverTab(
                                 onClick = { onStartInternetRelay(relayDraft) },
                                 enabled = !internetSessionState.isConnecting,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("qr_internet_start_button")
@@ -469,7 +470,7 @@ private fun TvReceiverTab(
                                     .fillMaxWidth()
                                     .testTag("qr_relay_unconfigured_banner")
                             ) {
-                                Icon(Icons.Default.CloudOff, contentDescription = null, tint = CrimsonGlow)
+                                Icon(Icons.Default.CloudOff, contentDescription = null, tint = StatusAlert)
                                 Text(
                                     "Aucun serveur relais HTTPS configuré. Aucun transfert Internet simulé : saisissez un relais HTTPS réel ou utilisez le Wi-Fi local.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -499,7 +500,7 @@ private fun TvReceiverTab(
                                 modifier = Modifier
                                     .size(230.dp)
                                     .clip(RoundedCornerShape(22.dp))
-                                    .border(1.5.dp, CrimsonGlow, RoundedCornerShape(22.dp))
+                                    .border(1.5.dp, SkyBlueGlow, RoundedCornerShape(22.dp))
                                     .testTag("qr_internet_image")
                             )
                             Text(
@@ -531,7 +532,7 @@ private fun TvReceiverTab(
                             Text(
                                 internetSessionState.errorMessage.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = CrimsonGlow,
+                                color = StatusAlert,
                                 modifier = Modifier.testTag("qr_internet_error_text")
                             )
                         } else if (internetSessionState.statusMessage.isNotBlank()) {
@@ -630,7 +631,7 @@ private fun PhoneSenderTab(
                                 else permLauncher.launch(Manifest.permission.CAMERA)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Icon(Icons.Default.CameraAlt, contentDescription = "Scanner")
                         }
@@ -684,7 +685,7 @@ private fun PhoneSenderTab(
                             )
                         },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("qr_phone_send_button")

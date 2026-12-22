@@ -42,8 +42,8 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import androidx.compose.foundation.BorderStroke
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CrimsonDeep
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
@@ -84,7 +84,7 @@ fun StoreScreen(
 
         if (activeLicense != null) {
             item {
-                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("LICENCE ACTIVE : ${activeLicense.planName}", style = MaterialTheme.typography.titleLarge, color = SubtleGold)
                         Text("Clé : ${activeLicense.licenseKey}", style = MaterialTheme.typography.labelSmall, color = SilverCrisp)
@@ -122,7 +122,7 @@ fun StoreScreen(
                             enabled = activationCode.isNotBlank(),
                             onClick = { onActivateCode(activationCode) },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.testTag("activate_license_button")
                         ) {
                             Text("Vérifier et Activer", fontWeight = FontWeight.Bold)
@@ -141,15 +141,15 @@ fun StoreScreen(
 
         // Commercial Offers
         items(offers, key = { it.id }) { offer ->
-            RoyalGlassCard(highlightCrimson = offer.isHighlighted, modifier = Modifier.fillMaxWidth()) {
+            RoyalGlassCard(highlightAccent = offer.isHighlighted, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(offer.name, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
-                        Surface(color = if (offer.isHighlighted) SubtleGold else CrimsonDeep, shape = RoundedCornerShape(50)) {
+                        Surface(color = if (offer.isHighlighted) SubtleGold else RoyalBluePrimary, shape = RoundedCornerShape(50)) {
                             Text(
                                 offer.priceLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (offer.isHighlighted) CinemaNoir else SilverCrisp,
+                                color = if (offer.isHighlighted) RoyalBlueDeep else SilverCrisp,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
@@ -165,7 +165,7 @@ fun StoreScreen(
                     Button(
                         onClick = { onSelectOffer(offer) },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Choisir ${offer.name}")

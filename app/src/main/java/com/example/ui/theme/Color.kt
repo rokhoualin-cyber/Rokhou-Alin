@@ -49,6 +49,22 @@ val SubtleGold = Color(0xFFE6B94F)
 
 val StatusEmerald = Color(0xFF2EC486)
 val StatusAmber = Color(0xFFF59E0B)
+val StatusAlert = Color(0xFFCF6679)
+
+// Compatibility aliases mapped to the Royal Blue / Black / Gold palette
+val RoyalBluePrimary = RoyalBlue
+val RoyalCanvas = CinemaNoir
+val RoyalBackdropMid = CinemaObsidian
+val RoyalPlayerScrim = Color(0xCC05080E)
+val RoyalPurple = RoyalBlueMid
+val RoyalPurpleDeep = RoyalBlueDeep
+val RoyalPurpleGlow = RoyalGoldDeep
+val RoyalSurface = CinemaSurface
+val RoyalSurfaceElevated = CinemaSurfaceElevated
+val SkyBlueBright = Color(0xFF5FA8FF)
+val SkyBlueGlow = Color(0xFF8CC4FF)
+val SkyBlueSoft = Color(0x335FA8FF)
+val SoftGold = RoyalGold
 
 object RoyalGradients {
     val MainBackdrop = Brush.verticalGradient(

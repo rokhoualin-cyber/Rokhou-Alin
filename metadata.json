@@ -1,6 +1,6 @@
 {
-  "name": "Rokhou Pro",
-  "description": "ROKHOU DIGITAL PRO — Plateforme multimédia IPTV premium avec télévision en direct, films, séries, sport, jeunesse, replay, contrôle parental et lecteur Media3.",
+  "name": "ROKHOU WORLD LAUNCHER",
+  "description": "ROKHOU WORLD LAUNCHER — Launcher Android & TV tout-en-un avec gestion d'applications, profils, IPTV multi-protocoles (Xtream, M3U/M3U8, Stalker, QR), lecteur Media3 et diagnostic avancé.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

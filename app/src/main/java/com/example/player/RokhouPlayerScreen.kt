@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,20 +105,24 @@ import androidx.media3.ui.PlayerView
 import com.example.data.prefs.AudioLangPref
 import com.example.data.prefs.SubtitleLangPref
 import com.example.data.prefs.VideoQualityPref
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPlayerScrim
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalPurpleGlow
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
-import com.example.ui.theme.SubtleGold
+import com.example.ui.theme.SkyBlueBright
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.SoftGold
 import kotlinx.coroutines.delay
 
-private enum class TrackSheetType { AUDIO, SUBTITLES, QUALITY, INFO }
+private enum class TrackSheetType { AUDIO, SUBTITLES, QUALITY, INFO, AI_TRANSLATE, SLEEP_TIMER }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -134,6 +140,14 @@ fun RokhouPlayerScreen(
     onNextChannel: () -> Unit,
     onNextEpisode: () -> Unit,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    hasBackupSource: Boolean = false,
+    backupSourceLabel: String? = null,
+    onSwitchBackupSource: (() -> Unit)? = null,
+    playbackHelpState: com.example.ai.AiLoadState<com.example.ai.PlaybackTroubleshootingAdvice> = com.example.ai.AiLoadState.Idle,
+    onAskPlaybackHelp: ((errorDetail: String) -> Unit)? = null,
+    playerCaptionState: com.example.ai.AiLoadState<String> = com.example.ai.AiLoadState.Idle,
+    onTranslateCaption: ((text: String, targetLang: String) -> Unit)? = null,
+    onClearCaption: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -149,7 +163,9 @@ fun RokhouPlayerScreen(
     var volume by remember { mutableFloatStateOf(1f) }
     var isMuted by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<TrackSheetType?>(null) }
-    var reconnectAttemptedForUrl by remember(request.streamUrl) { mutableStateOf(false) }
+    var sleepTimerRemainingSec by remember { mutableIntStateOf(0) }
+    var reconnectAttemptCount by remember(request.streamUrl) { mutableIntStateOf(0) }
+    var mimelessRetryAttempted by remember(request.streamUrl) { mutableStateOf(false) }
     var uaFallbackIndex by remember(request.streamUrl) { mutableIntStateOf(0) }
     val streamCandidates = remember(request.streamUrl) {
         Media3Diagnostics.buildStreamCandidates(request.streamUrl).ifEmpty { listOf(request.streamUrl) }
@@ -217,7 +233,8 @@ fun RokhouPlayerScreen(
         isBuffering = true
         uaFallbackIndex = 0
         candidateIndex = 0
-        reconnectAttemptedForUrl = false
+        reconnectAttemptCount = 0
+        mimelessRetryAttempted = false
         httpFactory.setUserAgent(initialUserAgent)
         exoPlayer.stop()
         exoPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(streamCandidates.first()))
@@ -226,6 +243,18 @@ fun RokhouPlayerScreen(
         }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+    }
+
+    // Sleep timer countdown — gracefully pauses playback when timer finishes
+    LaunchedEffect(sleepTimerRemainingSec) {
+        if (sleepTimerRemainingSec > 0) {
+            delay(1_000L)
+            sleepTimerRemainingSec -= 1
+            if (sleepTimerRemainingSec == 0) {
+                exoPlayer.pause()
+                isPlaying = false
+            }
+        }
     }
 
     DisposableEffect(exoPlayer, httpFactory, request.streamUrl, request.allowUserAgentFallback, autoReconnect, streamCandidates, initialUserAgent) {
@@ -244,46 +273,65 @@ fun RokhouPlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 val activeUrl = streamCandidates.getOrElse(candidateIndex) { request.streamUrl }
+                val restorePosMs = if (request.mediaType != "LIVE") {
+                    maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), currentPositionMs)
+                } else 0L
+                fun reloadWithPosition(item: MediaItem) {
+                    isBuffering = true
+                    exoPlayer.setMediaItem(item)
+                    if (restorePosMs > 2_000L) {
+                        exoPlayer.seekTo(restorePosMs)
+                    }
+                    exoPlayer.prepare()
+                    exoPlayer.play()
+                }
                 if (Media3Diagnostics.shouldRetryWithFallbackUserAgent(error) &&
                     request.allowUserAgentFallback &&
                     uaFallbackIndex < PLAYER_FALLBACK_USER_AGENTS.lastIndex
                 ) {
                     uaFallbackIndex += 1
                     httpFactory.setUserAgent(PLAYER_FALLBACK_USER_AGENTS[uaFallbackIndex])
-                    isBuffering = true
-                    exoPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(activeUrl))
-                    exoPlayer.prepare()
-                    exoPlayer.play()
+                    reloadWithPosition(Media3Diagnostics.buildMediaItem(activeUrl))
                     return
                 }
                 if (Media3Diagnostics.shouldRetryWithStreamOrUserAgentFallback(error)) {
                     if (candidateIndex < streamCandidates.lastIndex) {
                         candidateIndex += 1
                         uaFallbackIndex = 0
+                        mimelessRetryAttempted = false
                         httpFactory.setUserAgent(initialUserAgent)
-                        isBuffering = true
-                        exoPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(streamCandidates[candidateIndex]))
-                        exoPlayer.prepare()
-                        exoPlayer.play()
+                        reloadWithPosition(Media3Diagnostics.buildMediaItem(streamCandidates[candidateIndex]))
                         return
                     }
                     if (request.allowUserAgentFallback && uaFallbackIndex < PLAYER_FALLBACK_USER_AGENTS.lastIndex) {
                         uaFallbackIndex += 1
                         httpFactory.setUserAgent(PLAYER_FALLBACK_USER_AGENTS[uaFallbackIndex])
-                        isBuffering = true
-                        exoPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(activeUrl))
-                        exoPlayer.prepare()
-                        exoPlayer.play()
+                        reloadWithPosition(Media3Diagnostics.buildMediaItem(activeUrl))
                         return
                     }
                 }
-                if (autoReconnect && !reconnectAttemptedForUrl) {
-                    reconnectAttemptedForUrl = true
+                val isParsingError = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+                if (isParsingError && !mimelessRetryAttempted) {
+                    mimelessRetryAttempted = true
+                    reloadWithPosition(MediaItem.fromUri(activeUrl))
+                    return
+                }
+                if (autoReconnect && reconnectAttemptCount < 2) {
+                    reconnectAttemptCount += 1
                     isBuffering = true
+                    if (restorePosMs > 2_000L) {
+                        exoPlayer.seekTo(restorePosMs)
+                    }
                     exoPlayer.prepare()
                     exoPlayer.play()
                 } else {
                     isBuffering = false
+                    if (request.mediaType != "LIVE" && restorePosMs > 2_000L) {
+                        onSaveProgress(restorePosMs, exoPlayer.duration.coerceAtLeast(0L))
+                    }
                     errorMessage = Media3Diagnostics.formatPlayerErrorDiagnostic(error)
                 }
             }
@@ -326,6 +374,8 @@ fun RokhouPlayerScreen(
             val dur = exoPlayer.duration.coerceAtLeast(0L)
             onSaveProgress(pos, dur)
             exoPlayer.removeListener(listener)
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
             exoPlayer.release()
             activity?.let { act ->
                 WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -381,23 +431,47 @@ fun RokhouPlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(RoyalBlueDeep)
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyDown) {
                     controlsVisible = true
                     when (ev.key) {
-                        Key.Spacebar, Key.MediaPlayPause, Key.DirectionCenter -> {
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        Key.Spacebar, Key.MediaPlayPause, Key.DirectionCenter, Key.Enter -> {
+                            if (exoPlayer.isPlaying) {
+                                exoPlayer.pause()
+                                if (request.mediaType != "LIVE") {
+                                    onSaveProgress(exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.duration.coerceAtLeast(0L))
+                                }
+                            } else {
+                                exoPlayer.play()
+                            }
                             true
                         }
-                        Key.DirectionLeft -> {
+                        Key.DirectionLeft, Key.MediaRewind -> {
                             if (request.mediaType == "LIVE" && hasPreviousChannel) onPreviousChannel()
                             else exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
                             true
                         }
-                        Key.DirectionRight -> {
+                        Key.DirectionRight, Key.MediaFastForward -> {
                             if (request.mediaType == "LIVE" && hasNextChannel) onNextChannel()
                             else exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
+                            true
+                        }
+                        Key.DirectionUp, Key.ChannelUp, Key.MediaNext -> {
+                            when {
+                                request.mediaType == "LIVE" && hasNextChannel -> { onNextChannel(); true }
+                                hasNextEpisode -> { onNextEpisode(); true }
+                                else -> false
+                            }
+                        }
+                        Key.DirectionDown, Key.ChannelDown, Key.MediaPrevious -> {
+                            if (request.mediaType == "LIVE" && hasPreviousChannel) {
+                                onPreviousChannel(); true
+                            } else false
+                        }
+                        Key.MediaStop -> {
+                            exoPlayer.stop()
+                            isPlaying = false
                             true
                         }
                         else -> false
@@ -426,19 +500,19 @@ fun RokhouPlayerScreen(
 
         if (isBuffering && errorMessage == null) {
             CircularProgressIndicator(
-                color = CrimsonGlow,
+                color = SkyBlueGlow,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
 
         if (errorMessage != null) {
             Surface(
-                color = CinemaObsidian.copy(alpha = 0.94f),
+                color = RoyalCanvas.copy(alpha = 0.94f),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
-                    .border(1.dp, CrimsonGlow.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+                    .border(1.2.dp, SkyBlueGlow.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -447,32 +521,81 @@ fun RokhouPlayerScreen(
                 ) {
                     Text("Erreur de lecture", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     Text(errorMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = SilverText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
                                 errorMessage = null
                                 isBuffering = true
                                 candidateIndex = 0
                                 uaFallbackIndex = 0
-                                reconnectAttemptedForUrl = false
+                                reconnectAttemptCount = 0
                                 httpFactory.setUserAgent(initialUserAgent)
                                 exoPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(streamCandidates.first()))
                                 exoPlayer.prepare()
                                 exoPlayer.play()
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text("Reconnecter")
+                        }
+                        if (hasBackupSource && onSwitchBackupSource != null) {
+                            Button(
+                                onClick = {
+                                    errorMessage = null
+                                    onSwitchBackupSource()
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = SkyBlueGlow, contentColor = RoyalCanvas),
+                                modifier = Modifier.testTag("player_switch_backup_btn")
+                            ) {
+                                Text(backupSourceLabel?.take(16) ?: "مصدر بديل", maxLines = 1)
+                            }
                         }
                         Button(
                             onClick = onBack,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CinemaSurfaceElevated, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalSurfaceElevated, contentColor = SilverCrisp)
                         ) {
                             Text("Retour")
+                        }
+                    }
+                    if (onAskPlaybackHelp != null) {
+                        when (playbackHelpState) {
+                            is com.example.ai.AiLoadState.Idle -> {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onAskPlaybackHelp(errorMessage.orEmpty()) },
+                                    modifier = Modifier.testTag("player_ask_ai_help_btn")
+                                ) {
+                                    Text("تشخيص ذكي للمشكلة • AI", color = SoftGold)
+                                }
+                            }
+                            is com.example.ai.AiLoadState.Loading -> {
+                                Text("جارٍ تحليل سبب التوقف بالذكاء...", style = MaterialTheme.typography.bodySmall, color = SkyBlueGlow)
+                            }
+                            is com.example.ai.AiLoadState.Success -> {
+                                Surface(
+                                    color = RoyalBluePrimary.copy(alpha = 0.25f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(0.8.dp, SoftGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(playbackHelpState.data.headline, style = MaterialTheme.typography.labelLarge, color = SoftGold)
+                                        Text(playbackHelpState.data.rootCause, style = MaterialTheme.typography.bodySmall, color = SilverCrisp)
+                                        Text("الحل المقترح: ${playbackHelpState.data.recommendedStep}", style = MaterialTheme.typography.bodySmall, color = SkyBlueGlow)
+                                    }
+                                }
+                            }
+                            is com.example.ai.AiLoadState.Error -> {
+                                Text(playbackHelpState.message, style = MaterialTheme.typography.bodySmall, color = SoftGold)
+                            }
                         }
                     }
                 }
@@ -491,9 +614,9 @@ fun RokhouPlayerScreen(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                CinemaNoir.copy(alpha = 0.88f),
+                                RoyalPlayerScrim,
                                 Color.Transparent,
-                                CinemaNoir.copy(alpha = 0.92f)
+                                RoyalPurple.copy(alpha = 0.65f)
                             )
                         )
                     )
@@ -517,7 +640,7 @@ fun RokhouPlayerScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(CinemaSurfaceElevated.copy(alpha = 0.82f))
+                                .background(RoyalSurfaceElevated.copy(alpha = 0.84f))
                                 .border(1.dp, SilverBorder, CircleShape)
                                 .testTag("player_back_button")
                         ) {
@@ -544,7 +667,33 @@ fun RokhouPlayerScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (sleepTimerRemainingSec > 0) {
+                            Text(
+                                text = "${(sleepTimerRemainingSec + 59) / 60}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (onTranslateCaption != null) {
+                            IconButton(
+                                onClick = { activeSheet = TrackSheetType.AI_TRANSLATE },
+                                modifier = Modifier.testTag("player_ai_translate_btn")
+                            ) {
+                                Icon(Icons.Default.Translate, contentDescription = "ترجمة ذكية", tint = SkyBlueBright)
+                            }
+                        }
+                        IconButton(
+                            onClick = { activeSheet = TrackSheetType.SLEEP_TIMER },
+                            modifier = Modifier.testTag("player_sleep_timer_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.Bedtime,
+                                contentDescription = "مؤقت النوم",
+                                tint = if (sleepTimerRemainingSec > 0) SoftGold else SilverCrisp
+                            )
+                        }
                         IconButton(onClick = { activeSheet = TrackSheetType.AUDIO }) {
                             Icon(Icons.Default.Audiotrack, contentDescription = "Audio", tint = SilverCrisp)
                         }
@@ -552,7 +701,7 @@ fun RokhouPlayerScreen(
                             Icon(Icons.Default.ClosedCaption, contentDescription = "Sous-titres", tint = SilverCrisp)
                         }
                         IconButton(onClick = { activeSheet = TrackSheetType.QUALITY }) {
-                            Icon(Icons.Default.HighQuality, contentDescription = "Qualité", tint = SubtleGold)
+                            Icon(Icons.Default.HighQuality, contentDescription = "Qualité", tint = SoftGold)
                         }
                         IconButton(onClick = { activeSheet = TrackSheetType.INFO }) {
                             Icon(Icons.Default.Info, contentDescription = "Infos programme", tint = SilverCrisp)
@@ -580,7 +729,7 @@ fun RokhouPlayerScreen(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(CinemaSurfaceElevated.copy(alpha = 0.85f))
+                                .background(RoyalSurfaceElevated.copy(alpha = 0.86f))
                                 .border(1.dp, SilverBorder, CircleShape)
                         ) {
                             Icon(Icons.Default.SkipPrevious, contentDescription = "Chaîne précédente", tint = SilverCrisp)
@@ -591,7 +740,7 @@ fun RokhouPlayerScreen(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(CinemaSurfaceElevated.copy(alpha = 0.85f))
+                                .background(RoyalSurfaceElevated.copy(alpha = 0.86f))
                                 .border(1.dp, SilverBorder, CircleShape)
                         ) {
                             Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = SilverCrisp)
@@ -605,8 +754,8 @@ fun RokhouPlayerScreen(
                         modifier = Modifier
                             .size(68.dp)
                             .clip(CircleShape)
-                            .background(CrimsonDeep)
-                            .border(1.5.dp, SubtleGold.copy(alpha = 0.75f), CircleShape)
+                            .background(Brush.linearGradient(listOf(RoyalBluePrimary, SkyBlueGlow, RoyalPurpleGlow)))
+                            .border(1.5.dp, SoftGold.copy(alpha = 0.8f), CircleShape)
                             .testTag("player_play_pause_button")
                     ) {
                         Icon(
@@ -625,7 +774,7 @@ fun RokhouPlayerScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(CinemaSurfaceElevated.copy(alpha = 0.85f))
+                            .background(RoyalSurfaceElevated.copy(alpha = 0.86f))
                             .border(1.dp, SilverBorder, CircleShape)
                     ) {
                         Icon(Icons.Default.Stop, contentDescription = "Arrêt", tint = SilverCrisp)
@@ -638,7 +787,7 @@ fun RokhouPlayerScreen(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(CinemaSurfaceElevated.copy(alpha = 0.85f))
+                                .background(RoyalSurfaceElevated.copy(alpha = 0.86f))
                                 .border(1.dp, SilverBorder, CircleShape)
                         ) {
                             Icon(Icons.Default.SkipNext, contentDescription = "Chaîne suivante", tint = SilverCrisp)
@@ -649,7 +798,7 @@ fun RokhouPlayerScreen(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(CircleShape)
-                                .background(CinemaSurfaceElevated.copy(alpha = 0.85f))
+                                .background(RoyalSurfaceElevated.copy(alpha = 0.86f))
                                 .border(1.dp, SilverBorder, CircleShape)
                         ) {
                             Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = SilverCrisp)
@@ -677,7 +826,7 @@ fun RokhouPlayerScreen(
                                 valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
                                 colors = SliderDefaults.colors(
                                     thumbColor = SilverCrisp,
-                                    activeTrackColor = CrimsonDeep,
+                                    activeTrackColor = SkyBlueGlow,
                                     inactiveTrackColor = SilverBorder
                                 ),
                                 modifier = Modifier
@@ -695,7 +844,11 @@ fun RokhouPlayerScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (request.mediaType == "LIVE") {
-                                Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
+                                Surface(
+                                    color = RoyalBluePrimary,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.border(0.8.dp, SkyBlueBright.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                ) {
                                     Text(
                                         "EN DIRECT",
                                         style = MaterialTheme.typography.labelSmall,
@@ -727,7 +880,7 @@ fun RokhouPlayerScreen(
                                 },
                                 colors = SliderDefaults.colors(
                                     thumbColor = SilverCrisp,
-                                    activeTrackColor = CrimsonGlow,
+                                    activeTrackColor = SkyBlueGlow,
                                     inactiveTrackColor = SilverBorder
                                 ),
                                 modifier = Modifier.width(110.dp)
@@ -743,7 +896,7 @@ fun RokhouPlayerScreen(
                                     exoPlayer.play()
                                 },
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CinemaSurfaceElevated, contentColor = SilverCrisp)
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalSurfaceElevated, contentColor = SilverCrisp)
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -753,7 +906,7 @@ fun RokhouPlayerScreen(
                                 Button(
                                     onClick = onNextEpisode,
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                                 ) {
                                     Text("Épisode suivant", fontWeight = FontWeight.Bold)
                                 }
@@ -763,32 +916,199 @@ fun RokhouPlayerScreen(
                 }
             }
         }
+        // Floating AI Translated Caption Overlay (remains readable even when HUD auto-hides)
+        if (playerCaptionState is com.example.ai.AiLoadState.Success) {
+            Surface(
+                color = RoyalCanvas.copy(alpha = 0.84f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 24.dp, vertical = if (controlsVisible) 108.dp else 28.dp)
+                    .clickable { onClearCaption?.invoke() }
+                    .testTag("player_ai_caption_overlay")
+            ) {
+                Text(
+                    text = playerCaptionState.data,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SilverCrisp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+        }
     }
 
     if (activeSheet != null) {
-        TrackSelectorSheet(
-            type = activeSheet!!,
-            audioTracks = audioTracks,
-            subtitleTracks = subtitleTracks,
-            videoTracks = videoTracks,
-            programInfo = request.programInfo.ifBlank { "${request.title}\n${request.subtitle}" },
-            onSelectTrack = { opt ->
-                val tracks = currentTracksSnapshot ?: return@TrackSelectorSheet
-                val group = tracks.groups.getOrNull(opt.groupIndex) ?: return@TrackSelectorSheet
-                val override = TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex)
-                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                    .setOverrideForType(override)
-                    .build()
-                activeSheet = null
-            },
-            onDisableSubtitles = {
-                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    .build()
-                activeSheet = null
-            },
-            onDismiss = { activeSheet = null }
-        )
+        when (activeSheet!!) {
+            TrackSheetType.AI_TRANSLATE -> {
+                PlayerAiTranslateSheet(
+                    title = request.title,
+                    subtitle = request.subtitle.ifBlank { request.programInfo },
+                    captionState = playerCaptionState,
+                    onTranslate = { txt, lang -> onTranslateCaption?.invoke(txt, lang) },
+                    onClear = { onClearCaption?.invoke() },
+                    onDismiss = { activeSheet = null }
+                )
+            }
+            TrackSheetType.SLEEP_TIMER -> {
+                PlayerSleepTimerSheet(
+                    remainingMinutes = (sleepTimerRemainingSec + 59) / 60,
+                    onSelectMinutes = { mins ->
+                        sleepTimerRemainingSec = mins * 60
+                        activeSheet = null
+                    },
+                    onDismiss = { activeSheet = null }
+                )
+            }
+            else -> {
+                TrackSelectorSheet(
+                    type = activeSheet!!,
+                    audioTracks = audioTracks,
+                    subtitleTracks = subtitleTracks,
+                    videoTracks = videoTracks,
+                    programInfo = request.programInfo.ifBlank { "${request.title}\n${request.subtitle}" },
+                    onSelectTrack = { opt ->
+                        val tracks = currentTracksSnapshot ?: return@TrackSelectorSheet
+                        val group = tracks.groups.getOrNull(opt.groupIndex) ?: return@TrackSelectorSheet
+                        val override = TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex)
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                            .setOverrideForType(override)
+                            .build()
+                        activeSheet = null
+                    },
+                    onDisableSubtitles = {
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                            .build()
+                        activeSheet = null
+                    },
+                    onDismiss = { activeSheet = null }
+                )
+            }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerAiTranslateSheet(
+    title: String,
+    subtitle: String,
+    captionState: com.example.ai.AiLoadState<String>,
+    onTranslate: (String, String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var customLine by remember { mutableStateOf(listOf(title, subtitle).filter { it.isNotBlank() }.joinToString(" — ")) }
+    var targetLang by remember { mutableStateOf("ar") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalCanvas,
+        contentColor = SilverCrisp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("المترجم الذكي والترجمة الفورية • AI", style = MaterialTheme.typography.titleLarge, color = SkyBlueBright, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("ar" to "العربية", "fr" to "Français", "en" to "English").forEach { (code, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = targetLang == code,
+                        onClick = { targetLang = code },
+                        label = { Text(label) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = customLine,
+                onValueChange = { customLine = it },
+                label = { Text("اكتب أو الصق جملة / عنوان / وصف للترجمة") },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 3
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    enabled = customLine.isNotBlank(),
+                    onClick = { onTranslate(customLine, targetLang) },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("ترجمة وعرض على الشاشة")
+                }
+                androidx.compose.material3.OutlinedButton(onClick = onClear, shape = RoundedCornerShape(50)) {
+                    Text("إخفاء", color = SilverText)
+                }
+            }
+            when (captionState) {
+                is com.example.ai.AiLoadState.Loading -> Text("جارٍ الترجمة بالذكاء...", color = SkyBlueGlow)
+                is com.example.ai.AiLoadState.Success -> {
+                    Surface(color = SkyBlueBright.copy(alpha = 0.16f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(captionState.data, color = SilverCrisp, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                is com.example.ai.AiLoadState.Error -> Text(captionState.message, color = SoftGold)
+                else -> Unit
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSleepTimerSheet(
+    remainingMinutes: Int,
+    onSelectMinutes: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = RoyalCanvas,
+        contentColor = SilverCrisp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (remainingMinutes > 0) "مؤقت النوم (متبقٍ $remainingMinutes دقيقة)" else "مؤقت النوم التلقائي",
+                style = MaterialTheme.typography.titleLarge,
+                color = SoftGold,
+                fontWeight = FontWeight.Bold
+            )
+            listOf(0 to "إيقاف المؤقت", 15 to "15 دقيقة", 30 to "30 دقيقة", 60 to "60 دقيقة", 90 to "90 دقيقة").forEach { (mins, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelectMinutes(mins) }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodyLarge, color = SilverCrisp)
+                    if (mins == 0 && remainingMinutes == 0) {
+                        Text("✓", color = SkyBlueBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 
@@ -806,7 +1126,7 @@ private fun TrackSelectorSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CinemaObsidian,
+        containerColor = RoyalCanvas,
         contentColor = SilverCrisp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
@@ -821,6 +1141,7 @@ private fun TrackSelectorSheet(
                 TrackSheetType.SUBTITLES -> "Sous-titres"
                 TrackSheetType.QUALITY -> "Qualité Vidéo"
                 TrackSheetType.INFO -> "Informations du Programme"
+                else -> "Options"
             }
             Text(title, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
             when (type) {
@@ -841,7 +1162,7 @@ private fun TrackSelectorSheet(
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Désactiver les sous-titres", color = CrimsonGlow)
+                        Text("Désactiver les sous-titres", color = SkyBlueBright)
                     }
                     if (subtitleTracks.isEmpty()) Text("Aucun sous-titre détecté dans ce flux", color = SilverText)
                     subtitleTracks.forEach { opt ->
@@ -854,6 +1175,7 @@ private fun TrackSelectorSheet(
                         TrackRow(opt, onClick = { onSelectTrack(opt) })
                     }
                 }
+                else -> Unit
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -873,7 +1195,7 @@ private fun TrackRow(option: TrackOption, onClick: () -> Unit) {
         RadioButton(
             selected = option.isSelected,
             onClick = onClick,
-            colors = RadioButtonDefaults.colors(selectedColor = CrimsonGlow, unselectedColor = SilverMuted)
+            colors = RadioButtonDefaults.colors(selectedColor = SkyBlueGlow, unselectedColor = SilverMuted)
         )
         Spacer(Modifier.width(8.dp))
         Text(option.label, style = MaterialTheme.typography.bodyLarge, color = SilverCrisp)

@@ -66,16 +66,15 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import androidx.compose.foundation.BorderStroke
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.CrimsonRich
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.SubtleGold
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -259,16 +258,16 @@ fun RamadanScreen(
                         label = { Text(tab.label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurfaceElevated,
+                            containerColor = RoyalSurfaceElevated,
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = activeMode == tab,
                             borderColor = SilverBorder,
-                            selectedBorderColor = CrimsonGlow
+                            selectedBorderColor = SkyBlueGlow
                         ),
                         modifier = Modifier.testTag("ramadan_tab_${tab.name}")
                     )
@@ -368,7 +367,7 @@ fun RamadanScreen(
         } else if (activeMode == RamadanModeTab.ADHKAR_TASBIH) {
             item {
                 RoyalGlassCard(
-                    highlightCrimson = true,
+                    highlightAccent = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ramadan_tasbih_card")
@@ -398,9 +397,9 @@ fun RamadanScreen(
                                     label = { Text(phrase) },
                                     shape = RoundedCornerShape(50),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = CinemaSurfaceElevated,
+                                        containerColor = RoyalSurfaceElevated,
                                         labelColor = SilverText,
-                                        selectedContainerColor = CrimsonDeep,
+                                        selectedContainerColor = RoyalBluePrimary,
                                         selectedLabelColor = SilverCrisp
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
@@ -432,7 +431,7 @@ fun RamadanScreen(
                                     tasbihTotal++
                                 },
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                 modifier = Modifier.testTag("tasbih_increment_button")
                             ) {
                                 Text("+1 Compter", fontWeight = FontWeight.Bold)
@@ -503,16 +502,16 @@ fun RamadanScreen(
                                 label = { Text("${c.countryFlag} ${c.name}") },
                                 shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = CinemaSurfaceElevated,
+                                    containerColor = RoyalSurfaceElevated,
                                     labelColor = SilverText,
-                                    selectedContainerColor = CrimsonDeep,
+                                    selectedContainerColor = RoyalBluePrimary,
                                     selectedLabelColor = SilverCrisp
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = c.id == city.id,
                                     borderColor = SilverBorder,
-                                    selectedBorderColor = CrimsonGlow
+                                    selectedBorderColor = SkyBlueGlow
                                 ),
                                 modifier = Modifier.testTag("ramadan_city_${c.id}")
                             )
@@ -525,7 +524,7 @@ fun RamadanScreen(
         // Countdown & Today's Prayer & Ramadan Times
         item {
             RoyalGlassCard(
-                highlightCrimson = true,
+                highlightAccent = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("ramadan_today_card")
@@ -605,9 +604,9 @@ fun RamadanScreen(
                             onCheckedChange = { onUpdateNotifications(it, iftarNotifyEnabled) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = SilverCrisp,
-                                checkedTrackColor = CrimsonDeep,
+                                checkedTrackColor = RoyalBluePrimary,
                                 uncheckedThumbColor = SilverMuted,
-                                uncheckedTrackColor = CinemaSurfaceElevated
+                                uncheckedTrackColor = RoyalSurfaceElevated
                             )
                         )
                     }
@@ -622,16 +621,16 @@ fun RamadanScreen(
                             onCheckedChange = { onUpdateNotifications(imsakNotifyEnabled, it) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = SilverCrisp,
-                                checkedTrackColor = CrimsonDeep,
+                                checkedTrackColor = RoyalBluePrimary,
                                 uncheckedThumbColor = SilverMuted,
-                                uncheckedTrackColor = CinemaSurfaceElevated
+                                uncheckedTrackColor = RoyalSurfaceElevated
                             )
                         )
                     }
                     Button(
                         onClick = { sendNotificationSafe() },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.testTag("ramadan_test_notification_button")
                     ) {
                         Icon(Icons.Default.NotificationsActive, contentDescription = null)
@@ -653,7 +652,7 @@ fun RamadanScreen(
 
         item {
             Surface(
-                color = CrimsonRich,
+                color = RoyalPurple,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -672,7 +671,7 @@ fun RamadanScreen(
 
         items(monthCalendar, key = { it.ramadanDay }) { day ->
             Surface(
-                color = CinemaObsidian.copy(alpha = 0.88f),
+                color = RoyalCanvas.copy(alpha = 0.88f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("ramadan_day_${day.ramadanDay}")
@@ -734,7 +733,7 @@ private fun RamadanHighlightBox(
 ) {
     Column(
         modifier = modifier
-            .background(CinemaObsidian.copy(alpha = 0.86f), RoundedCornerShape(18.dp))
+            .background(RoyalCanvas.copy(alpha = 0.86f), RoundedCornerShape(18.dp))
             .border(1.dp, if (accentGold) SubtleGold.copy(alpha = 0.8f) else SilverBorder, RoundedCornerShape(18.dp))
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally

@@ -57,25 +57,16 @@ data class M3uProbeResult(
 )
 
 class M3uParser(
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(240, TimeUnit.SECONDS)
-        .callTimeout(600, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build(),
+    private val http: OkHttpClient = IptvNetworkPool.sharedClient,
     private val appContext: android.content.Context? = null
 ) {
     private val attrRegex = Regex("""([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     private val seriesEpisodeRegex = Regex("""(?:S(\d{1,2})E(\d{1,2})|\b(\d{1,2})x(\d{2})\b)""", RegexOption.IGNORE_CASE)
+    private val cleanSeriesRegex1 = Regex("""S\d{1,2}E\d{1,2}.*""", RegexOption.IGNORE_CASE)
+    private val cleanSeriesRegex2 = Regex("""\b\d{1,2}x\d{2}\b.*""", RegexOption.IGNORE_CASE)
+    private val windows1252Charset: Charset = Charset.forName("windows-1252")
 
-    private fun clientFor(timeoutSec: Int?): OkHttpClient {
-        val sec = timeoutSec?.coerceIn(15, 120)?.toLong() ?: return http
-        return http.newBuilder()
-            .connectTimeout(maxOf(sec, 30L), TimeUnit.SECONDS)
-            .readTimeout(maxOf(sec * 4L, 240L), TimeUnit.SECONDS)
-            .callTimeout(maxOf(sec * 10L, 600L), TimeUnit.SECONDS)
-            .build()
-    }
+    private fun clientFor(timeoutSec: Int?): OkHttpClient = IptvNetworkPool.clientFor(http, timeoutSec)
 
     private fun extractCharset(contentType: String): Charset {
         val match = Regex("""charset\s*=\s*["']?([A-Za-z0-9._-]+)""", RegexOption.IGNORE_CASE).find(contentType)
@@ -397,9 +388,12 @@ class M3uParser(
         url: String,
         limit: Int? = null,
         timeoutSec: Int? = null,
-        batchSize: Int = 800,
+        batchSize: Int = 600,
+        firstBatchSize: Int = 120,
         cacheDir: File? = appContext?.cacheDir,
+        validateHeaderInline: Boolean = true,
         onBeforeFlushFirstBatch: suspend () -> Unit = {},
+        onProgress: (Int) -> Unit = {},
         onBatch: suspend (M3uParseOutput) -> Unit
     ): M3uStreamCounts = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
@@ -410,7 +404,9 @@ class M3uParser(
                 inputStream = local,
                 limit = limit,
                 sourceUrl = cleanUrl,
-                batchSize = batchSize
+                batchSize = batchSize,
+                firstBatchSize = firstBatchSize,
+                onProgress = onProgress
             ) { batch ->
                 if (!initialized) {
                     initialized = true
@@ -421,84 +417,67 @@ class M3uParser(
                 if (!initialized) onBeforeFlushFirstBatch()
             }
         }
-        val effectiveCacheDir = cacheDir?.takeIf { it.exists() || it.mkdirs() }
-        if (effectiveCacheDir != null) {
-            val tempFile = File.createTempFile("rokhou_m3u_", ".tmp", effectiveCacheDir)
-            try {
-                executeM3uGetWithUaFallback(clientFor(timeoutSec), cleanUrl) { resp, _ ->
-                    if (isAuthHttpFailure(resp.code)) {
-                        throw IptvAuthException("Accès refusé M3U (HTTP ${resp.code})")
-                    }
-                    if (!resp.isSuccessful) {
-                        throw IllegalStateException(formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message).second)
-                    }
-                    if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-                    if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                        throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-                    }
-                    val stream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
-                    tempFile.outputStream().use { out ->
-                        stream.use { input ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val r = input.read(buf)
-                                if (r == -1) break
-                                out.write(buf, 0, r)
-                            }
-                        }
-                    }
-                }
-                var initialized = false
-                return@withContext tempFile.inputStream().use { localCopy ->
-                    parseStreamChunked(
-                        subId = subId,
-                        inputStream = localCopy,
-                        limit = limit,
-                        sourceUrl = cleanUrl,
-                        batchSize = batchSize
-                    ) { batch ->
-                        if (!initialized) {
-                            initialized = true
-                            onBeforeFlushFirstBatch()
-                        }
-                        onBatch(batch)
-                    }.also {
-                        if (!initialized) onBeforeFlushFirstBatch()
-                    }
-                }
-            } finally {
-                tempFile.delete()
-            }
-        }
+        // True single-pass network streaming: validate header inline on the SAME HTTP response
+        // and immediately parse + flush batches as bytes arrive (no double GET, no full temp file wait).
         executeM3uGetWithUaFallback(clientFor(timeoutSec), cleanUrl) { resp, _ ->
             if (isAuthHttpFailure(resp.code)) {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                if (isLikelyWafHtmlResponse(resp.code, resp.header("Content-Type").orEmpty(), sample)) {
+                    throw IllegalStateException("Blocage WAF/Cloudflare M3U (HTTP ${resp.code})")
+                }
                 throw IptvAuthException("Accès refusé M3U (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) {
                 throw IllegalStateException(formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message).second)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
-            val stream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
-            var initialized = false
-            parseStreamChunked(
-                subId = subId,
-                inputStream = stream,
-                limit = limit,
-                sourceUrl = cleanUrl,
-                batchSize = batchSize
-            ) { batch ->
-                if (!initialized) {
-                    initialized = true
-                    onBeforeFlushFirstBatch()
+            val rawStream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
+            val buffered = BufferedInputStream(rawStream, 32 * 1024)
+            if (validateHeaderInline) {
+                buffered.mark(64 * 1024)
+                val probeBytes = ByteArray(16 * 1024)
+                val readSample = buffered.read(probeBytes)
+                buffered.reset()
+                if (readSample > 0) {
+                    val sampleStr = String(probeBytes, 0, readSample, Charsets.UTF_8)
+                        .trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+                    if (sampleStr.startsWith("<!doctype", ignoreCase = true) ||
+                        sampleStr.startsWith("<html", ignoreCase = true)
+                    ) {
+                        throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
+                    }
+                    if (sampleStr.startsWith("{") || sampleStr.startsWith("[")) {
+                        val obj = runCatching { JSONObject(sampleStr) }.getOrNull()
+                        val detail = obj?.optString("message")?.ifBlank { obj.optString("error") }?.ifBlank { null }
+                        throw IllegalStateException(
+                            redactSensitiveCredentials(
+                                detail?.let { "Réponse JSON serveur au lieu d'une playlist M3U : $it" }
+                                    ?: "Réponse JSON reçue au lieu d'une playlist M3U/M3U8"
+                            )
+                        )
+                    }
                 }
-                onBatch(batch)
-            }.also {
-                if (!initialized) {
-                    onBeforeFlushFirstBatch()
+            }
+            var initialized = false
+            buffered.use { stream ->
+                parseStreamChunked(
+                    subId = subId,
+                    inputStream = stream,
+                    limit = limit,
+                    sourceUrl = cleanUrl,
+                    batchSize = batchSize,
+                    firstBatchSize = firstBatchSize,
+                    onProgress = onProgress
+                ) { batch ->
+                    if (!initialized) {
+                        initialized = true
+                        onBeforeFlushFirstBatch()
+                    }
+                    onBatch(batch)
+                }.also {
+                    if (!initialized) {
+                        onBeforeFlushFirstBatch()
+                    }
                 }
             }
         }
@@ -554,22 +533,144 @@ class M3uParser(
         return base.resolve(rawUrl)?.toString() ?: rawUrl
     }
 
-    private fun decodeLineWithFallback(bytes: ByteArray, bomCharset: Charset?): String {
-        if (bomCharset != null) {
-            return String(bytes, bomCharset)
+    private class FastLineBuffer(initialCapacity: Int = 512) {
+        var bytes: ByteArray = ByteArray(initialCapacity)
+            private set
+        var size: Int = 0
+            private set
+
+        fun writeByte(b: Byte) {
+            if (size >= bytes.size) {
+                bytes = bytes.copyOf(bytes.size * 2)
+            }
+            bytes[size++] = b
         }
-        val decoder = Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-        return try {
-            decoder.decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: Exception) {
-            String(bytes, Charset.forName("windows-1252"))
+
+        fun reset() {
+            size = 0
         }
     }
 
+    private fun fnv1a64(value: String): Long {
+        var hash = -0x340d631b7bdddcdbL
+        for (i in value.indices) {
+            hash = hash xor value[i].code.toLong()
+            hash *= 0x100000001b3L
+        }
+        return hash xor (value.length.toLong() shl 32)
+    }
+
+    private fun decodeLineReusable(
+        buf: FastLineBuffer,
+        bomCharset: Charset?,
+        utf8Decoder: java.nio.charset.CharsetDecoder
+    ): String {
+        val len = buf.size
+        if (len == 0) return ""
+        if (bomCharset != null) {
+            return String(buf.bytes, 0, len, bomCharset)
+        }
+        val bytes = buf.bytes
+        var hasNonAscii = false
+        for (i in 0 until len) {
+            if (bytes[i] < 0) {
+                hasNonAscii = true
+                break
+            }
+        }
+        if (!hasNonAscii) {
+            return String(bytes, 0, len, Charsets.ISO_8859_1)
+        }
+        utf8Decoder.reset()
+        return try {
+            utf8Decoder.decode(ByteBuffer.wrap(bytes, 0, len)).toString()
+        } catch (_: Exception) {
+            String(bytes, 0, len, windows1252Charset)
+        }
+    }
+
+    /**
+     * Zero-regex single-pass scanner for #EXTINF key="value" / key='value' attributes.
+     * Avoids creating Matcher/MatchResult/List allocations on every line of huge playlists.
+     */
+    private fun parseExtInfAttributesInto(line: String, out: MutableMap<String, String>) {
+        out.clear()
+        val len = line.length
+        var i = 0
+        // Advance past "#EXTINF" prefix so we start scanning attributes right away
+        while (i < len && line[i] != ' ' && line[i] != '\t' && line[i] != ',') i++
+        while (i < len) {
+            while (i < len && (line[i] == ' ' || line[i] == '\t')) i++
+            if (i >= len || line[i] == ',') break
+            val keyStart = i
+            while (i < len) {
+                val c = line[i]
+                if ((c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9') || c == '-' || c == '_') {
+                    i++
+                } else {
+                    break
+                }
+            }
+            val keyEnd = i
+            while (i < len && (line[i] == ' ' || line[i] == '\t')) i++
+            if (i >= len || line[i] != '=' || keyEnd <= keyStart) {
+                if (i < len && line[i] != ',') i++
+                continue
+            }
+            i++ // skip '='
+            while (i < len && (line[i] == ' ' || line[i] == '\t')) i++
+            if (i >= len) break
+            val quote = line[i]
+            if (quote == '"' || quote == '\'') {
+                i++
+                val valStart = i
+                while (i < len && line[i] != quote) i++
+                val valEnd = i
+                if (i < len) i++
+                val key = when (keyEnd - keyStart) {
+                    6 -> if (line.regionMatches(keyStart, "tvg-id", 0, 6, ignoreCase = true)) "tvg-id" else line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    7 -> if (line.regionMatches(keyStart, "catchup", 0, 7, ignoreCase = true)) "catchup" else line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    8 -> when {
+                        line.regionMatches(keyStart, "tvg-logo", 0, 8, ignoreCase = true) -> "tvg-logo"
+                        line.regionMatches(keyStart, "tvg-name", 0, 8, ignoreCase = true) -> "tvg-name"
+                        else -> line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    }
+                    11 -> when {
+                        line.regionMatches(keyStart, "group-title", 0, 11, ignoreCase = true) -> "group-title"
+                        line.regionMatches(keyStart, "tvg-country", 0, 11, ignoreCase = true) -> "tvg-country"
+                        else -> line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    }
+                    12 -> if (line.regionMatches(keyStart, "catchup-days", 0, 12, ignoreCase = true)) "catchup-days" else line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    14 -> if (line.regionMatches(keyStart, "catchup-source", 0, 14, ignoreCase = true)) "catchup-source" else line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                    else -> line.substring(keyStart, keyEnd).lowercase(Locale.ROOT)
+                }
+                out[key] = line.substring(valStart, valEnd)
+            } else {
+                while (i < len && line[i] != ' ' && line[i] != '\t' && line[i] != ',') i++
+            }
+        }
+    }
+
+    private fun hasVideoFileExtension(streamUrl: String): Boolean {
+        val qIdx = streamUrl.indexOf('?')
+        val hIdx = streamUrl.indexOf('#')
+        val end = when {
+            qIdx >= 0 && hIdx >= 0 -> minOf(qIdx, hIdx)
+            qIdx >= 0 -> qIdx
+            hIdx >= 0 -> hIdx
+            else -> streamUrl.length
+        }
+        return (end >= 4 && (
+            streamUrl.regionMatches(end - 4, ".mp4", 0, 4, ignoreCase = true) ||
+                streamUrl.regionMatches(end - 4, ".mkv", 0, 4, ignoreCase = true) ||
+                streamUrl.regionMatches(end - 4, ".avi", 0, 4, ignoreCase = true) ||
+                streamUrl.regionMatches(end - 4, ".mov", 0, 4, ignoreCase = true) ||
+                streamUrl.regionMatches(end - 4, ".m4v", 0, 4, ignoreCase = true)
+            )) || (end >= 5 && streamUrl.regionMatches(end - 5, ".webm", 0, 5, ignoreCase = true))
+    }
+
     private fun forEachDecodedLine(inputStream: InputStream, onLine: (String) -> Boolean) {
-        val buffered = BufferedInputStream(inputStream, 16 * 1024)
+        val buffered = BufferedInputStream(inputStream, 32 * 1024)
         buffered.mark(4)
         val b0 = buffered.read()
         val b1 = buffered.read()
@@ -590,7 +691,7 @@ class M3uParser(
         }
 
         if (bomCharset == Charsets.UTF_16BE || bomCharset == Charsets.UTF_16LE) {
-            BufferedReader(InputStreamReader(buffered, bomCharset)).use { reader ->
+            BufferedReader(InputStreamReader(buffered, bomCharset), 32 * 1024).use { reader ->
                 while (true) {
                     val raw = reader.readLine() ?: break
                     if (!onLine(raw)) break
@@ -599,29 +700,32 @@ class M3uParser(
             return
         }
 
-        val lineBuf = ByteArrayOutputStream(256)
-        val chunk = ByteArray(8192)
+        val utf8Decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val lineBuf = FastLineBuffer(512)
+        val chunk = ByteArray(16 * 1024)
         while (true) {
             val read = buffered.read(chunk)
             if (read == -1) break
             for (i in 0 until read) {
-                val b = chunk[i].toInt() and 0xFF
-                if (b == '\n'.code) {
-                    val decoded = decodeLineWithFallback(lineBuf.toByteArray(), bomCharset)
+                val b = chunk[i]
+                if (b == '\n'.code.toByte()) {
+                    val decoded = decodeLineReusable(lineBuf, bomCharset, utf8Decoder)
                     lineBuf.reset()
                     if (!onLine(decoded)) return
-                } else if (b != '\r'.code) {
-                    lineBuf.write(b)
+                } else if (b != '\r'.code.toByte()) {
+                    lineBuf.writeByte(b)
                 }
             }
         }
-        if (lineBuf.size() > 0) {
-            onLine(decodeLineWithFallback(lineBuf.toByteArray(), bomCharset))
+        if (lineBuf.size > 0) {
+            onLine(decodeLineReusable(lineBuf, bomCharset, utf8Decoder))
         }
     }
 
     private suspend fun forEachDecodedLineSuspend(inputStream: InputStream, onLine: suspend (String) -> Boolean) {
-        val buffered = BufferedInputStream(inputStream, 16 * 1024)
+        val buffered = BufferedInputStream(inputStream, 32 * 1024)
         buffered.mark(4)
         val b0 = buffered.read()
         val b1 = buffered.read()
@@ -642,7 +746,7 @@ class M3uParser(
         }
 
         if (bomCharset == Charsets.UTF_16BE || bomCharset == Charsets.UTF_16LE) {
-            BufferedReader(InputStreamReader(buffered, bomCharset)).use { reader ->
+            BufferedReader(InputStreamReader(buffered, bomCharset), 32 * 1024).use { reader ->
                 var lineNum = 0
                 while (true) {
                     if (lineNum % 256 == 0) currentCoroutineContext().ensureActive()
@@ -654,28 +758,31 @@ class M3uParser(
             return
         }
 
-        val lineBuf = ByteArrayOutputStream(256)
-        val chunk = ByteArray(8192)
+        val utf8Decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val lineBuf = FastLineBuffer(512)
+        val chunk = ByteArray(16 * 1024)
         var lineNum = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             val read = buffered.read(chunk)
             if (read == -1) break
             for (i in 0 until read) {
-                val b = chunk[i].toInt() and 0xFF
-                if (b == '\n'.code) {
+                val b = chunk[i]
+                if (b == '\n'.code.toByte()) {
                     if (lineNum % 256 == 0) currentCoroutineContext().ensureActive()
-                    val decoded = decodeLineWithFallback(lineBuf.toByteArray(), bomCharset)
+                    val decoded = decodeLineReusable(lineBuf, bomCharset, utf8Decoder)
                     lineBuf.reset()
                     lineNum++
                     if (!onLine(decoded)) return
-                } else if (b != '\r'.code) {
-                    lineBuf.write(b)
+                } else if (b != '\r'.code.toByte()) {
+                    lineBuf.writeByte(b)
                 }
             }
         }
-        if (lineBuf.size() > 0) {
-            onLine(decodeLineWithFallback(lineBuf.toByteArray(), bomCharset))
+        if (lineBuf.size > 0) {
+            onLine(decodeLineReusable(lineBuf, bomCharset, utf8Decoder))
         }
     }
 
@@ -684,25 +791,32 @@ class M3uParser(
         inputStream: InputStream,
         limit: Int? = null,
         sourceUrl: String = "",
-        batchSize: Int = 800,
+        batchSize: Int = 600,
+        firstBatchSize: Int = 120,
+        onProgress: (Int) -> Unit = {},
         onBatch: suspend (M3uParseOutput) -> Unit
     ): M3uStreamCounts {
-        val channels = mutableListOf<ChannelEntity>()
-        val movies = mutableListOf<VodEntity>()
-        val pendingSeries = mutableListOf<SeriesEntity>()
-        val episodes = mutableListOf<EpisodeEntity>()
-        val knownSeriesKeys = HashSet<String>()
-        val seenStreamUrls = HashSet<String>()
+        val channels = ArrayList<ChannelEntity>(firstBatchSize.coerceAtLeast(100))
+        val movies = ArrayList<VodEntity>(64)
+        val pendingSeries = ArrayList<SeriesEntity>(32)
+        val episodes = ArrayList<EpisodeEntity>(64)
+        val knownSeriesKeys = HashSet<Long>()
+        val seenUrlHashes = HashSet<Long>(4096)
         val liveCats = LinkedHashSet<String>()
         val vodCats = LinkedHashSet<String>()
         val seriesCats = LinkedHashSet<String>()
+        val newLiveCats = ArrayList<String>()
+        val newVodCats = ArrayList<String>()
+        val newSeriesCats = ArrayList<String>()
 
         var totalChannels = 0
         var totalMovies = 0
         var totalSeries = 0
         var totalEpisodes = 0
+        var flushedOnce = false
 
-        var currentAttrs: Map<String, String> = emptyMap()
+        val reusableAttrs = HashMap<String, String>(16)
+        var hasCurrentAttrs = false
         var currentTitle = ""
         var currentExtGrp = ""
         var count = 0
@@ -710,25 +824,32 @@ class M3uParser(
         var firstHlsVariantUrl = ""
 
         val effectiveBatchSize = batchSize.coerceAtLeast(100)
+        val effectiveFirstBatch = firstBatchSize.coerceIn(50, effectiveBatchSize)
 
         suspend fun flushIfNeeded(force: Boolean = false) {
             val batchCount = channels.size + movies.size + pendingSeries.size + episodes.size
             if (batchCount == 0) return
-            if (!force && batchCount < effectiveBatchSize) return
+            val threshold = if (!flushedOnce) effectiveFirstBatch else effectiveBatchSize
+            if (!force && batchCount < threshold) return
+            flushedOnce = true
             val batch = M3uParseOutput(
                 channels = channels.toList(),
                 movies = movies.toList(),
                 series = pendingSeries.toList(),
                 episodes = episodes.toList(),
-                liveCategories = liveCats.toList(),
-                vodCategories = vodCats.toList(),
-                seriesCategories = seriesCats.toList()
+                liveCategories = if (newLiveCats.isEmpty()) emptyList() else newLiveCats.toList(),
+                vodCategories = if (newVodCats.isEmpty()) emptyList() else newVodCats.toList(),
+                seriesCategories = if (newSeriesCats.isEmpty()) emptyList() else newSeriesCats.toList()
             )
             channels.clear()
             movies.clear()
             pendingSeries.clear()
             episodes.clear()
+            newLiveCats.clear()
+            newVodCats.clear()
+            newSeriesCats.clear()
             onBatch(batch)
+            onProgress(count)
         }
 
         // True low-memory streaming parse: each full batch is flushed immediately to Room during EOF-less streaming
@@ -744,14 +865,9 @@ class M3uParser(
                 }
 
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
-                    val attrs = mutableMapOf<String, String>()
-                    attrRegex.findAll(line).forEach { m ->
-                        val key = m.groupValues[1].lowercase(Locale.ROOT)
-                        val value = m.groupValues[2].ifEmpty { m.groupValues[3] }
-                        attrs[key] = value
-                    }
-                    currentAttrs = attrs
-                    currentTitle = extractExtInfTitle(line, attrs, count + 1)
+                    parseExtInfAttributesInto(line, reusableAttrs)
+                    hasCurrentAttrs = reusableAttrs.isNotEmpty()
+                    currentTitle = extractExtInfTitle(line, reusableAttrs, count + 1)
                 }
 
                 line.startsWith("#EXTGRP:", ignoreCase = true) -> {
@@ -767,52 +883,47 @@ class M3uParser(
                 else -> {
                     if (!isLikelyValidStreamLine(line)) {
                         currentTitle = ""
-                        currentAttrs = emptyMap()
+                        reusableAttrs.clear()
+                        hasCurrentAttrs = false
                         currentExtGrp = ""
                         return@forEachDecodedLineSuspend true
                     }
                     val streamUrl = resolveRelativeStreamUrl(line, sourceUrl)
-                    if (isHlsPlaylist && currentTitle.isBlank() && currentAttrs.isEmpty()) {
+                    if (isHlsPlaylist && currentTitle.isBlank() && !hasCurrentAttrs) {
                         if (firstHlsVariantUrl.isBlank()) {
                             firstHlsVariantUrl = streamUrl
                         }
                         return@forEachDecodedLineSuspend true
                     }
-                    if (!seenStreamUrls.add(streamUrl)) {
+                    if (!seenUrlHashes.add(fnv1a64(streamUrl))) {
                         currentTitle = ""
-                        currentAttrs = emptyMap()
+                        reusableAttrs.clear()
+                        hasCurrentAttrs = false
                         currentExtGrp = ""
                         return@forEachDecodedLineSuspend true
                     }
 
-                    val group = currentAttrs["group-title"].orEmpty()
+                    val group = reusableAttrs["group-title"].orEmpty()
                         .ifBlank { currentExtGrp }
                         .ifBlank { "Général" }
-                    val logo = currentAttrs["tvg-logo"].orEmpty()
-                    val tvgId = currentAttrs["tvg-id"].orEmpty()
-                    val tvgCountry = currentAttrs["tvg-country"].orEmpty()
-                    val catchup = currentAttrs["catchup"].orEmpty()
-                    val catchupDays = currentAttrs["catchup-days"]?.toIntOrNull() ?: 0
-                    val catchupSource = currentAttrs["catchup-source"].orEmpty()
+                    val logo = reusableAttrs["tvg-logo"].orEmpty()
+                    val tvgId = reusableAttrs["tvg-id"].orEmpty()
+                    val tvgCountry = reusableAttrs["tvg-country"].orEmpty()
+                    val catchup = reusableAttrs["catchup"].orEmpty()
+                    val catchupDays = reusableAttrs["catchup-days"]?.toIntOrNull() ?: 0
+                    val catchupSource = reusableAttrs["catchup-source"].orEmpty()
                     val title = currentTitle.ifBlank { "Chaîne ${count + 1}" }
 
-                    val pathOnly = streamUrl.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
-                    val lowerUrl = streamUrl.lowercase(Locale.ROOT)
-                    val isSeriesItem = lowerUrl.contains("/series/") || seriesEpisodeRegex.containsMatchIn(title)
+                    val isSeriesItem = streamUrl.contains("/series/", ignoreCase = true) || seriesEpisodeRegex.containsMatchIn(title)
                     val isMovieItem = !isSeriesItem && (
-                        lowerUrl.contains("/movie/") ||
-                            pathOnly.endsWith(".mp4") ||
-                            pathOnly.endsWith(".mkv") ||
-                            pathOnly.endsWith(".avi") ||
-                            pathOnly.endsWith(".mov") ||
-                            pathOnly.endsWith(".m4v") ||
-                            pathOnly.endsWith(".webm")
+                        streamUrl.contains("/movie/", ignoreCase = true) ||
+                            hasVideoFileExtension(streamUrl)
                         )
 
                     val itemId = "${count}_${title.hashCode()}"
                     when {
                         isSeriesItem -> {
-                            seriesCats.add(group)
+                            if (seriesCats.add(group)) newSeriesCats.add(group)
                             val epMatch = seriesEpisodeRegex.find(title)
                             val seasonNum = (epMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
                                 ?: epMatch?.groupValues?.getOrNull(3)?.toIntOrNull()
@@ -821,12 +932,13 @@ class M3uParser(
                                 ?: epMatch?.groupValues?.getOrNull(4)?.toIntOrNull()
                                 ?: (totalEpisodes + 1)).coerceAtLeast(1)
                             val cleanSeriesName = title
-                                .replace(Regex("""S\d{1,2}E\d{1,2}.*""", RegexOption.IGNORE_CASE), "")
-                                .replace(Regex("""\b\d{1,2}x\d{2}\b.*""", RegexOption.IGNORE_CASE), "")
+                                .replace(cleanSeriesRegex1, "")
+                                .replace(cleanSeriesRegex2, "")
                                 .trim()
                                 .ifBlank { title }
+                            val keyHash = fnv1a64(cleanSeriesName)
                             val key = "${subId}_series_${cleanSeriesName.hashCode()}"
-                            if (knownSeriesKeys.add(key)) {
+                            if (knownSeriesKeys.add(keyHash)) {
                                 pendingSeries.add(
                                     SeriesEntity(
                                         id = key,
@@ -858,7 +970,7 @@ class M3uParser(
                         }
 
                         isMovieItem -> {
-                            vodCats.add(group)
+                            if (vodCats.add(group)) newVodCats.add(group)
                             movies.add(
                                 VodEntity(
                                     id = "${subId}_vod_$itemId",
@@ -878,7 +990,7 @@ class M3uParser(
                         }
 
                         else -> {
-                            liveCats.add(group)
+                            if (liveCats.add(group)) newLiveCats.add(group)
                             channels.add(
                                 ChannelEntity(
                                     id = "${subId}_live_$itemId",
@@ -905,7 +1017,8 @@ class M3uParser(
 
                     count++
                     currentTitle = ""
-                    currentAttrs = emptyMap()
+                    reusableAttrs.clear()
+                    hasCurrentAttrs = false
                     currentExtGrp = ""
 
                     flushIfNeeded(force = false)
@@ -1054,8 +1167,8 @@ class M3uParser(
                                 ?: epMatch?.groupValues?.getOrNull(4)?.toIntOrNull()
                                 ?: (episodes.size + 1)).coerceAtLeast(1)
                             val cleanSeriesName = title
-                                .replace(Regex("""S\d{1,2}E\d{1,2}.*""", RegexOption.IGNORE_CASE), "")
-                                .replace(Regex("""\b\d{1,2}x\d{2}\b.*""", RegexOption.IGNORE_CASE), "")
+                                .replace(cleanSeriesRegex1, "")
+                                .replace(cleanSeriesRegex2, "")
                                 .trim()
                                 .ifBlank { title }
                             val key = "${subId}_series_${cleanSeriesName.hashCode()}"

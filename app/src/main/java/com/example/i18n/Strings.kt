@@ -34,6 +34,8 @@ data class RokhouStrings(
     val menuGames: String,
     val menuDailyWorld: String = "DAILY WORLD",
     val menuDocumentary: String = "DOCUMENTAIRES",
+    val menuApps: String = "APPS",
+    val menuDiagnostics: String = "DIAGNOSTIC",
     val connected: String,
     val offline: String,
     val continueWatching: String,
@@ -116,8 +118,8 @@ data class RokhouStrings(
 object StringsProvider {
     fun get(language: AppLanguage): RokhouStrings = when (language) {
         AppLanguage.FR -> RokhouStrings(
-            brandTitle = "ROKHOU DIGITAL PRO",
-            brandSubtitle = "EDITION ROYAL BLOOD",
+            brandTitle = "ROKHOU WORLD LAUNCHER",
+            brandSubtitle = "LAUNCHER TV & MULTIMÉDIA",
             menuHome = "ACCUEIL",
             menuLiveTv = "LIVE TV",
             menuMovies = "FILMS",
@@ -141,6 +143,8 @@ object StringsProvider {
             menuGames = "JEUX",
             menuDailyWorld = "DAILY WORLD",
             menuDocumentary = "DOCUMENTAIRES",
+            menuApps = "APPS",
+            menuDiagnostics = "DIAGNOSTIC",
             connected = "Connecté",
             offline = "Hors ligne",
             continueWatching = "Continuer à regarder",
@@ -196,7 +200,7 @@ object StringsProvider {
             wrongPin = "Code PIN incorrect",
             createPin = "Créer un code PIN",
             changePin = "Modifier le code PIN",
-            storeOffersTitle = "Offres & Licences ROKHOU PRO",
+            storeOffersTitle = "Offres & Licences ROKHOU WORLD LAUNCHER",
             activateLicense = "Activer une licence",
             activationCodeHint = "Code d'activation (ex: ROKHOU-PRO-XXXX-XXXX)",
             purchaseHistory = "Historique & Reçus",
@@ -221,8 +225,8 @@ object StringsProvider {
         )
 
         AppLanguage.AR -> RokhouStrings(
-            brandTitle = "روخو ديجيتال برو",
-            brandSubtitle = "إصدار رويال بلود",
+            brandTitle = "ROKHOU WORLD LAUNCHER",
+            brandSubtitle = "النسخة الذكية السينمائية",
             menuHome = "الرئيسية",
             menuLiveTv = "البث المباشر",
             menuMovies = "الأفلام",
@@ -246,6 +250,8 @@ object StringsProvider {
             menuGames = "الألعاب",
             menuDailyWorld = "العالم اليوم",
             menuDocumentary = "الوثائقيات",
+            menuApps = "التطبيقات",
+            menuDiagnostics = "التشخيص",
             connected = "متصل",
             offline = "غير متصل",
             continueWatching = "متابعة المشاهدة",
@@ -301,7 +307,7 @@ object StringsProvider {
             wrongPin = "رمز PIN غير صحيح",
             createPin = "إنشاء رمز PIN",
             changePin = "تغيير رمز PIN",
-            storeOffersTitle = "باقات وتراخيص ROKHOU PRO",
+            storeOffersTitle = "باقات وتراخيص ROKHOU WORLD LAUNCHER",
             activateLicense = "تفعيل الترخيص",
             activationCodeHint = "رمز التفعيل (ROKHOU-PRO-XXXX-XXXX)",
             purchaseHistory = "سجل المشتريات والفواتير",
@@ -326,8 +332,8 @@ object StringsProvider {
         )
 
         AppLanguage.EN -> RokhouStrings(
-            brandTitle = "ROKHOU DIGITAL PRO",
-            brandSubtitle = "ROYAL BLOOD EDITION",
+            brandTitle = "ROKHOU WORLD LAUNCHER",
+            brandSubtitle = "SMART CINEMA EDITION",
             menuHome = "HOME",
             menuLiveTv = "LIVE TV",
             menuMovies = "MOVIES",
@@ -351,6 +357,8 @@ object StringsProvider {
             menuGames = "GAMES",
             menuDailyWorld = "DAILY WORLD",
             menuDocumentary = "DOCUMENTARIES",
+            menuApps = "APPS",
+            menuDiagnostics = "DIAGNOSTICS",
             connected = "Online",
             offline = "Offline",
             continueWatching = "Continue Watching",
@@ -406,7 +414,7 @@ object StringsProvider {
             wrongPin = "Incorrect PIN",
             createPin = "Create PIN",
             changePin = "Change PIN",
-            storeOffersTitle = "ROKHOU PRO Offers & Licenses",
+            storeOffersTitle = "ROKHOU WORLD LAUNCHER Offers & Licenses",
             activateLicense = "Activate License",
             activationCodeHint = "Activation code (e.g., ROKHOU-PRO-XXXX-XXXX)",
             purchaseHistory = "Purchases & Receipts",

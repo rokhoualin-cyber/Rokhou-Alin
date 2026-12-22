@@ -21,6 +21,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Rokhou Pro"
+rootProject.name = "ROKHOU WORLD LAUNCHER"
 
 include(":app")

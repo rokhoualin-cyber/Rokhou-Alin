@@ -25,9 +25,13 @@ object CredentialVault {
     @Volatile
     private var jvmFallbackKey: SecretKey? = null
 
-    private fun getOrCreateKey(): SecretKey {
+    @Synchronized
+    private fun getOrCreateKey(forceRecreate: Boolean = false): SecretKey {
         return try {
             val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (forceRecreate && keyStore.containsAlias(KEY_ALIAS)) {
+                runCatching { keyStore.deleteEntry(KEY_ALIAS) }
+            }
             val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
             if (existing != null) return existing
 
@@ -56,8 +60,21 @@ object CredentialVault {
 
     fun encrypt(plaintext: String): String {
         if (plaintext.isEmpty()) return ""
+        return try {
+            encryptWithKey(plaintext, getOrCreateKey(forceRecreate = false))
+        } catch (_: Exception) {
+            try {
+                encryptWithKey(plaintext, getOrCreateKey(forceRecreate = true))
+            } catch (e: Exception) {
+                android.util.Log.w("CredentialVault", "Encryption failed: ${e::class.java.simpleName}")
+                ""
+            }
+        }
+    }
+
+    private fun encryptWithKey(plaintext: String, key: SecretKey): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
         val combined = ByteArray(1 + iv.size + ciphertext.size)
@@ -71,13 +88,16 @@ object CredentialVault {
         if (encoded.isEmpty()) return ""
         return try {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size < 2) return ""
             val ivLen = combined[0].toInt() and 0xFF
+            if (ivLen <= 0 || 1 + ivLen >= combined.size) return ""
             val iv = combined.copyOfRange(1, 1 + ivLen)
             val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(forceRecreate = false), GCMParameterSpec(GCM_TAG_BITS, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("CredentialVault", "Decryption failed: ${e::class.java.simpleName}")
             ""
         }
     }

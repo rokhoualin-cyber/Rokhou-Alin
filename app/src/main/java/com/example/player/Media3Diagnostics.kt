@@ -14,6 +14,7 @@ import java.util.Locale
 
 internal val PLAYER_FALLBACK_USER_AGENTS = listOf(
     "RokhouDigitalPro/3.0",
+    "IPTVSmartersPro/1.0",
     "VLC/3.0.20 LibVLC/3.0.20",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
 )
@@ -130,7 +131,7 @@ object Media3Diagnostics {
     @OptIn(UnstableApi::class)
     fun shouldRetryWithFallbackUserAgent(error: PlaybackException): Boolean {
         val httpCode = extractHttpStatusCode(error) ?: return false
-        return httpCode == 403 || httpCode == 406 || httpCode == 518 || httpCode >= 600
+        return httpCode == 401 || httpCode == 403 || httpCode == 406 || httpCode == 518 || httpCode >= 600
     }
 
     @OptIn(UnstableApi::class)
@@ -157,7 +158,7 @@ object Media3Diagnostics {
         if (httpCode != null) {
             return when {
                 httpCode == 401 || httpCode == 403 ->
-                    "Accès flux refusé (HTTP $httpCode) : identifiants, jeton expiré ou User-Agent bloqué par le serveur."
+                    "Accès flux refusé (HTTP $httpCode) : identifiants incorrects, connexions actives dépassées, jeton expiré ou User-Agent bloqué."
                 httpCode == 404 || httpCode == 410 ->
                     "Flux introuvable ou expiré sur le serveur IPTV (HTTP $httpCode)."
                 httpCode == 429 ->

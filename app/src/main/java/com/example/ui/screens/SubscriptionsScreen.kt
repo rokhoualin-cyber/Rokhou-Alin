@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -66,6 +69,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.iptv.ConnectionTestReport
 import com.example.data.iptv.SyncProgress
+import com.example.data.iptv.extractXtreamCredentialsFromUrl
+import com.example.data.iptv.redactSensitiveCredentials
+import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionEntity
 import com.example.data.local.SubscriptionStatus
 import com.example.data.local.SubscriptionType
@@ -77,15 +83,16 @@ import com.example.ui.components.PlatformVectorEmblem
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.SubtleGold
 import kotlinx.coroutines.launch
@@ -118,6 +125,7 @@ fun SubscriptionsScreen(
     onSetDefault: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onOpenQrTransfer: () -> Unit,
+    onOpenSmartDoctor: (Long) -> Unit = {},
     onActivateOnly: (Long) -> Unit = {},
     onSaveWithoutTest: ((
         existingId: Long,
@@ -129,11 +137,14 @@ fun SubscriptionsScreen(
         macAddress: String,
         extraParams: String,
         setDefault: Boolean
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    onCancelSync: (Long) -> Unit = {}
 ) {
     val strings = LocalStrings.current
+    val clipboard = LocalClipboardManager.current
     var showFormSheet by remember { mutableStateOf(false) }
     var editingSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var prefillPasteUrl by remember { mutableStateOf<String?>(null) }
     var pendingDeleteSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
     val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val syncDateFmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
@@ -159,7 +170,7 @@ fun SubscriptionsScreen(
 
         if (isSensitiveLocked) {
             item {
-                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,7 +184,7 @@ fun SubscriptionsScreen(
                         Button(
                             onClick = onRequestUnlock,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -192,7 +203,25 @@ fun SubscriptionsScreen(
             ) {
                 CompatiblePlatformsStrip(modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    OutlinedButton(
+                        enabled = !isSensitiveLocked,
+                        onClick = {
+                            val clip = sanitizeIptvCredential(clipboard.getText()?.text.orEmpty())
+                            editingSub = null
+                            prefillPasteUrl = clip
+                            showFormSheet = true
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("paste_subscription_button")
+                    ) {
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp), tint = SkyBlueGlow)
+                        Spacer(Modifier.width(4.dp))
+                        Text("لصق", color = SilverCrisp)
+                    }
                     OutlinedButton(onClick = onOpenQrTransfer, shape = RoundedCornerShape(50)) {
                         Icon(Icons.Default.QrCode2, contentDescription = null, tint = SilverText)
                         Spacer(Modifier.width(4.dp))
@@ -202,10 +231,11 @@ fun SubscriptionsScreen(
                         enabled = !isSensitiveLocked,
                         onClick = {
                             editingSub = null
+                            prefillPasteUrl = null
                             showFormSheet = true
                         },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.testTag("add_subscription_button")
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
@@ -218,14 +248,52 @@ fun SubscriptionsScreen(
 
         if (syncProgress.isSyncing) {
             item {
-                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(syncProgress.stageMessage, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
-                        LinearProgressIndicator(
-                            progress = { syncProgress.progressFraction.coerceIn(0f, 1f) },
-                            color = CrimsonGlow,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = syncProgress.stageMessage,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SilverCrisp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = { onCancelSync(syncProgress.subscriptionId) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("cancel_sync_button")
+                            ) {
+                                Text("Annuler", color = SilverCrisp)
+                            }
+                        }
+                        if (syncProgress.channelsLoaded > 0 || syncProgress.moviesLoaded > 0 || syncProgress.seriesLoaded > 0 || syncProgress.elapsedMs > 0L) {
+                            val elapsedSec = syncProgress.elapsedMs / 1000L
+                            Text(
+                                text = buildString {
+                                    append("Live: ${syncProgress.channelsLoaded}")
+                                    append(" • Films: ${syncProgress.moviesLoaded}")
+                                    append(" • Séries: ${syncProgress.seriesLoaded}")
+                                    if (elapsedSec > 0L) append(" • ${elapsedSec}s")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverText
+                            )
+                        }
+                        if (syncProgress.progressFraction > 0f && syncProgress.progressFraction < 1f) {
+                            LinearProgressIndicator(
+                                progress = { syncProgress.progressFraction.coerceIn(0f, 1f) },
+                                color = SkyBlueGlow,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = SkyBlueGlow,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -244,7 +312,7 @@ fun SubscriptionsScreen(
                                     showFormSheet = true
                                 },
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                             ) {
                                 Text(strings.addSubscription, fontWeight = FontWeight.Bold)
                             }
@@ -290,7 +358,7 @@ fun SubscriptionsScreen(
                 SubscriptionStatus.AUTH_FAILED.name,
                 SubscriptionStatus.UNREACHABLE.name,
                 SubscriptionStatus.NETWORK_ERROR.name,
-                SubscriptionStatus.ERROR.name -> CrimsonGlow
+                SubscriptionStatus.ERROR.name -> StatusAlert
                 else -> SilverText
             }
             val expiryText = when {
@@ -311,7 +379,7 @@ fun SubscriptionsScreen(
             } else ""
 
             RoyalGlassCard(
-                highlightCrimson = sub.isDefault,
+                highlightAccent = sub.isDefault,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("subscription_card_${sub.id}")
@@ -328,7 +396,7 @@ fun SubscriptionsScreen(
                                     platform = CompatiblePlatform.fromSubscriptionType(sub.type),
                                     size = 30.dp
                                 )
-                                Surface(color = CinemaSurfaceElevated, shape = RoundedCornerShape(50)) {
+                                Surface(color = RoyalSurfaceElevated, shape = RoundedCornerShape(50)) {
                                     Text(
                                         sub.type,
                                         style = MaterialTheme.typography.labelSmall,
@@ -348,6 +416,19 @@ fun SubscriptionsScreen(
                                 }
                                 Text(sub.name, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                             }
+                            val sourceHint = remember(sub.serverUrl, sub.type) {
+                                val parsed = runCatching { Uri.parse(sub.serverUrl) }.getOrNull()
+                                val scheme = parsed?.scheme?.lowercase(Locale.ROOT).orEmpty()
+                                val host = parsed?.host.orEmpty()
+                                when {
+                                    scheme == "content" || scheme == "file" -> "Fichier local M3U"
+                                    host.isNotBlank() -> {
+                                        val portPart = parsed?.port?.takeIf { it > 0 }?.let { ":$it" }.orEmpty()
+                                        "$host$portPart"
+                                    }
+                                    else -> redactSensitiveCredentials(sub.serverUrl).take(64)
+                                }
+                            }
                             Text(
                                 text = "Connexion : $connectionLabel",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -355,9 +436,10 @@ fun SubscriptionsScreen(
                                 color = statusColor
                             )
                             Text(
-                                text = expiryText,
+                                text = if (sourceHint.isNotBlank()) "$expiryText • $sourceHint" else expiryText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SilverText
+                                color = SilverText,
+                                maxLines = 1
                             )
                             Text(
                                 "Catalogue : ${sub.channelsCount} chaînes • ${sub.moviesCount} films • ${sub.seriesCount} séries$lastSyncText",
@@ -366,7 +448,7 @@ fun SubscriptionsScreen(
                             )
                             if (sub.lastError.isNotBlank()) {
                                 Surface(
-                                    color = CrimsonDeep.copy(alpha = 0.18f),
+                                    color = RoyalPurple.copy(alpha = 0.24f),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -376,7 +458,7 @@ fun SubscriptionsScreen(
                                     Text(
                                         sub.lastError,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = CrimsonGlow,
+                                        color = StatusAlert,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
@@ -385,12 +467,14 @@ fun SubscriptionsScreen(
                         Switch(
                             checked = sub.isActive,
                             onCheckedChange = { onToggleActive(sub) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = CrimsonDeep)
+                            colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = SkyBlueGlow)
                         )
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -402,7 +486,7 @@ fun SubscriptionsScreen(
                         Button(
                             onClick = { onSyncFull(sub.id) },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -417,25 +501,57 @@ fun SubscriptionsScreen(
                                 Text("Activer seul", color = SilverText)
                             }
                         }
-                        Spacer(Modifier.weight(1f))
+                        OutlinedButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = {
+                                val clip = sanitizeIptvCredential(clipboard.getText()?.text.orEmpty())
+                                editingSub = sub
+                                prefillPasteUrl = clip
+                                showFormSheet = true
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("sub_paste_${sub.id}")
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = "لصق", modifier = Modifier.size(16.dp), tint = SkyBlueGlow)
+                            Spacer(Modifier.width(4.dp))
+                            Text("لصق", color = SilverCrisp)
+                        }
+                        OutlinedButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = {
+                                editingSub = sub
+                                prefillPasteUrl = null
+                                showFormSheet = true
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("sub_edit_${sub.id}")
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "تعديل", modifier = Modifier.size(16.dp), tint = SubtleGold)
+                            Spacer(Modifier.width(4.dp))
+                            Text("تعديل", color = SilverCrisp)
+                        }
+                        OutlinedButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = { pendingDeleteSub = sub },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("sub_delete_${sub.id}")
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "مسح", modifier = Modifier.size(16.dp), tint = StatusAlert)
+                            Spacer(Modifier.width(4.dp))
+                            Text("مسح", color = StatusAlert)
+                        }
+                        IconButton(
+                            onClick = { onOpenSmartDoctor(sub.id) },
+                            modifier = Modifier.testTag("sub_doctor_${sub.id}")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = "طبيب الاشتراكات الذكي", tint = SkyBlueGlow)
+                        }
                         IconButton(enabled = !isSensitiveLocked, onClick = { onSetDefault(sub.id) }) {
                             Icon(
                                 if (sub.isDefault) Icons.Default.Star else Icons.Default.StarBorder,
                                 contentDescription = strings.setAsDefault,
                                 tint = if (sub.isDefault) SubtleGold else SilverMuted
                             )
-                        }
-                        IconButton(
-                            enabled = !isSensitiveLocked,
-                            onClick = {
-                                editingSub = sub
-                                showFormSheet = true
-                            }
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = strings.edit, tint = SilverCrisp)
-                        }
-                        IconButton(enabled = !isSensitiveLocked, onClick = { pendingDeleteSub = sub }) {
-                            Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = CrimsonGlow)
                         }
                     }
                 }
@@ -446,29 +562,36 @@ fun SubscriptionsScreen(
     if (showFormSheet) {
         SubscriptionEditorSheet(
             initial = editingSub,
+            prefillServerUrl = prefillPasteUrl,
             onTestConnection = onTestConnection,
             onImportM3uFile = { name, uri ->
                 showFormSheet = false
+                prefillPasteUrl = null
                 onImportM3uFile(name, uri)
             },
             onSave = { id, name, type, url, user, pass, mac, extra, isDef ->
                 showFormSheet = false
+                prefillPasteUrl = null
                 onSaveSubscription(id, name, type, url, user, pass, mac, extra, isDef)
             },
             onSaveWithoutTest = onSaveWithoutTest?.let { saveOnly ->
                 { id, name, type, url, user, pass, mac, extra, isDef ->
                     showFormSheet = false
+                    prefillPasteUrl = null
                     saveOnly(id, name, type, url, user, pass, mac, extra, isDef)
                 }
             },
-            onDismiss = { showFormSheet = false }
+            onDismiss = {
+                showFormSheet = false
+                prefillPasteUrl = null
+            }
         )
     }
 
     pendingDeleteSub?.let { sub ->
         AlertDialog(
             onDismissRequest = { pendingDeleteSub = null },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             shape = RoundedCornerShape(26.dp),
             title = { Text(strings.confirmDeleteTitle, color = SilverCrisp) },
             text = { Text("Supprimer l'abonnement « ${sub.name} » et son cache local ?", color = SilverText) },
@@ -479,7 +602,7 @@ fun SubscriptionsScreen(
                         pendingDeleteSub = null
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = SilverCrisp)
                 ) { Text(strings.delete) }
             },
             dismissButton = {
@@ -493,6 +616,7 @@ fun SubscriptionsScreen(
 @Composable
 private fun SubscriptionEditorSheet(
     initial: SubscriptionEntity?,
+    prefillServerUrl: String? = null,
     onTestConnection: suspend (SubscriptionType, String, String, String, String) -> ConnectionTestReport,
     onImportM3uFile: (String, Uri) -> Unit,
     onSave: (Long, String, SubscriptionType, String, String, String, String, String, Boolean) -> Unit,
@@ -509,17 +633,35 @@ private fun SubscriptionEditorSheet(
         )
     }
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    var serverUrl by remember { mutableStateOf(initial?.serverUrl ?: "") }
-    var username by remember { mutableStateOf(initial?.username ?: "") }
+    val initialUrl = prefillServerUrl?.takeIf { it.isNotBlank() } ?: (initial?.serverUrl ?: "")
+    val extractedInitial = remember(initialUrl) { extractXtreamCredentialsFromUrl(initialUrl) }
+    var serverUrl by remember { mutableStateOf(initialUrl) }
+    var username by remember {
+        mutableStateOf(initial?.username?.takeIf { it.isNotBlank() } ?: extractedInitial?.first.orEmpty())
+    }
     var password by remember {
-        mutableStateOf(initial?.encryptedPassword?.let { CredentialVault.decrypt(it) } ?: "")
+        mutableStateOf(
+            initial?.encryptedPassword?.let { CredentialVault.decrypt(it) }?.takeIf { it.isNotBlank() }
+                ?: extractedInitial?.second.orEmpty()
+        )
     }
     var macAddress by remember { mutableStateOf(initial?.macAddress ?: "") }
     var extraParams by remember { mutableStateOf(initial?.extraParamsJson ?: "") }
     var showPassword by remember { mutableStateOf(false) }
-    var setDefault by remember { mutableStateOf(initial?.isDefault ?: false) }
+    var setDefault by remember { mutableStateOf(initial?.isDefault ?: true) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }
+
+    fun applyServerUrlInput(raw: String) {
+        val cleaned = sanitizeIptvCredential(raw)
+        serverUrl = cleaned
+        if (selectedType == SubscriptionType.XTREAM) {
+            extractXtreamCredentialsFromUrl(cleaned)?.let { (u, p) ->
+                if (username.isBlank() && u.isNotBlank()) username = u
+                if (password.isBlank() && p.isNotBlank()) password = p
+            }
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -529,7 +671,7 @@ private fun SubscriptionEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CinemaObsidian,
+        containerColor = RoyalCanvas,
         contentColor = SilverCrisp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
@@ -546,7 +688,12 @@ private fun SubscriptionEditorSheet(
                 color = SilverCrisp
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 SubscriptionType.entries.forEach { t ->
                     FilterChip(
                         selected = selectedType == t,
@@ -569,30 +716,50 @@ private fun SubscriptionEditorSheet(
                 label = { Text("Nom de l'abonnement") },
                 shape = RoundedCornerShape(18.dp),
                 singleLine = true,
+                trailingIcon = if (name.isNotBlank()) {
+                    {
+                        IconButton(onClick = { name = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "مسح", tint = SilverMuted)
+                        }
+                    }
+                } else null,
                 modifier = Modifier.fillMaxWidth().testTag("sub_name_input")
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it },
-                    label = {
-                        Text(
-                            when (selectedType) {
-                                SubscriptionType.XTREAM -> "Adresse du serveur (http://...)"
-                                SubscriptionType.STALKER -> "Adresse du portail Stalker"
-                                else -> "URL M3U / M3U8"
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = { applyServerUrlInput(it) },
+                label = {
+                    Text(
+                        when (selectedType) {
+                            SubscriptionType.XTREAM -> "Adresse du serveur (http://...)"
+                            SubscriptionType.STALKER -> "Adresse du portail Stalker"
+                            else -> "URL M3U / M3U8"
+                        }
+                    )
+                },
+                shape = RoundedCornerShape(18.dp),
+                singleLine = true,
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (serverUrl.isNotBlank()) {
+                            IconButton(
+                                onClick = { serverUrl = "" },
+                                modifier = Modifier.testTag("sub_url_clear_btn")
+                            ) {
+                                Icon(Icons.Default.Clear, contentDescription = "مسح", tint = StatusAlert)
                             }
-                        )
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("sub_url_input")
-                )
-                IconButton(onClick = { serverUrl = clipboard.getText()?.text.orEmpty() }) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = strings.paste, tint = SilverText)
-                }
-            }
+                        }
+                        IconButton(
+                            onClick = { applyServerUrlInput(clipboard.getText()?.text.orEmpty()) },
+                            modifier = Modifier.testTag("sub_url_paste_btn")
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = "لصق", tint = SkyBlueGlow)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("sub_url_input")
+            )
 
             if (selectedType == SubscriptionType.XTREAM) {
                 OutlinedTextField(
@@ -601,6 +768,18 @@ private fun SubscriptionEditorSheet(
                     label = { Text("Nom d'utilisateur") },
                     shape = RoundedCornerShape(18.dp),
                     singleLine = true,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (username.isNotBlank()) {
+                                IconButton(onClick = { username = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "مسح", tint = StatusAlert)
+                                }
+                            }
+                            IconButton(onClick = { username = sanitizeIptvCredential(clipboard.getText()?.text.orEmpty()) }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "لصق", tint = SkyBlueGlow)
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("sub_user_input")
                 )
                 OutlinedTextField(
@@ -614,12 +793,22 @@ private fun SubscriptionEditorSheet(
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = "Afficher/Masquer",
-                                tint = SilverText
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (password.isNotBlank()) {
+                                IconButton(onClick = { password = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "مسح", tint = StatusAlert)
+                                }
+                            }
+                            IconButton(onClick = { password = sanitizeIptvCredential(clipboard.getText()?.text.orEmpty()) }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "لصق", tint = SkyBlueGlow)
+                            }
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Afficher/Masquer",
+                                    tint = SilverText
+                                )
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("sub_pass_input")
@@ -629,10 +818,22 @@ private fun SubscriptionEditorSheet(
             if (selectedType == SubscriptionType.STALKER) {
                 OutlinedTextField(
                     value = macAddress,
-                    onValueChange = { macAddress = it },
+                    onValueChange = { macAddress = sanitizeIptvCredential(it) },
                     label = { Text("Adresse MAC (ex: 00:1A:79:XX:XX:XX)") },
                     shape = RoundedCornerShape(18.dp),
                     singleLine = true,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (macAddress.isNotBlank()) {
+                                IconButton(onClick = { macAddress = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "مسح", tint = StatusAlert)
+                                }
+                            }
+                            IconButton(onClick = { macAddress = sanitizeIptvCredential(clipboard.getText()?.text.orEmpty()) }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "لصق", tint = SkyBlueGlow)
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -670,7 +871,7 @@ private fun SubscriptionEditorSheet(
                 Switch(
                     checked = setDefault,
                     onCheckedChange = { setDefault = it },
-                    colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = CrimsonDeep)
+                    colors = SwitchDefaults.colors(checkedThumbColor = SilverCrisp, checkedTrackColor = SkyBlueGlow)
                 )
             }
 
@@ -707,7 +908,7 @@ private fun SubscriptionEditorSheet(
                         )
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                     modifier = Modifier.weight(1f).testTag("sub_save_button")
                 ) {
                     Text(strings.save, fontWeight = FontWeight.Bold)

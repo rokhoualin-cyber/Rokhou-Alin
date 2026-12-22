@@ -55,12 +55,13 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalSurface
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import kotlinx.coroutines.delay
 
 @Composable
@@ -116,7 +117,7 @@ fun DailyWorldScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Schedule, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Schedule, contentDescription = null, tint = SkyBlueGlow)
                         Text("Horloges mondiales en direct", style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                     }
                     LazyRow(
@@ -148,7 +149,7 @@ fun DailyWorldScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Newspaper, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Newspaper, contentDescription = null, tint = SkyBlueGlow)
                         Text("Actualités internationales (Flux RSS réels)", style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                     }
                     Row(
@@ -168,9 +169,9 @@ fun DailyWorldScreen(
                                 label = { Text(preset.label) },
                                 shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                    containerColor = RoyalSurface.copy(alpha = 0.85f),
                                     labelColor = SilverText,
-                                    selectedContainerColor = CrimsonDeep,
+                                    selectedContainerColor = RoyalBluePrimary,
                                     selectedLabelColor = SilverCrisp
                                 ),
                                 modifier = Modifier.testTag("daily_world_preset_${preset.id}")
@@ -191,7 +192,7 @@ fun DailyWorldScreen(
                         onClick = { onLoadNewsFeed(customRssUrl, selectedPreset.label) },
                         enabled = !isLoading,
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.testTag("daily_world_load_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
@@ -200,12 +201,12 @@ fun DailyWorldScreen(
                     }
                     if (isLoading) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(color = CrimsonGlow, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(color = SkyBlueGlow, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Text("Téléchargement du flux RSS...", color = SilverText, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (!errorMessage.isNullOrBlank()) {
-                        Text(errorMessage, color = CrimsonGlow, style = MaterialTheme.typography.bodySmall)
+                        Text(errorMessage, color = StatusAlert, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -229,7 +230,7 @@ fun DailyWorldScreen(
                         .testTag("daily_world_news_${item.id}")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(item.source, style = MaterialTheme.typography.labelSmall, color = CrimsonGlow)
+                        Text(item.source, style = MaterialTheme.typography.labelSmall, color = SkyBlueGlow)
                         Text(item.title, style = MaterialTheme.typography.titleMedium, color = SilverCrisp, fontWeight = FontWeight.Bold)
                         if (item.summary.isNotBlank()) {
                             Text(
@@ -272,7 +273,7 @@ fun DailyWorldScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Public, contentDescription = null, tint = CrimsonGlow)
+                Icon(Icons.Default.Public, contentDescription = null, tint = SkyBlueGlow)
                 Text(
                     "Chaînes internationales de votre abonnement (${internationalNewsChannels.size})",
                     style = MaterialTheme.typography.titleMedium,
@@ -301,7 +302,7 @@ fun DailyWorldScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Tv, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Tv, contentDescription = null, tint = SkyBlueGlow)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(ch.name, style = MaterialTheme.typography.titleMedium, color = SilverCrisp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${ch.country.ifBlank { "INT" }} • ${ch.category}", style = MaterialTheme.typography.bodySmall, color = SilverText)

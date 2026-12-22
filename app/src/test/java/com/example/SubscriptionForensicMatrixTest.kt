@@ -12,6 +12,7 @@ import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.SubscriptionRepository
 import com.example.data.iptv.XtreamClient
 import com.example.data.iptv.redactSensitiveCredentials
+import com.example.data.local.ChannelEntity
 import com.example.data.local.ExpiryStatus
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.HistoryEntity
@@ -29,6 +30,7 @@ import com.example.security.CredentialVault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -289,8 +291,10 @@ class SubscriptionForensicMatrixTest {
 
         val savedSub = db.dao().getSubscriptionById(subId)!!
         assertEquals(60_000, savedSub.channelsCount)
+        assertEquals(60_000, db.dao().countActiveChannels(includeAdult = true))
+        assertEquals(60_000, db.dao().countChannelsForSubscription(subId))
         val activeChannels = db.dao().observeActiveChannels(includeAdult = true).first()
-        assertEquals(60_000, activeChannels.size)
+        assertEquals(10_000, activeChannels.size)
     }
 
     @Test
@@ -656,5 +660,130 @@ class SubscriptionForensicMatrixTest {
         assertEquals(2, restoredHist.seasonNumber)
         assertEquals(4, restoredHist.episodeNumber)
         file.delete()
+    }
+
+    @Test
+    fun m3u_bom_malformed_lines_dedup_and_xtream_malformed_item_recovery() = runBlocking {
+        // 1. M3U with UTF-8 BOM, malformed lines, duplicate URLs, and 2,600 unique entries
+        val sb = StringBuilder("\uFEFF#EXTM3U\n")
+        sb.append("#EXTINF:-1 malformed-no-comma\n")
+        sb.append("not-a-valid-url-line\n")
+        sb.append("#EXTINF:-1 group-title=\"News\",Dup Channel A\nhttp://m3u.dedup.test/live/dup.ts\n")
+        sb.append("#EXTINF:-1 group-title=\"News\",Dup Channel B\nhttp://m3u.dedup.test/live/dup.ts\n")
+        for (i in 1..2_599) {
+            sb.append("#EXTINF:-1 group-title=\"General\",Ch ").append(i).append('\n')
+            sb.append("http://m3u.dedup.test/live/").append(i).append(".ts\n")
+        }
+        val m3uBytes = sb.toString().toByteArray(Charsets.UTF_8)
+        val m3uHttp = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .header("Content-Type", "application/x-mpegurl; charset=utf-8")
+                .body(m3uBytes.toResponseBody("application/x-mpegurl".toMediaType()))
+                .build()
+        }.build()
+        val parsed = M3uParser(m3uHttp).parseFromUrl(7L, "http://m3u.dedup.test/list.m3u")
+        assertEquals(2_600, parsed.channels.size)
+
+        // 2. Xtream live stream response with leading PHP warning and malformed items mid-array
+        val noisyXtreamJson = """
+            <br /><b>Warning</b>: Undefined index foo in /var/www/player_api.php on line 12<br />
+            [
+              {"stream_id":101,"name":"Valid One","category_id":"1"},
+              "malformed_string_entry",
+              12345,
+              {"stream_id":102,"name":"Valid Two","category_id":"1","nested":{"a":[1,2,3]}},
+              null,
+              {"stream_id":103,"name":"Valid Three","category_id":"1"}
+            ]
+        """.trimIndent()
+        val xtreamHttp = OkHttpClient.Builder().addInterceptor { chain ->
+            jsonResponse(chain.request(), 200, noisyXtreamJson, "application/json")
+        }.build()
+        val collected = mutableListOf<ChannelEntity>()
+        val (count, _) = XtreamClient(xtreamHttp).fetchLiveChannelsSmartBatched(
+            subId = 8L,
+            baseUrl = "http://xtream.recover.test",
+            user = "u",
+            pass = "p",
+            categories = mapOf("1" to "General"),
+            batchSize = 2
+        ) { chunk ->
+            collected.addAll(chunk)
+        }
+        assertEquals(3, count)
+        assertEquals(listOf("Valid One", "Valid Two", "Valid Three"), collected.map { it.name })
+    }
+
+    @Test
+    fun working_sub_preserved_on_failed_edit_and_concurrent_sync_deduped() = runBlocking {
+        val callCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val shouldFailAuth = java.util.concurrent.atomic.AtomicBoolean(false)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val url = req.url.toString()
+            if (shouldFailAuth.get()) {
+                return@addInterceptor jsonResponse(req, 401, """{"user_info":{"auth":0}}""")
+            }
+            if (url.contains("action=get_live_categories")) {
+                return@addInterceptor jsonResponse(req, 200, """[{"category_id":"1","category_name":"General"}]""")
+            }
+            if (url.contains("action=get_live_streams")) {
+                callCount.incrementAndGet()
+                Thread.sleep(200L)
+                return@addInterceptor jsonResponse(req, 200, """[{"stream_id":1,"name":"Stable Ch","category_id":"1"}]""")
+            }
+            if (url.contains("action=get_vod_categories") || url.contains("action=get_series_categories") ||
+                url.contains("action=get_vod_streams") || url.contains("action=get_series")
+            ) {
+                return@addInterceptor jsonResponse(req, 200, "[]")
+            }
+            jsonResponse(
+                req,
+                200,
+                """{"user_info":{"auth":1,"status":"Active","exp_date":"1999999999","allowed_output_formats":["m3u8"]}}"""
+            )
+        }.build()
+
+        val repo = SubscriptionRepository(context, db.dao(), xtreamClient = XtreamClient(http))
+        val subId = repo.saveSubscription(
+            name = "Working Sub",
+            type = SubscriptionType.XTREAM,
+            serverUrl = "http://good.edit.test",
+            username = "good_u",
+            password = "good_p"
+        )
+        assertTrue(repo.syncFull(subId).isSuccess)
+        assertEquals(1, db.dao().countChannelsForSubscription(subId))
+
+        // Attempt to edit with wrong credentials -> must preserve old URL, username, password, AND cached channel
+        shouldFailAuth.set(true)
+        repo.saveSubscription(
+            existingId = subId,
+            name = "Broken Edit",
+            type = SubscriptionType.XTREAM,
+            serverUrl = "http://bad.edit.test",
+            username = "bad_u",
+            password = "bad_p",
+            verifyBeforeSave = true
+        )
+        val preserved = db.dao().getSubscriptionById(subId)!!
+        assertEquals("http://good.edit.test", preserved.serverUrl)
+        assertEquals("good_u", preserved.username)
+        assertEquals("good_p", CredentialVault.decrypt(preserved.encryptedPassword))
+        assertEquals(1, db.dao().countChannelsForSubscription(subId))
+
+        // Concurrent syncFull calls on same subId must deduplicate (only 1 live fetch executes)
+        shouldFailAuth.set(false)
+        callCount.set(0)
+        val r1 = async(Dispatchers.IO) { repo.syncFull(subId) }
+        val r2 = async(Dispatchers.IO) { repo.syncFull(subId) }
+        val outcomes = listOf(r1.await(), r2.await())
+        assertEquals(1, outcomes.count { it.isSuccess })
+        assertEquals(1, outcomes.count { it.isFailure })
+        assertEquals(1, callCount.get())
     }
 }

@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Explore
@@ -52,6 +56,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Subscriptions
@@ -76,7 +81,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +98,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -108,19 +119,30 @@ import com.example.player.PlaybackRequest
 import com.example.player.RokhouPlayerScreen
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import com.example.ui.components.LocalSpectralPalette
 import com.example.ui.components.ParentalPinDialog
+import com.example.ui.components.ProvideAnimatedSpectralPalette
 import com.example.ui.components.RokhouGoldenCrownIcon
 import com.example.ui.components.RokhouRoyalLogo
 import com.example.ui.components.RoyalBackdropLayer
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RoyalIntroOverlay
+import com.example.ui.components.FloatingSmartAiPill
+import com.example.ui.components.GlobalAiAssistantSheet
 import com.example.ui.components.WallpaperCatalog
 import com.example.ui.components.WallpaperLibrarySheet
+import com.example.ui.components.orbitingGoldenFocusGlow
+import com.example.ai.configureAppCheck
 import com.example.ui.screens.AdminScreen
+import com.example.ui.screens.AiHubScreen
+import com.example.ui.screens.AiHubTab
+import com.example.ui.screens.AppsScreen
 import com.example.ui.screens.CountriesRankingScreen
 import com.example.ui.screens.DailyWorldScreen
+import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.DocumentaryScreen
 import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.FreeChannelsScreen
 import com.example.ui.screens.GamesScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
@@ -142,24 +164,31 @@ import com.example.ui.screens.SupportScreen
 import com.example.ui.screens.WorldScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.CrimsonRich
+import com.example.ui.components.RokhouSapphireCrest
 import com.example.ui.theme.RokhouProTheme
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBlueMid
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalPurpleDeep
+import com.example.ui.theme.RoyalPurpleGlow
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
-import com.example.ui.theme.SubtleGold
+import com.example.ui.theme.SkyBlueBright
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.SoftGold
 import com.example.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AppDestination(val icon: ImageVector, val testTag: String) {
     HOME(Icons.Default.Home, "nav_home"),
+    AI_HUB(Icons.Default.AutoAwesome, "nav_ai_hub"),
     LIVE_TV(Icons.Default.LiveTv, "nav_live_tv"),
     MOVIES(Icons.Default.Movie, "nav_movies"),
     SERIES(Icons.Default.Tv, "nav_series"),
@@ -182,10 +211,14 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
     QURAN(Icons.Default.AutoStories, "nav_quran"),
     RAMADAN(Icons.Default.NightsStay, "nav_ramadan"),
     GAMES(Icons.Default.SportsEsports, "nav_games"),
-    DOCUMENTARY(Icons.Default.Explore, "nav_documentary");
+    DOCUMENTARY(Icons.Default.Explore, "nav_documentary"),
+    APPS(Icons.Default.Apps, "nav_apps"),
+    DIAGNOSTICS(Icons.Default.Speed, "nav_diagnostics"),
+    FREE_CHANNELS(Icons.Default.Public, "nav_free_channels");
 
     fun label(strings: RokhouStrings): String = when (this) {
         HOME -> strings.menuHome
+        AI_HUB -> "الذكاء AI"
         LIVE_TV -> strings.menuLiveTv
         MOVIES -> strings.menuMovies
         SERIES -> strings.menuSeries
@@ -209,13 +242,16 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
         RAMADAN -> strings.menuRamadan
         GAMES -> strings.menuGames
         DOCUMENTARY -> strings.menuDocumentary
+        APPS -> strings.menuApps
+        DIAGNOSTICS -> strings.menuDiagnostics
+        FREE_CHANNELS -> "قنوات مجانية"
     }
 
     companion object {
         val mainMenuRubrics = listOf(
-            HOME, LIVE_TV, MOVIES, SERIES, SPORT, KIDS, DOCUMENTARY, REPLAY,
+            HOME, APPS, AI_HUB, LIVE_TV, FREE_CHANNELS, MOVIES, SERIES, SPORT, KIDS, DOCUMENTARY, REPLAY,
             DAILY_WORLD, WORLD, COUNTRIES, RADIO, QURAN, RAMADAN, GAMES,
-            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, STORE, SETTINGS, SUPPORT
+            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, STORE, DIAGNOSTICS, SETTINGS, SUPPORT
         )
     }
 }
@@ -223,6 +259,7 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         val rokhouApp = application as RokhouApplication
         setContent {
@@ -288,17 +325,111 @@ fun RokhouAppRoot(
     val openWorldStreams by viewModel.openWorldStreams.collectAsStateWithLifecycle()
     val openWorldLoading by viewModel.openWorldLoading.collectAsStateWithLifecycle()
     val openWorldError by viewModel.openWorldError.collectAsStateWithLifecycle()
+    val aiChatMessages by viewModel.aiChatMessages.collectAsStateWithLifecycle()
+    val aiChatLoading by viewModel.aiChatLoading.collectAsStateWithLifecycle()
+    val aiChatError by viewModel.aiChatError.collectAsStateWithLifecycle()
+    val aiRecsState by viewModel.aiRecsState.collectAsStateWithLifecycle()
+    val doctorReport by viewModel.doctorReport.collectAsStateWithLifecycle()
+    val doctorRunning by viewModel.doctorRunning.collectAsStateWithLifecycle()
+    val doctorAiState by viewModel.doctorAiState.collectAsStateWithLifecycle()
+    val smartSearchIntentState by viewModel.smartSearchIntentState.collectAsStateWithLifecycle()
+    val playbackHelpState by viewModel.playbackHelpState.collectAsStateWithLifecycle()
+    val mediaTranslationState by viewModel.mediaTranslationState.collectAsStateWithLifecycle()
+    val epgTranslationState by viewModel.epgTranslationState.collectAsStateWithLifecycle()
+    val playerCaptionState by viewModel.playerCaptionState.collectAsStateWithLifecycle()
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+    val isDefaultLauncher by viewModel.isDefaultLauncher.collectAsStateWithLifecycle()
+    val updateInstallState by viewModel.updateInstallState.collectAsStateWithLifecycle()
+    val updateDialogDismissed by viewModel.updateDialogDismissed.collectAsStateWithLifecycle()
+    val freeChannels by viewModel.freeChannels.collectAsStateWithLifecycle()
+    val freeChannelsLoading by viewModel.freeChannelsLoading.collectAsStateWithLifecycle()
+    val freeChannelsError by viewModel.freeChannelsError.collectAsStateWithLifecycle()
+    val freeChannelFavoriteIds by viewModel.freeChannelFavoriteIds.collectAsStateWithLifecycle()
+
+    val smartProfile = remember(subscriptions, channels, movies, series, favorites, history) {
+        com.example.ai.SmartPreferenceEngine.buildProfile(
+            subscriptions = subscriptions,
+            channels = channels,
+            movies = movies,
+            series = series,
+            favorites = favorites,
+            history = history
+        )
+    }
 
     val strings = remember(settings.language) { StringsProvider.get(settings.language) }
     val layoutDirection = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var destination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
+    var navBackStack by remember { mutableStateOf(listOf(AppDestination.HOME)) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
+
+    fun navigateTo(target: AppDestination) {
+        if (target == destination) return
+        val updated = if (target == AppDestination.HOME) {
+            listOf(AppDestination.HOME)
+        } else {
+            (navBackStack.filterNot { it == target } + target).takeLast(12)
+        }
+        navBackStack = updated
+        destination = target
+    }
+
+    fun navigateBack(): Boolean {
+        if (navBackStack.size > 1) {
+            val popped = navBackStack.dropLast(1)
+            navBackStack = popped
+            destination = popped.last()
+            return true
+        }
+        if (destination != AppDestination.HOME) {
+            navBackStack = listOf(AppDestination.HOME)
+            destination = AppDestination.HOME
+            return true
+        }
+        return false
+    }
+
+    var aiInitialTab by remember { mutableStateOf(AiHubTab.CONCIERGE) }
+    var aiDoctorSubId by remember { mutableStateOf<Long?>(null) }
+    var showGlobalAiSheet by remember { mutableStateOf(false) }
     var showAllMenuSheet by remember { mutableStateOf(false) }
     var showWallpaperSheet by remember { mutableStateOf(false) }
+    var showControlCenterSheet by remember { mutableStateOf(false) }
+    var showScreensaver by remember { mutableStateOf(false) }
+    var lastUserActivityMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var previewBackdrop by remember { mutableStateOf<Pair<BackdropStyle, String>?>(null) }
     var showParentalUnlockDialog by remember { mutableStateOf(false) }
     var parentalPinError by remember { mutableStateOf<String?>(null) }
     var introDone by rememberSaveable { mutableStateOf(skipIntroOverride) }
+    val weatherSnap by viewModel.weatherSnapshot.collectAsStateWithLifecycle()
+    val weatherSummaryText = remember(weatherSnap, settings.language) {
+        val snap = weatherSnap ?: return@remember null
+        val staleTag = if (snap.isStale()) " (~)" else ""
+        "${snap.temperatureC.toInt()}°C ${snap.conditionLabel(settings.language)}$staleTag"
+    }
+
+    // Auto-trigger luxury screensaver after configured inactivity timeout (never during playback or intro).
+    LaunchedEffect(
+        settings.screensaverEnabled,
+        settings.screensaverTimeoutMin,
+        activePlayback,
+        introDone,
+        showScreensaver,
+        lastUserActivityMs
+    ) {
+        if (!settings.screensaverEnabled || activePlayback != null || !introDone || showScreensaver) {
+            return@LaunchedEffect
+        }
+        val timeoutMs = settings.screensaverTimeoutMin.coerceIn(1, 30) * 60_000L
+        val elapsed = (System.currentTimeMillis() - lastUserActivityMs).coerceAtLeast(0L)
+        val remaining = (timeoutMs - elapsed).coerceAtLeast(1_000L)
+        kotlinx.coroutines.delay(remaining)
+        if (settings.screensaverEnabled && activePlayback == null && introDone) {
+            showScreensaver = true
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -327,32 +458,77 @@ fun RokhouAppRoot(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDefaultLauncherStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(destination) {
-        if (destination == AppDestination.SUPPORT || destination == AppDestination.SETTINGS) {
-            viewModel.runDiagnostics()
+        when (destination) {
+            AppDestination.SUPPORT, AppDestination.SETTINGS, AppDestination.DIAGNOSTICS -> {
+                viewModel.runDiagnostics()
+                viewModel.refreshDefaultLauncherStatus()
+            }
+            AppDestination.APPS -> {
+                viewModel.refreshInstalledApps()
+            }
+            else -> Unit
         }
     }
 
-    if (destination != AppDestination.HOME && activePlayback == null) {
+    if (activePlayback == null && !showGlobalAiSheet && !showAllMenuSheet && !showWallpaperSheet && !showParentalUnlockDialog) {
         BackHandler {
-            destination = AppDestination.HOME
+            if (!navigateBack()) {
+                showExitConfirmDialog = true
+            }
         }
     }
 
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaledDensity = remember(baseDensity, settings.fontScaleFactor) {
+        androidx.compose.ui.unit.Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * settings.fontScaleFactor
+        )
+    }
     CompositionLocalProvider(
         LocalStrings provides strings,
-        LocalLayoutDirection provides layoutDirection
+        LocalLayoutDirection provides layoutDirection,
+        androidx.compose.ui.platform.LocalDensity provides scaledDensity
     ) {
         RokhouProTheme(isLightIvoryTheme = settings.isLightIvoryTheme) {
+            ProvideAnimatedSpectralPalette(activeRubricKey = destination.name) {
             Box(modifier = Modifier.fillMaxSize()) {
                 RoyalBackdropLayer(
                     backdropStyle = previewBackdrop?.first ?: settings.backdropStyle,
                     selectedWallpaperId = previewBackdrop?.second ?: settings.selectedWallpaperId,
                     activeRubricKey = destination.name,
-                    isLightTheme = settings.isLightIvoryTheme
+                    isLightTheme = settings.isLightIvoryTheme,
+                    economyMode = settings.economyMode
                 )
 
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    lastUserActivityMs = System.currentTimeMillis()
+                                }
+                            }
+                        }
+                        .onPreviewKeyEvent {
+                            lastUserActivityMs = System.currentTimeMillis()
+                            false
+                        }
+                ) {
                     val useRail = maxWidth >= 840.dp || settings.interfaceMode == InterfaceMode.TV_DPAD
                     val isExpandedSidebar = maxWidth >= 1020.dp
 
@@ -363,9 +539,9 @@ fun RokhouAppRoot(
                             SnackbarHost(snackbarHostState) { data ->
                                 Snackbar(
                                     snackbarData = data,
-                                    containerColor = CinemaSurface,
+                                    containerColor = RoyalSurfaceElevated,
                                     contentColor = SilverCrisp,
-                                    actionColor = SubtleGold,
+                                    actionColor = SoftGold,
                                     shape = RoundedCornerShape(18.dp)
                                 )
                             }
@@ -375,7 +551,7 @@ fun RokhouAppRoot(
                                 RokhouBottomNavBar(
                                     current = destination,
                                     strings = strings,
-                                    onSelect = { destination = it },
+                                    onSelect = { navigateTo(it) },
                                     onOpenMoreMenu = { showAllMenuSheet = true }
                                 )
                             }
@@ -391,7 +567,7 @@ fun RokhouAppRoot(
                                     current = destination,
                                     strings = strings,
                                     expanded = isExpandedSidebar,
-                                    onSelect = { destination = it }
+                                    onSelect = { navigateTo(it) }
                                 )
                             }
 
@@ -400,7 +576,12 @@ fun RokhouAppRoot(
                                     .weight(1f)
                                     .fillMaxHeight()
                             ) {
-                                when (destination) {
+                                Crossfade(
+                                    targetState = destination,
+                                    animationSpec = tween(durationMillis = 320),
+                                    label = "screen_spectral_xfade"
+                                ) { activeDest ->
+                                when (activeDest) {
                                     AppDestination.HOME -> HomeScreen(
                                         settings = settings,
                                         isOnline = isOnline,
@@ -411,10 +592,10 @@ fun RokhouAppRoot(
                                         favorites = favorites,
                                         history = history,
                                         notifications = notifications,
-                                        onNavigateSearch = { destination = AppDestination.SEARCH },
-                                        onNavigateSubscriptions = { destination = AppDestination.SUBSCRIPTIONS },
-                                        onNavigateQrTransfer = { destination = AppDestination.QR_TRANSFER },
-                                        onNavigateSettings = { destination = AppDestination.SETTINGS },
+                                        onNavigateSearch = { navigateTo(AppDestination.SEARCH) },
+                                        onNavigateSubscriptions = { navigateTo(AppDestination.SUBSCRIPTIONS) },
+                                        onNavigateQrTransfer = { navigateTo(AppDestination.QR_TRANSFER) },
+                                        onNavigateSettings = { navigateTo(AppDestination.SETTINGS) },
                                         onOpenWallpapers = { showWallpaperSheet = true },
                                         onNavigateRubricKey = { key ->
                                             val mapped = if (key == "DIRECT") {
@@ -422,7 +603,7 @@ fun RokhouAppRoot(
                                             } else {
                                                 enumValues<AppDestination>().firstOrNull { it.name == key }
                                             }
-                                            mapped?.let { destination = it }
+                                            mapped?.let { navigateTo(it) }
                                         },
                                         onPlayChannel = viewModel::playChannel,
                                         onPlayMovie = { m -> viewModel.playMovie(m) },
@@ -434,7 +615,51 @@ fun RokhouAppRoot(
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onMarkNotificationsRead = viewModel::markAllNotificationsRead,
                                         streamingPlatforms = remember { viewModel.inspectStreamingPlatformShortcuts() },
-                                        onLaunchStreamingPlatform = viewModel::launchCompatiblePlatform
+                                        onLaunchStreamingPlatform = viewModel::launchCompatiblePlatform,
+                                        onOpenGlobalAi = { showGlobalAiSheet = true },
+                                        installedApps = installedApps,
+                                        onLaunchInstalledApp = { app ->
+                                            if (settings.parentalPinConfigured && app.packageName in settings.lockedAppPackages && !parentalUnlocked) {
+                                                showParentalUnlockDialog = true
+                                            } else {
+                                                viewModel.launchInstalledApp(app)
+                                            }
+                                        },
+                                        onOpenControlCenter = { showControlCenterSheet = true },
+                                        onVoiceSearchResult = { query ->
+                                            viewModel.analyzeSmartSearch(query)
+                                            navigateTo(AppDestination.SEARCH)
+                                        },
+                                        onStatusMessage = viewModel::showBanner,
+                                        weatherSummary = weatherSummaryText
+                                    )
+
+                                    AppDestination.AI_HUB -> AiHubScreen(
+                                        subscriptions = subscriptions,
+                                        channels = channels,
+                                        movies = movies,
+                                        series = series,
+                                        chatMessages = aiChatMessages,
+                                        chatLoading = aiChatLoading,
+                                        chatError = aiChatError,
+                                        recsState = aiRecsState,
+                                        doctorReport = doctorReport,
+                                        doctorRunning = doctorRunning,
+                                        doctorAiState = doctorAiState,
+                                        initialTab = aiInitialTab,
+                                        initialDoctorSubId = aiDoctorSubId,
+                                        onSendChat = viewModel::sendAiChatMessage,
+                                        onClearChat = viewModel::clearAiChat,
+                                        onGenerateRecs = viewModel::generateAiRecommendations,
+                                        onRunDoctor = viewModel::runSmartDoctor,
+                                        onSyncSubscription = viewModel::syncSubscriptionFull,
+                                        onPlayChannel = viewModel::playChannel,
+                                        onPlayMovie = { m -> viewModel.playMovie(m) },
+                                        onOpenSeries = { s ->
+                                            viewModel.openSeriesDetails(s)
+                                            destination = AppDestination.SERIES
+                                        },
+                                        onNavigateSubscriptions = { destination = AppDestination.SUBSCRIPTIONS }
                                     )
 
                                     AppDestination.LIVE_TV -> LiveTvScreen(
@@ -446,6 +671,10 @@ fun RokhouAppRoot(
                                         persistedCategories = liveCategories,
                                         networkTimeoutSec = settings.networkTimeoutSec,
                                         isFullscreenPlayerActive = activePlayback != null,
+                                        preferredLangCode = settings.language.code,
+                                        epgTranslationState = epgTranslationState,
+                                        onTranslateEpg = viewModel::translateLiveEpg,
+                                        onClearEpgTranslation = viewModel::clearEpgTranslation,
                                         onResolvePreviewTarget = viewModel::resolvePreviewTarget,
                                         onPlayFullscreen = viewModel::playChannel,
                                         onToggleFavorite = { ch ->
@@ -463,12 +692,25 @@ fun RokhouAppRoot(
                                         persistedCategories = vodCategories,
                                         favorites = favorites,
                                         history = history,
+                                        watchLaterKeys = settings.watchLaterKeys,
+                                        syncProgress = syncProgress,
+                                        mediaTranslationState = mediaTranslationState,
+                                        onTranslateMedia = viewModel::translateMediaItem,
+                                        onClearMediaTranslation = viewModel::clearMediaTranslation,
                                         onPlayMovie = viewModel::playMovie,
                                         onToggleFavorite = { m ->
                                             viewModel.toggleFavorite(
                                                 "VOD", m.id, m.subscriptionId,
                                                 m.title, m.genre, m.posterUrl, m.streamUrl
                                             )
+                                        },
+                                        onToggleWatchLater = { m ->
+                                            viewModel.toggleWatchLater("VOD", m.id)
+                                        },
+                                        onRetryVodSeries = {
+                                            val targetSub = subscriptions.firstOrNull { it.isDefault }?.id
+                                                ?: subscriptions.firstOrNull { it.isActive }?.id
+                                            if (targetSub != null) viewModel.syncMoviesAndSeriesOnly(targetSub)
                                         }
                                     )
 
@@ -480,14 +722,33 @@ fun RokhouAppRoot(
                                         episodes = selectedSeriesEpisodes,
                                         favorites = favorites,
                                         history = history,
-                                        onOpenSeries = viewModel::openSeriesDetails,
-                                        onCloseSeries = viewModel::closeSeriesDetails,
+                                        watchLaterKeys = settings.watchLaterKeys,
+                                        syncProgress = syncProgress,
+                                        mediaTranslationState = mediaTranslationState,
+                                        onTranslateMedia = viewModel::translateMediaItem,
+                                        onClearMediaTranslation = viewModel::clearMediaTranslation,
+                                        onOpenSeries = { s ->
+                                            viewModel.clearMediaTranslation()
+                                            viewModel.openSeriesDetails(s)
+                                        },
+                                        onCloseSeries = {
+                                            viewModel.clearMediaTranslation()
+                                            viewModel.closeSeriesDetails()
+                                        },
                                         onPlayEpisode = { s, ep -> viewModel.playEpisode(s, ep) },
                                         onToggleFavorite = { s ->
                                             viewModel.toggleFavorite(
                                                 "SERIES", s.id, s.subscriptionId,
                                                 s.title, s.genre, s.posterUrl, ""
                                             )
+                                        },
+                                        onToggleWatchLater = { s ->
+                                            viewModel.toggleWatchLater("SERIES", s.id)
+                                        },
+                                        onRetryVodSeries = {
+                                            val targetSub = subscriptions.firstOrNull { it.isDefault }?.id
+                                                ?: subscriptions.firstOrNull { it.isActive }?.id
+                                            if (targetSub != null) viewModel.syncMoviesAndSeriesOnly(targetSub)
                                         }
                                     )
 
@@ -611,6 +872,20 @@ fun RokhouAppRoot(
                                         movies = movies,
                                         series = series,
                                         subscriptions = subscriptions,
+                                        installedApps = installedApps,
+                                        appFolders = remember(settings.appFoldersJson, settings.language) {
+                                            com.example.data.launcher.AppFolderDefaults.parseFolders(settings.appFoldersJson, settings.language)
+                                        },
+                                        onLaunchApp = { app ->
+                                            if (settings.parentalPinConfigured && app.packageName in settings.lockedAppPackages && !parentalUnlocked) {
+                                                showParentalUnlockDialog = true
+                                            } else {
+                                                viewModel.launchInstalledApp(app)
+                                            }
+                                        },
+                                        smartIntentState = smartSearchIntentState,
+                                        onAnalyzeSmartSearch = viewModel::analyzeSmartSearch,
+                                        onClearSmartSearchIntent = viewModel::clearSmartSearchIntent,
                                         onSearchEpg = viewModel::searchEpg,
                                         onPlayChannel = viewModel::playChannel,
                                         onPlayMovie = { m -> viewModel.playMovie(m) },
@@ -638,6 +913,11 @@ fun RokhouAppRoot(
                                         onSetDefault = viewModel::setDefaultSubscription,
                                         onDelete = viewModel::deleteSubscription,
                                         onOpenQrTransfer = { destination = AppDestination.QR_TRANSFER },
+                                        onOpenSmartDoctor = { subId ->
+                                            aiInitialTab = AiHubTab.DOCTOR
+                                            aiDoctorSubId = subId
+                                            destination = AppDestination.AI_HUB
+                                        },
                                         onSaveWithoutTest = { id, name, type, url, user, pass, mac, extra, isDef ->
                                             viewModel.saveAndSyncSubscription(
                                                 existingId = id,
@@ -652,7 +932,8 @@ fun RokhouAppRoot(
                                                 autoFullSync = false,
                                                 verifyBeforeSave = false
                                             )
-                                        }
+                                        },
+                                        onCancelSync = viewModel::cancelSync
                                     )
 
                                     AppDestination.STORE -> StoreScreen(
@@ -701,7 +982,24 @@ fun RokhouAppRoot(
                                         onOpenSubscriptions = { destination = AppDestination.SUBSCRIPTIONS },
                                         onOpenQrTransfer = { destination = AppDestination.QR_TRANSFER },
                                         onOpenSupport = { destination = AppDestination.SUPPORT },
-                                        onOpenAdmin = { destination = AppDestination.ADMIN }
+                                        onOpenAdmin = { destination = AppDestination.ADMIN },
+                                        isDefaultLauncher = isDefaultLauncher,
+                                        onAddUserProfile = viewModel::addUserProfile,
+                                        onRemoveUserProfile = viewModel::removeUserProfile,
+                                        onUpdateEconomyMode = viewModel::updateEconomyMode,
+                                        onOpenHomeSettings = viewModel::openHomeSettings,
+                                        onOpenDiagnostics = { destination = AppDestination.DIAGNOSTICS },
+                                        onReplayIntro = { introDone = false },
+                                        onUpdateIntroDurationSec = viewModel::updateIntroDurationSec,
+                                        onUpdateScreensaver = viewModel::updateScreensaver,
+                                        onUpdateFontScale = viewModel::updateFontScaleFactor,
+                                        onUpdateReduceEffects = viewModel::updateReduceEffects,
+                                        onUpdateWeatherCity = viewModel::updateWeatherCityAndFetch,
+                                        onUpdateSmartSuggestions = viewModel::updateSmartSuggestionsEnabled,
+                                        onUpdateNewEpisodeReminders = viewModel::updateNewEpisodeRemindersEnabled,
+                                        onExportLauncherConfigJson = viewModel::exportLauncherConfigJson,
+                                        onImportLauncherConfigJson = viewModel::importLauncherConfigJson,
+                                        onResetSafeSettings = viewModel::resetSafeSettingsPreserveSubs
                                     )
 
                                     AppDestination.SUPPORT -> SupportScreen(
@@ -799,7 +1097,9 @@ fun RokhouAppRoot(
                                         isLoading = quranLoading,
                                         errorMessage = quranError,
                                         onLoadSurah = viewModel::loadQuranSurah,
-                                        onToggleBookmark = viewModel::toggleQuranBookmark
+                                        onToggleBookmark = viewModel::toggleQuranBookmark,
+                                        quranRadioStations = radioStations.filter { it.isQuranRadio },
+                                        onLoadQuranRadios = viewModel::loadQuranRadios
                                     )
 
                                     AppDestination.RAMADAN -> RamadanScreen(
@@ -829,6 +1129,62 @@ fun RokhouAppRoot(
                                         onRecordMemoryMoves = viewModel::recordMemoryBestMoves,
                                         onIncrementWin = viewModel::incrementGameWins
                                     )
+
+                                    AppDestination.APPS -> AppsScreen(
+                                        language = settings.language,
+                                        installedApps = installedApps,
+                                        pinnedPackages = settings.pinnedAppPackages,
+                                        hiddenPackages = settings.hiddenAppPackages,
+                                        recentPackages = settings.recentAppPackages,
+                                        isDefaultLauncher = isDefaultLauncher,
+                                        onRefreshApps = viewModel::refreshInstalledApps,
+                                        onOpenHomeSettings = viewModel::openHomeSettings,
+                                        onLaunchApp = { app ->
+                                            if (settings.parentalPinConfigured && app.packageName in settings.lockedAppPackages && !parentalUnlocked) {
+                                                showParentalUnlockDialog = true
+                                            } else {
+                                                viewModel.launchInstalledApp(app)
+                                            }
+                                        },
+                                        onTogglePin = viewModel::togglePinApp,
+                                        onToggleHide = viewModel::toggleHiddenApp,
+                                        onOpenAppInfo = viewModel::openAppInfo,
+                                        appSortMode = settings.appSortMode,
+                                        appFoldersJson = settings.appFoldersJson,
+                                        appUsageCountsJson = settings.appUsageCountsJson,
+                                        manualAppOrder = settings.manualAppOrder,
+                                        lockedPackages = settings.lockedAppPackages,
+                                        parentalPinConfigured = settings.parentalPinConfigured,
+                                        onUpdateSortMode = viewModel::updateAppSortMode,
+                                        onUpdateFoldersJson = viewModel::updateAppFoldersJson,
+                                        onToggleLockApp = viewModel::toggleLockedApp,
+                                        onStatusMessage = viewModel::showBanner
+                                    )
+
+                                    AppDestination.DIAGNOSTICS -> DiagnosticsScreen(
+                                        language = settings.language,
+                                        diagnostics = diagnostics,
+                                        subscriptions = subscriptions,
+                                        logs = diagnosticLogs,
+                                        isDefaultLauncher = isDefaultLauncher,
+                                        economyMode = settings.economyMode,
+                                        onRunDiagnostics = viewModel::runDiagnostics,
+                                        onClearCache = viewModel::clearAllCachesPreserveCatalog,
+                                        onResetSettingsPreserveSubs = viewModel::resetSafeSettingsPreserveSubs,
+                                        onToggleEconomyMode = viewModel::updateEconomyMode
+                                    )
+
+                                    AppDestination.FREE_CHANNELS -> FreeChannelsScreen(
+                                        presets = viewModel.freeChannelPresets,
+                                        channels = freeChannels,
+                                        favoriteIds = freeChannelFavoriteIds,
+                                        isLoading = freeChannelsLoading,
+                                        errorMessage = freeChannelsError,
+                                        onLoadPreset = viewModel::loadFreeChannelsPreset,
+                                        onToggleFavorite = viewModel::toggleFreeChannelFavorite,
+                                        onPlayChannel = { ch, _ -> viewModel.playFreeChannel(ch) }
+                                    )
+                                }
                                 }
                             }
                         }
@@ -847,6 +1203,12 @@ fun RokhouAppRoot(
                             idx >= 0 && idx + 1 < eps.size
                         }
                     }
+                    val currentChannelObj = if (req.mediaType == "LIVE") channels.firstOrNull { it.id == req.itemId } else null
+                    val backupChannel = remember(currentChannelObj, channels) {
+                        if (currentChannelObj != null) {
+                            com.example.data.iptv.findAlternativeChannels(currentChannelObj, channels).firstOrNull()
+                        } else null
+                    }
                     RokhouPlayerScreen(
                         request = req,
                         preferredQuality = settings.videoQuality,
@@ -857,11 +1219,87 @@ fun RokhouAppRoot(
                         hasPreviousChannel = currentIdx > 0,
                         hasNextChannel = currentIdx in 0 until channels.lastIndex,
                         hasNextEpisode = hasNextEp,
-                        onPreviousChannel = { viewModel.switchChannel(-1) },
-                        onNextChannel = { viewModel.switchChannel(1) },
-                        onNextEpisode = viewModel::playNextEpisode,
+                        onPreviousChannel = {
+                            viewModel.clearPlaybackHelp()
+                            viewModel.switchChannel(-1)
+                        },
+                        onNextChannel = {
+                            viewModel.clearPlaybackHelp()
+                            viewModel.switchChannel(1)
+                        },
+                        onNextEpisode = {
+                            viewModel.clearPlaybackHelp()
+                            viewModel.playNextEpisode()
+                        },
                         onSaveProgress = { pos, dur -> viewModel.savePlaybackProgress(req, pos, dur) },
-                        onBack = viewModel::closePlayer
+                        hasBackupSource = backupChannel != null,
+                        backupSourceLabel = backupChannel?.let { "بديل: ${it.name}" },
+                        onSwitchBackupSource = backupChannel?.let { alt ->
+                            {
+                                viewModel.clearPlaybackHelp()
+                                viewModel.playChannel(alt)
+                            }
+                        },
+                        playbackHelpState = playbackHelpState,
+                        onAskPlaybackHelp = { err ->
+                            viewModel.diagnosePlaybackIssue(
+                                title = req.title,
+                                mediaType = req.mediaType,
+                                errorDetail = err,
+                                hasBackupSource = backupChannel != null
+                            )
+                        },
+                        playerCaptionState = playerCaptionState,
+                        onTranslateCaption = viewModel::translatePlayerCaption,
+                        onClearCaption = viewModel::clearPlayerCaption,
+                        onBack = {
+                            viewModel.clearPlaybackHelp()
+                            viewModel.clearPlayerCaption()
+                            viewModel.closePlayer()
+                        }
+                    )
+                }
+
+                // App-Wide Floating Smart AI Assistant Pill (Home now has the sleek AI icon right beside ROKHOU GOLDEN EDITION)
+                if (activePlayback == null && destination != AppDestination.AI_HUB && destination != AppDestination.HOME) {
+                    val isLiveTv = destination == AppDestination.LIVE_TV
+                    FloatingSmartAiPill(
+                        hasIssueAlert = smartProfile.issueSubsCount > 0,
+                        onClick = { showGlobalAiSheet = true },
+                        modifier = if (isLiveTv) {
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 12.dp)
+                        } else {
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 92.dp)
+                        }
+                    )
+                }
+
+                if (showGlobalAiSheet) {
+                    GlobalAiAssistantSheet(
+                        sectionKey = destination.name,
+                        profile = smartProfile,
+                        messages = aiChatMessages,
+                        isLoading = aiChatLoading,
+                        errorMessage = aiChatError,
+                        onSendPrompt = viewModel::sendContextualAiMessage,
+                        onClearChat = viewModel::clearAiChat,
+                        onOpenFullAiHub = {
+                            showGlobalAiSheet = false
+                            aiInitialTab = AiHubTab.CONCIERGE
+                            destination = AppDestination.AI_HUB
+                        },
+                        onOpenSmartDoctor = {
+                            showGlobalAiSheet = false
+                            aiInitialTab = AiHubTab.DOCTOR
+                            aiDoctorSubId = subscriptions.firstOrNull { it.lastError.isNotBlank() }?.id
+                                ?: subscriptions.firstOrNull()?.id
+                            destination = AppDestination.AI_HUB
+                        },
+                        onDismiss = { showGlobalAiSheet = false }
                     )
                 }
 
@@ -902,7 +1340,7 @@ fun RokhouAppRoot(
                 if (showAllMenuSheet) {
                     ModalBottomSheet(
                         onDismissRequest = { showAllMenuSheet = false },
-                        containerColor = CinemaObsidian,
+                        containerColor = RoyalCanvas,
                         contentColor = SilverCrisp,
                         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                     ) {
@@ -933,13 +1371,14 @@ fun RokhouAppRoot(
                                     )
                                 }
                                 Surface(
-                                    color = CrimsonDeep.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(50)
+                                    color = RoyalBluePrimary.copy(alpha = 0.90f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.border(0.8.dp, SkyBlueBright.copy(alpha = 0.55f), RoundedCornerShape(50))
                                 ) {
                                     Text(
                                         text = destination.label(strings),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = SubtleGold,
+                                        color = SoftGold,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
@@ -961,9 +1400,9 @@ fun RokhouAppRoot(
                                 items(allItems) { dest ->
                                     val isCurrent = destination == dest
                                     RoyalGlassCard(
-                                        highlightCrimson = isCurrent,
+                                        highlightAccent = isCurrent,
                                         onClick = {
-                                            destination = dest
+                                            navigateTo(dest)
                                             showAllMenuSheet = false
                                         },
                                         contentPadding = PaddingValues(12.dp),
@@ -979,10 +1418,16 @@ fun RokhouAppRoot(
                                                 modifier = Modifier
                                                     .size(34.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (isCurrent) CrimsonDeep else CinemaNoir.copy(alpha = 0.75f))
+                                                    .background(
+                                                        if (isCurrent) {
+                                                            Brush.linearGradient(listOf(RoyalBluePrimary, SkyBlueGlow))
+                                                        } else {
+                                                            Brush.linearGradient(listOf(RoyalBlueDeep.copy(alpha = 0.8f), RoyalPurpleDeep.copy(alpha = 0.8f)))
+                                                        }
+                                                    )
                                                     .border(
                                                         1.dp,
-                                                        if (isCurrent) SubtleGold.copy(alpha = 0.75f) else SilverBorder,
+                                                        if (isCurrent) SoftGold.copy(alpha = 0.85f) else SilverBorder,
                                                         CircleShape
                                                     ),
                                                 contentAlignment = Alignment.Center
@@ -990,7 +1435,7 @@ fun RokhouAppRoot(
                                                 Icon(
                                                     imageVector = dest.icon,
                                                     contentDescription = dest.label(strings),
-                                                    tint = if (isCurrent) SubtleGold else SilverText,
+                                                    tint = if (isCurrent) SoftGold else SilverText,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -1032,11 +1477,172 @@ fun RokhouAppRoot(
                     )
                 }
 
-                // Short skippable Royal Blood startup intro
+                // Exit Confirmation Dialog (Phone Back button/gesture & Android TV remote D-pad)
+                if (showExitConfirmDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showExitConfirmDialog = false },
+                        containerColor = RoyalCanvas,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Text(
+                                text = "هل تريد الخروج من التطبيق؟",
+                                color = SilverCrisp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "سيتم إغلاق ROKHOU WORLD LAUNCHER مع حفظ جميع بياناتك واشتراكاتك.",
+                                color = SilverText
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.Button(
+                                onClick = {
+                                    showExitConfirmDialog = false
+                                    (context as? ComponentActivity)?.finish()
+                                },
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = RoyalBluePrimary,
+                                    contentColor = SilverCrisp
+                                ),
+                                modifier = Modifier.testTag("exit_confirm_button")
+                            ) {
+                                Text("تأكيد الخروج", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { showExitConfirmDialog = false },
+                                modifier = Modifier.testTag("exit_cancel_button")
+                            ) {
+                                Text("إلغاء", color = SoftGold, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    )
+                }
+
+                // Automatic Official App Update Dialog (silent when up-to-date or unconfigured)
+                val availableUpdate = updateResult as? com.example.data.services.UpdateCheckResult.Available
+                if (availableUpdate != null && !updateDialogDismissed && availableUpdate.info.versionCode != settings.deferredVersionCode) {
+                    val info = availableUpdate.info
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { if (!updateInstallState.isDownloading) viewModel.dismissUpdateDialog() },
+                        containerColor = RoyalCanvas,
+                        shape = RoundedCornerShape(24.dp),
+                        title = {
+                            Text(
+                                text = "يتوفر تحديث رسمي جديد (${info.versionName})",
+                                color = SoftGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = info.releaseNotes.ifBlank { "تحسينات للأداء والاستقرار مع الحفاظ الكامل على بياناتك واشتراكاتك." },
+                                    color = SilverText
+                                )
+                                if (updateInstallState.isDownloading) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { updateInstallState.progressPercent / 100f },
+                                        color = SoftGold,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = "جاري التحميل والتحقق الأمني SHA-256... ${updateInstallState.progressPercent}%",
+                                        color = SkyBlueBright,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (updateInstallState.needsInstallPermission) {
+                                    Text(
+                                        text = "يتطلب النظام السماح بتثبيت التحديث من هذا التطبيق. اضغط «فتح الإعدادات» ثم فعّل الخيار وعد لإكمال التثبيت.",
+                                        color = SoftGold,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                updateInstallState.errorMessage?.let { err ->
+                                    Text(err, color = Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            if (updateInstallState.needsInstallPermission) {
+                                androidx.compose.material3.Button(
+                                    onClick = { viewModel.openUnknownSourcesSettings() },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary)
+                                ) {
+                                    Text("فتح الإعدادات")
+                                }
+                            } else if (updateInstallState.verifiedApk != null) {
+                                androidx.compose.material3.Button(
+                                    onClick = { viewModel.retryLaunchVerifiedApk() },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary)
+                                ) {
+                                    Text("تثبيت الآن")
+                                }
+                            } else {
+                                androidx.compose.material3.Button(
+                                    onClick = { viewModel.downloadAndInstallUpdate(info) },
+                                    enabled = !updateInstallState.isDownloading,
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary),
+                                    modifier = Modifier.testTag("update_now_button")
+                                ) {
+                                    Text("تحديث الآن", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.deferUpdate(info.versionCode) },
+                                enabled = !updateInstallState.isDownloading,
+                                modifier = Modifier.testTag("update_later_button")
+                            ) {
+                                Text("لاحقاً", color = SilverMuted)
+                            }
+                        }
+                    )
+                }
+
+                // Quick Control Center (official Android settings shortcuts only)
+                if (showControlCenterSheet) {
+                    com.example.ui.components.QuickControlCenterSheet(
+                        language = settings.language,
+                        economyMode = settings.economyMode,
+                        screensaverEnabled = settings.screensaverEnabled,
+                        onToggleEconomyMode = viewModel::updateEconomyMode,
+                        onToggleScreensaver = { viewModel.updateScreensaver(it, null) },
+                        onLaunchScreensaverNow = { showScreensaver = true },
+                        onOpenWallpapers = { showWallpaperSheet = true },
+                        onOpenDeviceMonitor = { navigateTo(AppDestination.DIAGNOSTICS) },
+                        onOpenSettings = { navigateTo(AppDestination.SETTINGS) },
+                        onStatusMessage = viewModel::showBanner,
+                        onDismiss = { showControlCenterSheet = false }
+                    )
+                }
+
+                // Luxury Screensaver Overlay (dismiss immediately on any tap or key press)
+                com.example.ui.components.LuxuryScreensaverOverlay(
+                    visible = showScreensaver && activePlayback == null,
+                    language = settings.language,
+                    cityLabel = settings.weatherCity,
+                    weatherSummary = weatherSummaryText,
+                    reduceEffects = settings.reduceEffects || settings.economyMode,
+                    onDismiss = {
+                        showScreensaver = false
+                        lastUserActivityMs = System.currentTimeMillis()
+                    }
+                )
+
+                // Configurable 10-second 3D Cinematic Metallic Intro
                 RoyalIntroOverlay(
                     visible = settings.introAnimationEnabled && !introDone,
+                    durationSec = settings.introDurationSec,
+                    reduceEffects = settings.reduceEffects || settings.economyMode,
                     onFinish = { introDone = true }
                 )
+            }
             }
         }
     }
@@ -1049,25 +1655,36 @@ private fun RokhouSideNavigationRail(
     expanded: Boolean = true,
     onSelect: (AppDestination) -> Unit
 ) {
+    val spectral = LocalSpectralPalette.current
     val sidebarShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     Surface(
         color = Color.Transparent,
         shape = sidebarShape,
         modifier = Modifier
             .fillMaxHeight()
-            .width(if (expanded) 216.dp else 86.dp)
+            .width(if (expanded) 218.dp else 86.dp)
             .padding(vertical = 8.dp)
             .clip(sidebarShape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        CinemaNoir.copy(alpha = 0.96f),
-                        CinemaObsidian.copy(alpha = 0.94f),
-                        Color(0xFF13090E).copy(alpha = 0.95f)
+                        spectral.canvasTop.copy(alpha = 0.78f),
+                        RoyalCanvas.copy(alpha = 0.72f),
+                        spectral.canvasBottom.copy(alpha = 0.80f)
                     )
                 )
             )
-            .border(1.dp, SilverBorder, sidebarShape)
+            .border(
+                1.1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        spectral.primaryGlow.copy(alpha = 0.58f),
+                        SilverBorder.copy(alpha = 0.35f),
+                        spectral.secondaryGlow.copy(alpha = 0.54f)
+                    )
+                ),
+                sidebarShape
+            )
     ) {
         Column(
             modifier = Modifier
@@ -1098,20 +1715,21 @@ private fun RokhouSideNavigationRail(
                         .clickable { onSelect(AppDestination.HOME) }
                         .testTag("rail_brand_logo")
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_rokhou_royal_1797342858333),
-                        contentDescription = strings.brandTitle,
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier
                             .padding(top = 7.dp)
                             .size(42.dp)
                             .clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(SkyBlueGlow.copy(alpha = 0.42f), RoyalBlueMid, RoyalPurple)))
                             .border(
                                 if (logoFocused) 2.dp else 1.5.dp,
-                                if (logoFocused) CrimsonGlow else SubtleGold.copy(alpha = 0.90f),
+                                if (logoFocused) SkyBlueGlow else SoftGold.copy(alpha = 0.90f),
                                 CircleShape
-                            )
-                    )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RokhouSapphireCrest(size = 34.dp)
+                    }
                     RokhouGoldenCrownIcon(size = 18.dp)
                 }
             }
@@ -1123,7 +1741,7 @@ private fun RokhouSideNavigationRail(
                     .height(1.dp)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(CrimsonDeep.copy(alpha = 0.85f), SubtleGold.copy(alpha = 0.35f), Color.Transparent)
+                            listOf(SkyBlueGlow.copy(alpha = 0.80f), SoftGold.copy(alpha = 0.45f), Color.Transparent)
                         )
                     )
             )
@@ -1142,20 +1760,22 @@ private fun RokhouSideNavigationRail(
                         .background(
                             when {
                                 selected -> Brush.horizontalGradient(
-                                    listOf(CrimsonDeep.copy(alpha = 0.92f), CrimsonRich.copy(alpha = 0.58f))
+                                    listOf(spectral.primaryGlow.copy(alpha = 0.40f), spectral.secondaryGlow.copy(alpha = 0.36f))
                                 )
                                 isFocused -> Brush.horizontalGradient(
-                                    listOf(CinemaSurface.copy(alpha = 0.95f), CrimsonRich.copy(alpha = 0.25f))
+                                    listOf(RoyalSurfaceElevated.copy(alpha = 0.88f), spectral.primaryGlow.copy(alpha = 0.25f))
                                 )
                                 else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                             }
                         )
                         .then(
-                            when {
-                                isFocused -> Modifier.border(1.6.dp, SubtleGold, itemShape)
-                                selected -> Modifier.border(1.dp, CrimsonGlow.copy(alpha = 0.65f), itemShape)
-                                else -> Modifier
-                            }
+                            if (selected || isFocused) {
+                                Modifier.orbitingGoldenFocusGlow(
+                                    focused = true,
+                                    cornerRadius = 16.dp,
+                                    strokeWidth = if (isFocused) 2.2.dp else 1.5.dp
+                                )
+                            } else Modifier
                         )
                         .onFocusChanged { isFocused = it.isFocused }
                         .clickable { onSelect(dest) }
@@ -1168,7 +1788,7 @@ private fun RokhouSideNavigationRail(
                                 .width(3.5.dp)
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (isFocused) SilverCrisp else SubtleGold)
+                                .background(if (isFocused) SoftGold else spectral.primaryGlow)
                         )
                     } else if (expanded) {
                         Spacer(Modifier.width(3.5.dp))
@@ -1177,7 +1797,7 @@ private fun RokhouSideNavigationRail(
                         imageVector = dest.icon,
                         contentDescription = dest.label(strings),
                         tint = when {
-                            isFocused -> SubtleGold
+                            isFocused -> SoftGold
                             selected -> SilverCrisp
                             else -> SilverMuted
                         },
@@ -1215,19 +1835,40 @@ private fun RokhouBottomNavBar(
     )
     val isMoreSelected = current !in primaryTabs
 
-    Column {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, CrimsonDeep.copy(alpha = 0.65f), SubtleGold.copy(alpha = 0.35f), Color.Transparent)
+    val spectral = LocalSpectralPalette.current
+    val dockShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+
+    Surface(
+        color = Color.Transparent,
+        shape = dockShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(dockShape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        spectral.canvasTop.copy(alpha = 0.84f),
+                        RoyalCanvas.copy(alpha = 0.82f),
+                        spectral.canvasBottom.copy(alpha = 0.84f)
                     )
                 )
-        )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        spectral.primaryGlow.copy(alpha = 0.78f),
+                        spectral.prismAccent.copy(alpha = 0.55f),
+                        spectral.secondaryGlow.copy(alpha = 0.72f),
+                        Color.Transparent
+                    )
+                ),
+                shape = dockShape
+            )
+    ) {
         NavigationBar(
-            containerColor = CinemaNoir.copy(alpha = 0.96f),
+            containerColor = Color.Transparent,
             contentColor = SilverCrisp
         ) {
             primaryTabs.forEach { dest ->
@@ -1243,9 +1884,9 @@ private fun RokhouBottomNavBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = SubtleGold,
+                        selectedIconColor = SoftGold,
                         selectedTextColor = SilverCrisp,
-                        indicatorColor = CrimsonDeep,
+                        indicatorColor = spectral.primaryGlow.copy(alpha = 0.34f),
                         unselectedIconColor = SilverMuted,
                         unselectedTextColor = SilverMuted
                     ),
@@ -1258,9 +1899,9 @@ private fun RokhouBottomNavBar(
                 icon = { Icon(Icons.Default.Menu, contentDescription = "Menu") },
                 label = { Text("Menu", maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = SubtleGold,
+                    selectedIconColor = SoftGold,
                     selectedTextColor = SilverCrisp,
-                    indicatorColor = CrimsonDeep,
+                    indicatorColor = spectral.secondaryGlow.copy(alpha = 0.36f),
                     unselectedIconColor = SilverMuted,
                     unselectedTextColor = SilverMuted
                 ),

@@ -333,6 +333,38 @@ class WorldStremioService(
                 officialUrl = "https://www.disneyplus.com/"
             ),
             StreamingPlatformEntry(
+                id = "shahid",
+                name = "Shahid",
+                category = "Séries & Direct Arabe",
+                description = "Raccourci officiel vers Shahid VIP (MBC).",
+                packageNames = listOf("net.mbc.shahid", "com.shahid.tv", "com.mbc.shahid"),
+                officialUrl = "https://shahid.mbc.net/"
+            ),
+            StreamingPlatformEntry(
+                id = "starzplay",
+                name = "STARZPLAY",
+                category = "Cinéma, Séries & Sport",
+                description = "Raccourci officiel vers STARZPLAY Arabia.",
+                packageNames = listOf("com.parsifal.starzplay", "com.starzplay.arabia"),
+                officialUrl = "https://starzplay.com/"
+            ),
+            StreamingPlatformEntry(
+                id = "osn_plus",
+                name = "OSN+",
+                category = "Cinéma & HBO MENA",
+                description = "Raccourci officiel vers OSN+.",
+                packageNames = listOf("com.osn.go", "com.osnplus.app"),
+                officialUrl = "https://osnplus.com/"
+            ),
+            StreamingPlatformEntry(
+                id = "tod",
+                name = "TOD",
+                category = "Sport & Divertissement",
+                description = "Raccourci officiel vers TOD (beIN MEDIA GROUP).",
+                packageNames = listOf("com.tod.tv", "com.bein.tod"),
+                officialUrl = "https://www.tod.tv/"
+            ),
+            StreamingPlatformEntry(
                 id = "max",
                 name = "Max",
                 category = "HBO & Warner",
@@ -393,7 +425,7 @@ class WorldStremioService(
         return definitions.map { entry ->
             val foundPkg = entry.packageNames.firstOrNull { pkg ->
                 try {
-                    pm.getLaunchIntentForPackage(pkg) != null
+                    pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null
                 } catch (_: Exception) {
                     false
                 }
@@ -404,17 +436,30 @@ class WorldStremioService(
 
     fun launchOrOpenPlatform(context: Context, entry: StreamingPlatformEntry): Result<String> {
         return try {
-            val launchIntent = entry.installedPackage?.let { context.packageManager.getLaunchIntentForPackage(it) }
+            val pm = context.packageManager
+            val candidatePkg = entry.installedPackage
+                ?: entry.packageNames.firstOrNull { pkg ->
+                    try {
+                        pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            val launchIntent = candidatePkg?.let { pkg ->
+                pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+            }
             if (launchIntent != null) {
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launchIntent)
-                Result.success("${entry.name} ouvert")
+                Result.success("تم فتح تطبيق ${entry.name} الرسمي")
             } else {
-                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(entry.officialUrl)).apply {
+                val url = entry.officialUrl.trim()
+                require(url.startsWith("https://")) { "الرابط الرسمي يجب أن يكون HTTPS" }
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(webIntent)
-                Result.success("Page officielle ${entry.name} ouverte")
+                Result.success("تم فتح الصفحة الرسمية لـ ${entry.name}")
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -100,11 +100,15 @@ class RokhouApplication : Application(), ImageLoaderFactory {
             level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
         ) {
             SampledBackdropCache.clear()
+            com.example.data.launcher.InstalledAppsRepository.clearIconCache()
+            com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
         SampledBackdropCache.clear()
+        com.example.data.launcher.InstalledAppsRepository.clearIconCache()
+        com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
     }
 }

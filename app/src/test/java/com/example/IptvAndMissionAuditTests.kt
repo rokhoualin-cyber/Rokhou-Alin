@@ -872,20 +872,54 @@ class AuditFeatureUiTests {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val platforms = WorldStremioService().inspectStreamingPlatformShortcuts(ctx)
 
+        var navigatedToSub = false
+        val sub = SubscriptionEntity(
+            id = 1L,
+            name = "Royal IPTV",
+            type = "XTREAM",
+            serverUrl = "http://example.com",
+            isActive = true,
+            isDefault = true
+        )
+        val matchingMovie = VodEntity(
+            id = "m_nf_1",
+            subscriptionId = 1L,
+            streamId = "10",
+            title = "Netflix Original Action",
+            genre = "Netflix 4K",
+            streamUrl = "http://example.com/10.mp4"
+        )
+        val matchingDisneyChannel = ChannelEntity(
+            id = "c_dis_1",
+            subscriptionId = 1L,
+            streamId = "20",
+            name = "Disney+ Cinema HD",
+            streamUrl = "http://example.com/20.ts",
+            category = "Disney / Pixar"
+        )
+        val maxMatch = com.example.ui.components.PlatformSubscriptionMatcher.matchSubscriptionContent(
+            platformId = "max",
+            channels = listOf(ChannelEntity("c_max", 1L, "30", "HBO MAX HD", "http://x/30.ts", category = "Cinema")),
+            movies = listOf(VodEntity("m_mad", 1L, "31", "Mad Maximus", genre = "Action", streamUrl = "http://x/31.mp4")),
+            series = emptyList()
+        )
+        assertEquals(1, maxMatch.channels.size)
+        assertEquals(0, maxMatch.movies.size)
+
         composeRule.setContent {
             RokhouProTheme {
                 HomeScreen(
                     settings = UserSettings(backdropStyle = BackdropStyle.ORIGINAL_DEFAULT),
                     isOnline = true,
-                    subscriptions = emptyList(),
-                    channels = emptyList(),
-                    movies = emptyList(),
+                    subscriptions = listOf(sub),
+                    channels = listOf(matchingDisneyChannel),
+                    movies = listOf(matchingMovie),
                     series = emptyList(),
                     favorites = emptyList(),
                     history = emptyList(),
                     notifications = emptyList(),
                     onNavigateSearch = {},
-                    onNavigateSubscriptions = {},
+                    onNavigateSubscriptions = { navigatedToSub = true },
                     onNavigateQrTransfer = {},
                     onNavigateSettings = {},
                     onOpenWallpapers = {},
@@ -906,7 +940,12 @@ class AuditFeatureUiTests {
         composeRule.onNodeWithTag("platform_shortcut_netflix").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("platform_detail_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_logo_reveal_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_open_subscription_button").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_launch_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_open_subscription_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(navigatedToSub)
     }
 
     @Test
@@ -1034,7 +1073,7 @@ class FinalDeliveryServiceVerificationTests {
             client.newCall(Request.Builder().url(localTransferUrl).build()).execute().use { resp ->
                 assertEquals(200, resp.code)
                 val html = resp.body?.string().orEmpty()
-                assertTrue(html.contains("ROKHOU DIGITAL PRO"))
+                assertTrue(html.contains("ROKHOU WORLD LAUNCHER"))
             }
 
             // 2. Wrong token -> 403 Forbidden

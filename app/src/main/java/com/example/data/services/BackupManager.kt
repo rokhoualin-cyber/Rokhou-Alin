@@ -288,4 +288,57 @@ class BackupManager(
             Result.failure(e)
         }
     }
+
+    /**
+     * Exports ONLY non-sensitive launcher layout & preferences JSON.
+     * STRICTLY excludes passwords, tokens, PIN hashes, and IPTV credentials.
+     */
+    suspend fun exportLauncherConfigJson(): String = withContext(Dispatchers.IO) {
+        val s = prefsRepo.settingsFlow.first()
+        JSONObject().apply {
+            put("type", "rokhou_launcher_config")
+            put("version", 1)
+            put("exportedAt", System.currentTimeMillis())
+            put("pinnedAppPackagesCsv", s.pinnedAppPackagesCsv)
+            put("hiddenAppPackagesCsv", s.hiddenAppPackagesCsv)
+            put("manualAppOrderCsv", s.manualAppOrderCsv)
+            put("appFoldersJson", s.appFoldersJson)
+            put("userProfilesCsv", s.userProfilesCsv)
+            put("selectedWallpaperId", s.selectedWallpaperId)
+            put("appSortMode", s.appSortMode)
+            put("introDurationSec", s.introDurationSec)
+            put("screensaverEnabled", s.screensaverEnabled)
+            put("screensaverTimeoutMin", s.screensaverTimeoutMin)
+            put("weatherCity", s.weatherCity)
+            put("watchLaterKeysCsv", s.watchLaterKeysCsv)
+            put("smartSuggestionsEnabled", s.smartSuggestionsEnabled)
+            put("newEpisodeRemindersEnabled", s.newEpisodeRemindersEnabled)
+        }.toString(2)
+    }
+
+    suspend fun importLauncherConfigJson(rawJson: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val obj = JSONObject(rawJson)
+            require(obj.optString("type") == "rokhou_launcher_config") {
+                "Invalid launcher configuration file"
+            }
+            prefsRepo.applyLauncherConfigBackup(
+                pinnedCsv = obj.optString("pinnedAppPackagesCsv"),
+                hiddenCsv = obj.optString("hiddenAppPackagesCsv"),
+                manualOrderCsv = obj.optString("manualAppOrderCsv"),
+                foldersJson = obj.optString("appFoldersJson"),
+                profilesCsv = obj.optString("userProfilesCsv", "Principal,Famille,Kids"),
+                wallpaperId = obj.optString("selectedWallpaperId"),
+                sortMode = obj.optString("appSortMode", "ALPHA"),
+                introSec = obj.optInt("introDurationSec", 10),
+                screensaverEnabled = obj.optBoolean("screensaverEnabled", true),
+                screensaverTimeoutMin = obj.optInt("screensaverTimeoutMin", 5),
+                weatherCity = obj.optString("weatherCity"),
+                watchLaterKeysCsv = if (obj.has("watchLaterKeysCsv")) obj.optString("watchLaterKeysCsv") else null,
+                smartSuggestionsEnabled = if (obj.has("smartSuggestionsEnabled")) obj.optBoolean("smartSuggestionsEnabled", true) else null,
+                newEpisodeRemindersEnabled = if (obj.has("newEpisodeRemindersEnabled")) obj.optBoolean("newEpisodeRemindersEnabled", true) else null
+            )
+            "تم استيراد إعدادات المشغّل بنجاح (بدون كلمات مرور)."
+        }
+    }
 }

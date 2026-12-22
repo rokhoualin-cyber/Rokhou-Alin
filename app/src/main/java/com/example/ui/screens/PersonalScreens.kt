@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,12 +57,14 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.SubtleGold
 
 @Composable
@@ -90,7 +93,7 @@ fun FavoritesScreen(
                 subtitle = "${favorites.size} élément(s) enregistré(s)"
             )
         }
-        TabRow(selectedTabIndex = tabIndex, containerColor = CinemaObsidian, contentColor = CrimsonGlow) {
+        TabRow(selectedTabIndex = tabIndex, containerColor = RoyalCanvas, contentColor = SkyBlueGlow) {
             tabs.forEachIndexed { idx, label ->
                 Tab(
                     selected = tabIndex == idx,
@@ -119,7 +122,7 @@ fun FavoritesScreen(
                                 Text("${fav.mediaType} • ${fav.subtitle}", style = MaterialTheme.typography.bodyMedium, color = SilverText)
                             }
                             IconButton(onClick = { onRemoveFavorite(fav) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Retirer", tint = CrimsonGlow)
+                                Icon(Icons.Default.Delete, contentDescription = "Retirer", tint = StatusAlert)
                             }
                         }
                     }
@@ -149,7 +152,7 @@ fun HistoryScreen(
                     Button(
                         onClick = { confirmClear = true },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                     ) {
                         Icon(Icons.Default.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -171,7 +174,7 @@ fun HistoryScreen(
                     RoyalGlassCard(onClick = { onResume(item) }, modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CrimsonGlow)
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SkyBlueGlow)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.title, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                                     val timeInfo = if (item.positionMs > 0L && item.mediaType != "LIVE") {
@@ -182,13 +185,13 @@ fun HistoryScreen(
                                     Text(timeInfo, style = MaterialTheme.typography.bodyMedium, color = SilverText)
                                 }
                                 IconButton(onClick = { onDeleteItem(item.key) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = CrimsonGlow)
+                                    Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = StatusAlert)
                                 }
                             }
                             if (item.durationMs > 0L && item.positionMs > 0L) {
                                 LinearProgressIndicator(
                                     progress = { (item.positionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f) },
-                                    color = CrimsonGlow,
+                                    color = SkyBlueGlow,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -202,7 +205,7 @@ fun HistoryScreen(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             shape = RoundedCornerShape(26.dp),
             title = { Text(strings.confirmDeleteTitle, color = SilverCrisp) },
             text = { Text("Effacer tout l'historique de lecture ?", color = SilverText) },
@@ -213,7 +216,7 @@ fun HistoryScreen(
                         onClearAll()
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple, contentColor = SilverCrisp)
                 ) { Text(strings.confirmAction) }
             },
             dismissButton = {
@@ -229,6 +232,12 @@ fun SearchScreen(
     movies: List<VodEntity>,
     series: List<SeriesEntity>,
     subscriptions: List<SubscriptionEntity>,
+    installedApps: List<com.example.data.launcher.InstalledAppInfo> = emptyList(),
+    appFolders: List<com.example.data.launcher.AppFolder> = emptyList(),
+    onLaunchApp: (com.example.data.launcher.InstalledAppInfo) -> Unit = {},
+    smartIntentState: com.example.ai.AiLoadState<com.example.ai.SmartSearchIntent> = com.example.ai.AiLoadState.Idle,
+    onAnalyzeSmartSearch: (String) -> Unit = {},
+    onClearSmartSearchIntent: () -> Unit = {},
     onSearchEpg: suspend (String) -> List<EpgProgramEntity> = { emptyList() },
     onPlayChannel: (ChannelEntity) -> Unit,
     onPlayMovie: (VodEntity) -> Unit,
@@ -241,6 +250,14 @@ fun SearchScreen(
     var subFilter by remember { mutableStateOf<Long?>(null) }
     var matchedEpg by remember { mutableStateOf<List<EpgProgramEntity>>(emptyList()) }
 
+    val activeIntent = (smartIntentState as? com.example.ai.AiLoadState.Success)?.data
+    val searchTerms = remember(query, activeIntent) {
+        buildList {
+            if (query.isNotBlank()) add(query.trim())
+            activeIntent?.keywords?.forEach { if (it.isNotBlank()) add(it.trim()) }
+        }.distinct()
+    }
+
     LaunchedEffect(query, typeFilter, subFilter) {
         if (query.isBlank() || (typeFilter != "ALL" && typeFilter != "EPG")) {
             matchedEpg = emptyList()
@@ -250,47 +267,105 @@ fun SearchScreen(
         }
     }
 
-    val matchedChannels = remember(channels, query, typeFilter, subFilter) {
-        if (query.isBlank() || (typeFilter != "ALL" && typeFilter != "LIVE")) emptyList()
-        else channels.filter {
-            (subFilter == null || it.subscriptionId == subFilter) &&
-                (it.name.contains(query, true) || it.category.contains(query, true) || it.currentProgram.contains(query, true))
+    val matchedChannels = remember(channels, searchTerms, typeFilter, subFilter) {
+        if (searchTerms.isEmpty() || (typeFilter != "ALL" && typeFilter != "LIVE")) emptyList()
+        else channels.filter { ch ->
+            (subFilter == null || ch.subscriptionId == subFilter) &&
+                searchTerms.any { kw ->
+                    ch.name.contains(kw, true) || ch.category.contains(kw, true) || ch.currentProgram.contains(kw, true)
+                }
         }.take(40)
     }
-    val matchedMovies = remember(movies, query, typeFilter, subFilter) {
-        if (query.isBlank() || (typeFilter != "ALL" && typeFilter != "VOD")) emptyList()
-        else movies.filter {
-            (subFilter == null || it.subscriptionId == subFilter) &&
-                (it.title.contains(query, true) || it.genre.contains(query, true))
+    val matchedMovies = remember(movies, searchTerms, typeFilter, subFilter) {
+        if (searchTerms.isEmpty() || (typeFilter != "ALL" && typeFilter != "VOD")) emptyList()
+        else movies.filter { m ->
+            (subFilter == null || m.subscriptionId == subFilter) &&
+                searchTerms.any { kw -> m.title.contains(kw, true) || m.genre.contains(kw, true) }
         }.take(40)
     }
-    val matchedSeries = remember(series, query, typeFilter, subFilter) {
-        if (query.isBlank() || (typeFilter != "ALL" && typeFilter != "SERIES")) emptyList()
-        else series.filter {
-            (subFilter == null || it.subscriptionId == subFilter) &&
-                (it.title.contains(query, true) || it.genre.contains(query, true))
+    val matchedSeries = remember(series, searchTerms, typeFilter, subFilter) {
+        if (searchTerms.isEmpty() || (typeFilter != "ALL" && typeFilter != "SERIES")) emptyList()
+        else series.filter { s ->
+            (subFilter == null || s.subscriptionId == subFilter) &&
+                searchTerms.any { kw -> s.title.contains(kw, true) || s.genre.contains(kw, true) }
         }.take(40)
+    }
+    val matchedApps = remember(installedApps, searchTerms, typeFilter) {
+        if (searchTerms.isEmpty() || (typeFilter != "ALL" && typeFilter != "APPS")) emptyList()
+        else installedApps.filter { app ->
+            searchTerms.any { kw -> app.label.contains(kw, true) || app.packageName.contains(kw, true) }
+        }.take(24)
+    }
+    val matchedFolders = remember(appFolders, searchTerms, typeFilter) {
+        if (searchTerms.isEmpty() || (typeFilter != "ALL" && typeFilter != "APPS")) emptyList()
+        else appFolders.filter { folder ->
+            searchTerms.any { kw -> folder.name.contains(kw, true) }
+        }.take(12)
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RubricIdentityBanner(
             spec = RubricVisualSpec.SEARCH,
             title = strings.menuSearch,
-            subtitle = "Chaînes, Films, Séries & Programmes EPG"
+            subtitle = "بحث موحّد: التطبيقات، المجلدات، القنوات، الأفلام، المسلسلات وEPG"
         )
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(strings.searchPlaceholder) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
-            shape = RoundedCornerShape(50),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("universal_search_input")
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    if (activeIntent != null) onClearSmartSearchIntent()
+                },
+                placeholder = { Text(strings.searchPlaceholder) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
+                shape = RoundedCornerShape(50),
+                singleLine = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("universal_search_input")
+            )
+            androidx.compose.material3.Button(
+                enabled = query.trim().length >= 2 && smartIntentState !is com.example.ai.AiLoadState.Loading,
+                onClick = { onAnalyzeSmartSearch(query) },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.testTag("smart_search_ai_btn")
+            ) {
+                if (smartIntentState is com.example.ai.AiLoadState.Loading) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = com.example.ui.theme.SoftGold
+                    )
+                } else {
+                    Text("ذكي AI", maxLines = 1)
+                }
+            }
+        }
+        if (activeIntent != null) {
+            RoyalGlassCard(
+                highlightAccent = true,
+                contentPadding = PaddingValues(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "فهم ذكي: ${activeIntent.summary} • (${activeIntent.keywords.joinToString("، ")})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.example.ui.theme.SoftGold
+                )
+            }
+        } else if (smartIntentState is com.example.ai.AiLoadState.Error) {
+            Text(
+                text = smartIntentState.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = com.example.ui.theme.SoftGold
+            )
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ALL" to "Tout", "LIVE" to "TV", "VOD" to "Films", "SERIES" to "Séries", "EPG" to "EPG").forEach { (k, label) ->
+            listOf("ALL" to "Tout", "APPS" to "Apps", "LIVE" to "TV", "VOD" to "Films", "SERIES" to "Séries", "EPG" to "EPG").forEach { (k, label) ->
                 item {
                     FilterChip(selected = typeFilter == k, onClick = { typeFilter = k }, label = { Text(label) }, shape = RoundedCornerShape(50))
                 }
@@ -311,13 +386,34 @@ fun SearchScreen(
             if (query.isBlank()) {
                 item {
                     RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Text("Saisissez un titre de chaîne, film, série ou programme EPG.", color = SilverText)
+                        Text("ابحث في التطبيقات أو المجلدات أو القنوات أو الأفلام أو المسلسلات أو EPG.", color = SilverText)
                     }
                 }
-            } else if (matchedChannels.isEmpty() && matchedMovies.isEmpty() && matchedSeries.isEmpty() && matchedEpg.isEmpty()) {
+            } else if (matchedApps.isEmpty() && matchedFolders.isEmpty() && matchedChannels.isEmpty() && matchedMovies.isEmpty() && matchedSeries.isEmpty() && matchedEpg.isEmpty()) {
                 item {
                     RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text("Aucun résultat trouvé pour « $query ».", color = SilverText)
+                    }
+                }
+            }
+            items(matchedApps, key = { "app_${it.packageName}" }) { app ->
+                RoyalGlassCard(onClick = { onLaunchApp(app) }, modifier = Modifier.fillMaxWidth().testTag("search_app_${app.packageName}")) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(app.label, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
+                            Text("APP • ${app.packageName}", style = MaterialTheme.typography.bodyMedium, color = com.example.ui.theme.SoftGold)
+                        }
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = com.example.ui.theme.SoftGold)
+                    }
+                }
+            }
+            items(matchedFolders, key = { "folder_${it.id}" }) { folder ->
+                RoyalGlassCard(modifier = Modifier.fillMaxWidth().testTag("search_folder_${folder.id}")) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(folder.name, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
+                            Text("مجلد • ${folder.packages.size} تطبيق", style = MaterialTheme.typography.bodyMedium, color = com.example.ui.theme.SoftGold)
+                        }
                     }
                 }
             }
@@ -328,7 +424,7 @@ fun SearchScreen(
                             Text(ch.name, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Text("LIVE • ${ch.category}", style = MaterialTheme.typography.bodyMedium, color = SilverText)
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SkyBlueGlow)
                     }
                 }
             }
@@ -339,7 +435,7 @@ fun SearchScreen(
                             Text(m.title, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Text("FILM • ${m.genre}", style = MaterialTheme.typography.bodyMedium, color = SilverText)
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SkyBlueGlow)
                     }
                 }
             }
@@ -350,7 +446,7 @@ fun SearchScreen(
                             Text(s.title, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Text("SÉRIE • ${s.genre}", style = MaterialTheme.typography.bodyMedium, color = SilverText)
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SkyBlueGlow)
                     }
                 }
             }
@@ -367,7 +463,7 @@ fun SearchScreen(
                             Text(prog.title, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Text("EPG • ${prog.channelName}", style = MaterialTheme.typography.bodyMedium, color = SilverText)
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SkyBlueGlow)
                     }
                 }
             }

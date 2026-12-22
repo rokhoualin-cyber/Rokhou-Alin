@@ -247,7 +247,7 @@ object RamadanNotificationHelper {
                 "Alertes Ramadan (Imsak & Iftar)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Rappels quotidiens d'Imsak et d'Iftar pour ROKHOU DIGITAL PRO"
+                description = "Rappels quotidiens d'Imsak et d'Iftar pour ROKHOU WORLD LAUNCHER"
             }
             nm.createNotificationChannel(ch)
         }

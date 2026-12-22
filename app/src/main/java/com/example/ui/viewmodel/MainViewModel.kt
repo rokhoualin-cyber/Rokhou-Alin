@@ -13,11 +13,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.RokhouApplication
+import com.example.ai.AiChatMessage
+import com.example.ai.AiDoctorDiagnosis
+import com.example.ai.AiLoadState
+import com.example.ai.AiRecommendationItem
+import com.example.ai.RokhouAiEngine
 import com.example.data.iptv.ConnectionTestReport
+import com.example.data.iptv.SubscriptionDoctorReport
 import com.example.data.iptv.SubscriptionRepository
 import com.example.data.iptv.SmartIptvEngine
 import com.example.data.iptv.SyncProgress
 import com.example.data.iptv.redactSensitiveCredentials
+import com.example.data.launcher.InstalledAppInfo
+import com.example.data.launcher.InstalledAppsRepository
 import com.example.data.local.AppNotificationEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ChannelEntity
@@ -78,18 +86,24 @@ import com.example.data.services.WorldNewsItem
 import com.example.data.services.WorldStremioService
 import com.example.i18n.AppLanguage
 import com.example.player.PlaybackRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -126,7 +140,8 @@ class MainViewModel(
     private val internetQrRelayClient: InternetQrRelayClient = InternetQrRelayClient(),
     private val dailyWorldService: DailyWorldService = DailyWorldService(),
     private val podcastRssService: PodcastRssService = PodcastRssService(),
-    private val sportsScheduleService: SportsScheduleService = SportsScheduleService()
+    private val sportsScheduleService: SportsScheduleService = SportsScheduleService(),
+    private val aiEngine: RokhouAiEngine = RokhouAiEngine()
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = prefsRepo.settingsFlow
@@ -139,34 +154,61 @@ class MainViewModel(
         !s.blockAdultContent || unlocked
     }
 
+    val syncProgress: StateFlow<SyncProgress> = subRepo.syncProgress
+
+    /**
+     * Prevents UI freezes / ANRs during large catalog syncs by throttling Room table
+     * re-emissions to at most once every 900ms while a sync is actively writing rows,
+     * while emitting immediately when idle.
+     */
+    private fun <T> Flow<T>.throttleDuringSync(intervalMs: Long = 900L): Flow<T> =
+        this.conflate()
+            .transformLatest { value ->
+                emit(value)
+                if (subRepo.syncProgress.value.isSyncing) {
+                    delay(intervalMs)
+                }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+
     val subscriptions: StateFlow<List<SubscriptionEntity>> = dao.observeSubscriptions()
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val channels: StateFlow<List<ChannelEntity>> = includeAdultFlow
         .flatMapLatest { dao.observeActiveChannels(it) }
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val movies: StateFlow<List<VodEntity>> = includeAdultFlow
         .flatMapLatest { dao.observeActiveMovies(it) }
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val series: StateFlow<List<SeriesEntity>> = includeAdultFlow
         .flatMapLatest { dao.observeActiveSeries(it) }
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val liveCategories: StateFlow<List<CategoryEntity>> = dao.observeActiveCategories("LIVE")
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val vodCategories: StateFlow<List<CategoryEntity>> = dao.observeActiveCategories("VOD")
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val seriesCategories: StateFlow<List<CategoryEntity>> = dao.observeActiveCategories("SERIES")
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val replayPrograms: StateFlow<List<EpgProgramEntity>> = dao.observeReplayPrograms()
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val epgPrograms: StateFlow<List<EpgProgramEntity>> = dao.observeAllActiveEpg()
+        .throttleDuringSync()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val favorites: StateFlow<List<FavoriteEntity>> = dao.observeFavorites()
@@ -183,8 +225,6 @@ class MainViewModel(
 
     val notifications: StateFlow<List<AppNotificationEntity>> = dao.observeNotifications()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
-
-    val syncProgress: StateFlow<SyncProgress> = subRepo.syncProgress
 
     private val _isOnline = MutableStateFlow(checkCurrentConnectivity())
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
@@ -204,11 +244,41 @@ class MainViewModel(
     private val _updateResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.NotConfigured)
     val updateResult: StateFlow<UpdateCheckResult> = _updateResult.asStateFlow()
 
+    private val _updateInstallState = MutableStateFlow(com.example.data.services.UpdateInstallState())
+    val updateInstallState: StateFlow<com.example.data.services.UpdateInstallState> = _updateInstallState.asStateFlow()
+
+    private val _updateDialogDismissed = MutableStateFlow(false)
+    val updateDialogDismissed: StateFlow<Boolean> = _updateDialogDismissed.asStateFlow()
+
+    private val freeChannelsService = com.example.data.services.FreeChannelsService()
+    val freeChannelPresets: List<com.example.data.services.FreeTvSourcePreset> = freeChannelsService.sourcePresets
+
+    private val _freeChannels = MutableStateFlow<List<com.example.data.services.FreeWorldChannel>>(emptyList())
+    val freeChannels: StateFlow<List<com.example.data.services.FreeWorldChannel>> = _freeChannels.asStateFlow()
+
+    private val _freeChannelsLoading = MutableStateFlow(false)
+    val freeChannelsLoading: StateFlow<Boolean> = _freeChannelsLoading.asStateFlow()
+
+    private val _freeChannelsError = MutableStateFlow<String?>(null)
+    val freeChannelsError: StateFlow<String?> = _freeChannelsError.asStateFlow()
+
+    private val freeFavPrefs = appContext.getSharedPreferences("rokhou_free_channels_favs", Context.MODE_PRIVATE)
+    private val _freeChannelFavoriteIds = MutableStateFlow<Set<String>>(
+        freeFavPrefs.getStringSet("fav_ids", emptySet()).orEmpty().toSet()
+    )
+    val freeChannelFavoriteIds: StateFlow<Set<String>> = _freeChannelFavoriteIds.asStateFlow()
+
     private val _adminSnapshot = MutableStateFlow<AdminDashboardSnapshot?>(null)
     val adminSnapshot: StateFlow<AdminDashboardSnapshot?> = _adminSnapshot.asStateFlow()
 
     private val _diagnostics = MutableStateFlow(DiagnosticsReport())
     val diagnostics: StateFlow<DiagnosticsReport> = _diagnostics.asStateFlow()
+
+    private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    val installedApps: StateFlow<List<InstalledAppInfo>> = _installedApps.asStateFlow()
+
+    private val _isDefaultLauncher = MutableStateFlow(false)
+    val isDefaultLauncher: StateFlow<Boolean> = _isDefaultLauncher.asStateFlow()
 
     val radioStations: StateFlow<List<RadioStationEntity>> = dao.observeRadioStations()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -297,13 +367,22 @@ class MainViewModel(
             _statusBanner.value = "Synchronisation déjà en cours pour cet abonnement."
             return
         }
-        val job = viewModelScope.launch {
+        val job = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val res = smartIptvEngine.synchronize(subId)
                 if (activateIfNewAndSuccess && res.isSuccess) {
                     subRepo.activateAndSetDefaultPreservingOthers(subId)
                 }
                 onComplete?.invoke(res)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (t is OutOfMemoryError) {
+                    com.example.ui.components.SampledBackdropCache.clear()
+                    System.gc()
+                }
+                val safeMsg = redactSensitiveCredentials(t.localizedMessage ?: "Erreur technique lors de la lecture")
+                onComplete?.invoke(Result.failure(IllegalStateException(safeMsg, t)))
             } finally {
                 activeSyncJobs.remove(subId)
             }
@@ -326,6 +405,7 @@ class MainViewModel(
             username = payload.username,
             password = payload.password,
             macAddress = payload.macAddress,
+            setDefault = (dup?.isDefault ?: true),
             verifyBeforeSave = false
         )
         dao.insertNotification(
@@ -510,11 +590,18 @@ class MainViewModel(
         }
         viewModelScope.launch {
             val resolvedRequest = if (request.subscriptionId > 0L) {
-                val (resolvedUrl, resolvedHeaders) = subRepo.resolvePlaybackTarget(
-                    subscriptionId = request.subscriptionId,
-                    rawUrl = request.streamUrl,
-                    mediaType = request.mediaType
-                )
+                val (resolvedUrl, resolvedHeaders) = try {
+                    subRepo.resolvePlaybackTarget(
+                        subscriptionId = request.subscriptionId,
+                        rawUrl = request.streamUrl,
+                        mediaType = request.mediaType
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _statusBanner.value = "Impossible de préparer la lecture : ${redactSensitiveCredentials(e.localizedMessage ?: "erreur réseau")}"
+                    return@launch
+                }
                 val mergedHeaders = if (resolvedHeaders.isEmpty()) request.headers else (resolvedHeaders + request.headers)
                 request.copy(streamUrl = resolvedUrl, headers = mergedHeaders)
             } else {
@@ -642,7 +729,25 @@ class MainViewModel(
         viewModelScope.launch {
             val res = subRepo.loadEpisodesForSeriesResult(seriesEntity)
             res.fold(
-                onSuccess = { _selectedSeriesEpisodes.value = it },
+                onSuccess = { eps ->
+                    _selectedSeriesEpisodes.value = eps
+                    if (eps.isNotEmpty() && settings.value.newEpisodeRemindersEnabled) {
+                        val prevCount = prefsRepo.recordSeriesEpisodeCount(seriesEntity.id, eps.size)
+                        if (prevCount in 1 until eps.size) {
+                            val diff = eps.size - prevCount
+                            val alertTitle = "حلقات جديدة: ${seriesEntity.title}"
+                            val alertBody = "تم اكتشاف $diff حلقة جديدة (الإجمالي: ${eps.size})."
+                            dao.insertNotification(
+                                AppNotificationEntity(
+                                    title = alertTitle,
+                                    body = alertBody,
+                                    category = "EPISODE"
+                                )
+                            )
+                            _statusBanner.value = "$alertTitle • $alertBody"
+                        }
+                    }
+                },
                 onFailure = { e ->
                     _selectedSeriesEpisodes.value = emptyList()
                     _statusBanner.value = "Épisodes : ${redactSensitiveCredentials(e.localizedMessage ?: "chargement impossible")}"
@@ -686,46 +791,71 @@ class MainViewModel(
         autoFullSync: Boolean = true,
         verifyBeforeSave: Boolean = true
     ) {
-        viewModelScope.launch {
-            val savedId = subRepo.saveSubscription(
-                existingId = existingId,
-                name = name,
-                type = type,
-                serverUrl = serverUrl,
-                username = username,
-                password = password,
-                macAddress = macAddress,
-                extraParams = extraParams,
-                setDefault = setDefault,
-                verifyBeforeSave = verifyBeforeSave
-            )
-            if (autoFullSync) {
-                launchSyncJob(subId = savedId, activateIfNewAndSuccess = (existingId == 0L)) { res ->
-                    _statusBanner.value = res.fold(
-                        onSuccess = { "Synchronisé : $it" },
-                        onFailure = { "Enregistré (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
-                    )
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // Skip redundant pre-auth when autoFullSync runs immediately (avoids double-auth / 429 & halves save latency)
+                val shouldVerifyFirst = verifyBeforeSave && !autoFullSync
+                val savedId = subRepo.saveSubscription(
+                    existingId = existingId,
+                    name = name,
+                    type = type,
+                    serverUrl = serverUrl,
+                    username = username,
+                    password = password,
+                    macAddress = macAddress,
+                    extraParams = extraParams,
+                    setDefault = setDefault,
+                    verifyBeforeSave = shouldVerifyFirst
+                )
+                if (autoFullSync) {
+                    launchSyncJob(subId = savedId, activateIfNewAndSuccess = (existingId == 0L)) { res ->
+                        _statusBanner.value = res.fold(
+                            onSuccess = { "Synchronisé : $it" },
+                            onFailure = { "Enregistré (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
+                        )
+                    }
+                } else {
+                    _statusBanner.value = "Abonnement enregistré localement."
                 }
-            } else {
-                _statusBanner.value = "Abonnement enregistré localement."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (t is OutOfMemoryError) {
+                    com.example.ui.components.SampledBackdropCache.clear()
+                    System.gc()
+                }
+                _statusBanner.value = "Erreur enregistrement : ${redactSensitiveCredentials(t.localizedMessage ?: "")}"
             }
         }
     }
 
     fun importM3uLocalFile(name: String, fileUri: Uri) {
-        viewModelScope.launch {
-            val subId = subRepo.saveSubscription(
-                name = name.ifBlank { "Playlist M3U Locale" },
-                type = SubscriptionType.M3U,
-                serverUrl = fileUri.toString(),
-                setDefault = true,
-                verifyBeforeSave = false
-            )
-            val res = subRepo.importM3uFile(subId, fileUri)
-            _statusBanner.value = res.fold(
-                onSuccess = { "$it éléments importés depuis le fichier" },
-                onFailure = { "Erreur import M3U : ${it.localizedMessage}" }
-            )
+        runCatching {
+            appContext.contentResolver.takePersistableUriPermission(fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val subId = subRepo.saveSubscription(
+                    name = name.ifBlank { "Playlist M3U Locale" },
+                    type = SubscriptionType.M3U,
+                    serverUrl = fileUri.toString(),
+                    setDefault = true,
+                    verifyBeforeSave = false
+                )
+                val res = subRepo.importM3uFile(subId, fileUri)
+                _statusBanner.value = res.fold(
+                    onSuccess = { "$it éléments importés depuis le fichier" },
+                    onFailure = { "Erreur import M3U : ${it.localizedMessage}" }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (t is OutOfMemoryError) {
+                    com.example.ui.components.SampledBackdropCache.clear()
+                    System.gc()
+                }
+                _statusBanner.value = "Erreur import M3U : ${redactSensitiveCredentials(t.localizedMessage ?: "")}"
+            }
         }
     }
 
@@ -745,11 +875,44 @@ class MainViewModel(
         }
     }
 
+    fun cancelSync(subId: Long) {
+        val job = activeSyncJobs.remove(subId)
+        if (job != null) {
+            job.cancel()
+            _statusBanner.value = "Synchronisation annulée."
+        } else if (subId == 0L && activeSyncJobs.isNotEmpty()) {
+            activeSyncJobs.values.forEach { it.cancel() }
+            activeSyncJobs.clear()
+            _statusBanner.value = "Synchronisation annulée."
+        }
+    }
+
+    fun syncMoviesAndSeriesOnly(subId: Long) {
+        activeSyncJobs.remove(subId)?.cancel()
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val res = subRepo.syncMoviesAndSeriesOnly(subId)
+                _statusBanner.value = res.fold(
+                    onSuccess = { "Actualisation Films & Séries : $it" },
+                    onFailure = { "Échec Films & Séries : ${it.localizedMessage}" }
+                )
+            } finally {
+                activeSyncJobs.remove(subId)
+            }
+        }
+        activeSyncJobs[subId] = job
+    }
+
     fun toggleSubscriptionActive(sub: SubscriptionEntity) {
         viewModelScope.launch { subRepo.toggleActive(sub) }
     }
 
     fun activateOnlySubscription(subId: Long) {
+        // Cancel stale sync requests belonging to other subscriptions before switching active source.
+        val staleIds = activeSyncJobs.keys.filter { it != subId }
+        staleIds.forEach { oldId ->
+            activeSyncJobs.remove(oldId)?.cancel()
+        }
         viewModelScope.launch {
             subRepo.activateOnly(subId)
             _statusBanner.value = "Abonnement actif sélectionné."
@@ -954,16 +1117,29 @@ class MainViewModel(
                 username = pending.payload.username,
                 macAddress = pending.payload.macAddress
             )
-            val id = subRepo.saveSubscription(
-                existingId = dup?.id ?: 0L,
-                name = pending.payload.name,
-                type = pending.payload.type,
-                serverUrl = pending.payload.serverUrl,
-                username = pending.payload.username,
-                password = pending.payload.password,
-                macAddress = pending.payload.macAddress,
-                verifyBeforeSave = false
-            )
+            val id = try {
+                subRepo.saveSubscription(
+                    existingId = dup?.id ?: 0L,
+                    name = pending.payload.name,
+                    type = pending.payload.type,
+                    serverUrl = pending.payload.serverUrl,
+                    username = pending.payload.username,
+                    password = pending.payload.password,
+                    macAddress = pending.payload.macAddress,
+                    setDefault = (dup?.isDefault ?: true),
+                    verifyBeforeSave = false
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Save failed: restore pending state and do NOT consume the relay token
+                _pendingInternetQrTransfer.value = pending
+                _internetQrState.value = _internetQrState.value.copy(
+                    errorMessage = "Échec d'enregistrement local — jeton non consommé."
+                )
+                _statusBanner.value = "Erreur sauvegarde QR : ${redactSensitiveCredentials(e.localizedMessage ?: "erreur interne")}"
+                return@launch
+            }
             dao.insertNotification(
                 AppNotificationEntity(
                     title = "Abonnement QR Internet validé",
@@ -1100,6 +1276,167 @@ class MainViewModel(
         viewModelScope.launch { prefsRepo.updateProfileName(name) }
     }
 
+    fun addUserProfile(name: String) {
+        viewModelScope.launch { prefsRepo.addUserProfile(name) }
+    }
+
+    fun removeUserProfile(name: String) {
+        viewModelScope.launch { prefsRepo.removeUserProfile(name) }
+    }
+
+    fun updateEconomyMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateEconomyMode(enabled) }
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            val defaultHome = withContext(Dispatchers.IO) {
+                InstalledAppsRepository.isDefaultHomeLauncher(appContext)
+            }
+            _isDefaultLauncher.value = defaultHome
+            val apps = InstalledAppsRepository.loadInstalledApps(appContext)
+            _installedApps.value = apps
+        }
+    }
+
+    fun refreshDefaultLauncherStatus() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isDefaultLauncher.value = InstalledAppsRepository.isDefaultHomeLauncher(appContext)
+        }
+    }
+
+    fun openHomeSettings() {
+        val opened = InstalledAppsRepository.openHomeSettings(appContext)
+        if (!opened) {
+            _statusBanner.value = "Paramètres d'écran d'accueil indisponibles sur cet appareil."
+        }
+    }
+
+    fun launchInstalledApp(app: InstalledAppInfo) {
+        val ok = InstalledAppsRepository.launchApp(appContext, app.packageName, preferTv = app.isTvApp)
+        if (ok) {
+            viewModelScope.launch {
+                prefsRepo.recordRecentApp(app.packageName)
+                prefsRepo.incrementAppUsage(app.packageName)
+            }
+        } else {
+            _statusBanner.value = "Impossible d'ouvrir ${app.label}."
+        }
+    }
+
+    fun togglePinApp(packageName: String) {
+        viewModelScope.launch { prefsRepo.togglePinnedApp(packageName) }
+    }
+
+    fun toggleHiddenApp(packageName: String) {
+        viewModelScope.launch { prefsRepo.toggleHiddenApp(packageName) }
+    }
+
+    fun toggleLockedApp(packageName: String) {
+        viewModelScope.launch { prefsRepo.toggleLockedApp(packageName) }
+    }
+
+    fun updateAppSortMode(mode: String) {
+        viewModelScope.launch { prefsRepo.updateAppSortMode(mode) }
+    }
+
+    fun updateAppFoldersJson(json: String) {
+        viewModelScope.launch { prefsRepo.updateAppFoldersJson(json) }
+    }
+
+    fun updateManualAppOrder(packages: List<String>) {
+        viewModelScope.launch { prefsRepo.updateManualAppOrder(packages) }
+    }
+
+    fun updateIntroDurationSec(sec: Int) {
+        viewModelScope.launch { prefsRepo.updateIntroDurationSec(sec) }
+    }
+
+    fun updateScreensaver(enabled: Boolean, timeoutMin: Int? = null) {
+        viewModelScope.launch { prefsRepo.updateScreensaver(enabled, timeoutMin) }
+    }
+
+    fun updateFontScaleFactor(scale: Float) {
+        viewModelScope.launch { prefsRepo.updateFontScaleFactor(scale) }
+    }
+
+    fun updateReduceEffects(reduce: Boolean) {
+        viewModelScope.launch { prefsRepo.updateReduceEffects(reduce) }
+    }
+
+    private val _weatherSnapshot = MutableStateFlow<com.example.data.launcher.WeatherSnapshot?>(null)
+    val weatherSnapshot: StateFlow<com.example.data.launcher.WeatherSnapshot?> = _weatherSnapshot.asStateFlow()
+
+    fun updateWeatherCityAndFetch(city: String) {
+        viewModelScope.launch {
+            prefsRepo.updateWeatherCity(city)
+            if (city.isBlank()) {
+                _weatherSnapshot.value = null
+                return@launch
+            }
+            com.example.data.launcher.WeatherService.fetchForCity(city).fold(
+                onSuccess = { snap -> _weatherSnapshot.value = snap },
+                onFailure = {
+                    _statusBanner.value = "تعذر تحديث الطقس حالياً — سيتم عرض اسم المدينة فقط."
+                }
+            )
+        }
+    }
+
+    suspend fun exportLauncherConfigJson(): String = backupManager.exportLauncherConfigJson()
+
+    fun importLauncherConfigJson(rawJson: String) {
+        viewModelScope.launch {
+            val res = backupManager.importLauncherConfigJson(rawJson)
+            _statusBanner.value = res.getOrElse { "ملف الإعدادات غير صالح." }
+        }
+    }
+
+    fun toggleWatchLater(mediaType: String, itemId: String) {
+        viewModelScope.launch {
+            prefsRepo.toggleWatchLater(mediaType, itemId)
+        }
+    }
+
+    fun updateSmartSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateSmartSuggestionsEnabled(enabled)
+        }
+    }
+
+    fun updateNewEpisodeRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateNewEpisodeRemindersEnabled(enabled)
+        }
+    }
+
+    fun openAppInfo(packageName: String) {
+        if (!InstalledAppsRepository.openAppInfo(appContext, packageName)) {
+            _statusBanner.value = "Informations de l'application indisponibles."
+        }
+    }
+
+    fun resetSafeSettingsPreserveSubs() {
+        viewModelScope.launch {
+            prefsRepo.resetSafeSettings()
+            _statusBanner.value = "Paramètres d'interface réinitialisés (abonnements conservés)."
+        }
+    }
+
+    fun clearAllCachesPreserveCatalog() {
+        viewModelScope.launch {
+            val freedKb = withContext(Dispatchers.IO) {
+                com.example.data.launcher.DeviceMonitorHelper.safeCleanupTempCache(appContext)
+            }
+            _statusBanner.value = if (freedKb > 0L) {
+                "تم تنظيف $freedKb KB من الكاش المؤقت (تم الحفاظ على جميع الاشتراكات والمفضلة)."
+            } else {
+                "تم تنظيف الكاش والذاكرة المؤقتة (الاشتراكات والمفضلة محفوظة)."
+            }
+            runDiagnostics()
+        }
+    }
+
     fun updateNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateNotificationsEnabled(enabled) }
     }
@@ -1225,9 +1562,105 @@ class MainViewModel(
 
     fun deferUpdate(versionCode: Int) {
         viewModelScope.launch {
+            _updateDialogDismissed.value = true
             prefsRepo.markUpdateCheck(versionDeferred = versionCode)
-            _statusBanner.value = "Mise à jour reportée."
+            _statusBanner.value = "تم تأجيل التحديث لوقت لاحق."
         }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateDialogDismissed.value = true
+    }
+
+    fun downloadAndInstallUpdate(info: com.example.data.services.AppUpdateInfo) {
+        viewModelScope.launch {
+            _updateInstallState.value = com.example.data.services.UpdateInstallState(
+                isDownloading = true,
+                progressPercent = 0
+            )
+            val res = updateManager.downloadAndVerifyPackage(info) { pct ->
+                _updateInstallState.value = _updateInstallState.value.copy(progressPercent = pct)
+            }
+            res.fold(
+                onSuccess = { file ->
+                    val needsPerm = !updateManager.canRequestPackageInstalls()
+                    _updateInstallState.value = com.example.data.services.UpdateInstallState(
+                        isDownloading = false,
+                        progressPercent = 100,
+                        verifiedApk = file,
+                        needsInstallPermission = needsPerm
+                    )
+                    if (!needsPerm) {
+                        val launched = updateManager.launchApkInstaller(file)
+                        if (launched.isFailure) {
+                            _updateInstallState.value = _updateInstallState.value.copy(
+                                errorMessage = "تم التحقق من الملف ولكن تعذر فتح مثبت النظام."
+                            )
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _updateInstallState.value = com.example.data.services.UpdateInstallState(
+                        isDownloading = false,
+                        errorMessage = err.localizedMessage ?: "فشل تحميل التحديث أو التحقق من الأمان."
+                    )
+                }
+            )
+        }
+    }
+
+    fun openUnknownSourcesSettings() {
+        runCatching {
+            appContext.startActivity(updateManager.buildUnknownSourcesSettingsIntent())
+        }
+    }
+
+    fun retryLaunchVerifiedApk() {
+        val apk = _updateInstallState.value.verifiedApk ?: return
+        val needsPerm = !updateManager.canRequestPackageInstalls()
+        _updateInstallState.value = _updateInstallState.value.copy(needsInstallPermission = needsPerm)
+        if (!needsPerm) {
+            updateManager.launchApkInstaller(apk).onFailure {
+                _updateInstallState.value = _updateInstallState.value.copy(
+                    errorMessage = "تعذر تشغيل مثبت النظام لهذا الملف."
+                )
+            }
+        }
+    }
+
+    fun loadFreeChannelsPreset(preset: com.example.data.services.FreeTvSourcePreset) {
+        viewModelScope.launch {
+            _freeChannelsLoading.value = true
+            _freeChannelsError.value = null
+            val res = freeChannelsService.fetchChannelsFromPreset(preset)
+            res.fold(
+                onSuccess = { list ->
+                    _freeChannels.value = list
+                },
+                onFailure = { err ->
+                    _freeChannels.value = emptyList()
+                    _freeChannelsError.value = err.localizedMessage ?: "تعذر تحميل القنوات المجانية حالياً."
+                }
+            )
+            _freeChannelsLoading.value = false
+        }
+    }
+
+    fun toggleFreeChannelFavorite(ch: com.example.data.services.FreeWorldChannel) {
+        val next = _freeChannelFavoriteIds.value.toMutableSet()
+        if (!next.add(ch.id)) next.remove(ch.id)
+        _freeChannelFavoriteIds.value = next
+        freeFavPrefs.edit().putStringSet("fav_ids", next).apply()
+    }
+
+    fun playFreeChannel(ch: com.example.data.services.FreeWorldChannel) {
+        playDirectStream(
+            title = ch.name,
+            subtitle = listOf(ch.category.labelAr, ch.country, ch.language).filter { it.isNotBlank() }.joinToString(" • "),
+            streamUrl = ch.streamUrl,
+            mediaType = "LIVE",
+            posterUrl = ch.logoUrl
+        )
     }
 
     fun markAllNotificationsRead() {
@@ -1660,6 +2093,354 @@ class MainViewModel(
 
     fun incrementGameWins() {
         viewModelScope.launch { prefsRepo.incrementGameWins() }
+    }
+
+    // ==================== AI Hub & Smart Subscription Doctor ====================
+    private val _aiChatMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
+    val aiChatMessages: StateFlow<List<AiChatMessage>> = _aiChatMessages.asStateFlow()
+
+    private val _aiChatLoading = MutableStateFlow(false)
+    val aiChatLoading: StateFlow<Boolean> = _aiChatLoading.asStateFlow()
+
+    private val _aiChatError = MutableStateFlow<String?>(null)
+    val aiChatError: StateFlow<String?> = _aiChatError.asStateFlow()
+
+    private val _aiRecsState = MutableStateFlow<AiLoadState<List<AiRecommendationItem>>>(AiLoadState.Idle)
+    val aiRecsState: StateFlow<AiLoadState<List<AiRecommendationItem>>> = _aiRecsState.asStateFlow()
+
+    private val _doctorReport = MutableStateFlow<SubscriptionDoctorReport?>(null)
+    val doctorReport: StateFlow<SubscriptionDoctorReport?> = _doctorReport.asStateFlow()
+
+    private val _doctorRunning = MutableStateFlow(false)
+    val doctorRunning: StateFlow<Boolean> = _doctorRunning.asStateFlow()
+
+    private val _doctorAiState = MutableStateFlow<AiLoadState<AiDoctorDiagnosis>>(AiLoadState.Idle)
+    val doctorAiState: StateFlow<AiLoadState<AiDoctorDiagnosis>> = _doctorAiState.asStateFlow()
+
+    private val _smartSearchIntentState = MutableStateFlow<AiLoadState<com.example.ai.SmartSearchIntent>>(AiLoadState.Idle)
+    val smartSearchIntentState: StateFlow<AiLoadState<com.example.ai.SmartSearchIntent>> = _smartSearchIntentState.asStateFlow()
+
+    private val _playbackHelpState = MutableStateFlow<AiLoadState<com.example.ai.PlaybackTroubleshootingAdvice>>(AiLoadState.Idle)
+    val playbackHelpState: StateFlow<AiLoadState<com.example.ai.PlaybackTroubleshootingAdvice>> = _playbackHelpState.asStateFlow()
+
+    private val _mediaTranslationState = MutableStateFlow<AiLoadState<com.example.ai.AiMediaTranslation>>(AiLoadState.Idle)
+    val mediaTranslationState: StateFlow<AiLoadState<com.example.ai.AiMediaTranslation>> = _mediaTranslationState.asStateFlow()
+
+    private val _epgTranslationState = MutableStateFlow<AiLoadState<com.example.ai.AiMediaTranslation>>(AiLoadState.Idle)
+    val epgTranslationState: StateFlow<AiLoadState<com.example.ai.AiMediaTranslation>> = _epgTranslationState.asStateFlow()
+
+    private val _playerCaptionState = MutableStateFlow<AiLoadState<String>>(AiLoadState.Idle)
+    val playerCaptionState: StateFlow<AiLoadState<String>> = _playerCaptionState.asStateFlow()
+
+    private val translationCache = mutableMapOf<String, com.example.ai.AiMediaTranslation>()
+
+    private fun buildLibrarySnapshot(): String = buildString {
+        val topCh = channels.value.take(20).joinToString(", ") { it.name }
+        val topMov = movies.value.take(20).joinToString(", ") { it.title }
+        val topSer = series.value.take(15).joinToString(", ") { it.title }
+        append("Subscriptions: ${subscriptions.value.size} (active: ${subscriptions.value.count { it.isActive }}). ")
+        append("Totals: ${channels.value.size} live, ${movies.value.size} movies, ${series.value.size} series. ")
+        if (topCh.isNotBlank()) append("Sample Live: $topCh. ")
+        if (topMov.isNotBlank()) append("Sample Movies: $topMov. ")
+        if (topSer.isNotBlank()) append("Sample Series: $topSer.")
+    }
+
+    fun sendContextualAiMessage(sectionLabel: String, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || _aiChatLoading.value) return
+        val historySnapshot = _aiChatMessages.value
+        val userMsg = AiChatMessage(id = "u_${System.currentTimeMillis()}", isUser = true, text = clean)
+        val botId = "a_${System.currentTimeMillis() + 1}"
+        _aiChatError.value = null
+        _aiChatLoading.value = true
+        _aiChatMessages.value = historySnapshot + userMsg + AiChatMessage(id = botId, isUser = false, text = "", isStreaming = true)
+
+        val profileSummary = com.example.ai.SmartPreferenceEngine.buildProfile(
+            subscriptions = subscriptions.value,
+            channels = channels.value,
+            movies = movies.value,
+            series = series.value,
+            favorites = favorites.value,
+            history = history.value
+        ).toPromptSummary()
+        val libContext = buildLibrarySnapshot()
+
+        viewModelScope.launch {
+            try {
+                val finalText = aiEngine.streamContextualReply(
+                    sectionLabel = sectionLabel,
+                    profileSummary = profileSummary,
+                    libraryContext = libContext,
+                    history = historySnapshot,
+                    userMessage = clean,
+                    onPartial = { partial ->
+                        _aiChatMessages.value = _aiChatMessages.value.map {
+                            if (it.id == botId) it.copy(text = partial, isStreaming = true) else it
+                        }
+                    }
+                )
+                _aiChatMessages.value = _aiChatMessages.value.map {
+                    if (it.id == botId) it.copy(text = finalText, isStreaming = false) else it
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Contextual AI chat failed", e)
+                _aiChatMessages.value = _aiChatMessages.value.filterNot { it.id == botId && it.text.isBlank() }
+                    .map { if (it.id == botId) it.copy(isStreaming = false) else it }
+                _aiChatError.value = RokhouAiEngine.readableError(e)
+            } finally {
+                _aiChatLoading.value = false
+            }
+        }
+    }
+
+    fun analyzeSmartSearch(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2 || _smartSearchIntentState.value is AiLoadState.Loading) return
+        _smartSearchIntentState.value = AiLoadState.Loading
+        val sampleCats = (channels.value.map { it.category } + movies.value.map { it.genre } + series.value.map { it.genre })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(30)
+        val langCode = settings.value.language.code
+        viewModelScope.launch {
+            try {
+                val intent = aiEngine.parseSmartSearchIntent(clean, sampleCats, langCode)
+                _smartSearchIntentState.value = AiLoadState.Success(intent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Smart search intent failed", e)
+                _smartSearchIntentState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun clearSmartSearchIntent() {
+        _smartSearchIntentState.value = AiLoadState.Idle
+    }
+
+    fun diagnosePlaybackIssue(title: String, mediaType: String, errorDetail: String, hasBackupSource: Boolean) {
+        if (_playbackHelpState.value is AiLoadState.Loading) return
+        _playbackHelpState.value = AiLoadState.Loading
+        val langCode = settings.value.language.code
+        viewModelScope.launch {
+            try {
+                val advice = aiEngine.diagnosePlaybackFailure(title, mediaType, errorDetail, hasBackupSource, langCode)
+                _playbackHelpState.value = AiLoadState.Success(advice)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Playback AI help failed", e)
+                _playbackHelpState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun clearPlaybackHelp() {
+        _playbackHelpState.value = AiLoadState.Idle
+    }
+
+    fun translateMediaItem(
+        title: String,
+        originalText: String,
+        mediaType: String,
+        category: String,
+        targetLang: String
+    ) {
+        val key = "$mediaType|$title|${targetLang.lowercase()}"
+        translationCache[key]?.let { cached ->
+            _mediaTranslationState.value = AiLoadState.Success(cached)
+            return
+        }
+        _mediaTranslationState.value = AiLoadState.Loading
+        viewModelScope.launch {
+            try {
+                val res = aiEngine.translateAndBriefMedia(title, originalText, mediaType, category, targetLang)
+                translationCache[key] = res
+                _mediaTranslationState.value = AiLoadState.Success(res)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Media AI translation failed", e)
+                _mediaTranslationState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun clearMediaTranslation() {
+        _mediaTranslationState.value = AiLoadState.Idle
+    }
+
+    fun translateLiveEpg(
+        channelName: String,
+        programTitle: String,
+        nextProgram: String,
+        category: String,
+        targetLang: String
+    ) {
+        val combined = buildString {
+            if (programTitle.isNotBlank()) append("Now: $programTitle. ")
+            if (nextProgram.isNotBlank()) append("Next: $nextProgram.")
+        }.trim()
+        val key = "EPG|$channelName|$programTitle|${targetLang.lowercase()}"
+        translationCache[key]?.let { cached ->
+            _epgTranslationState.value = AiLoadState.Success(cached)
+            return
+        }
+        _epgTranslationState.value = AiLoadState.Loading
+        viewModelScope.launch {
+            try {
+                val res = aiEngine.translateAndBriefMedia(
+                    title = programTitle.ifBlank { channelName },
+                    originalText = combined,
+                    mediaType = "LIVE TV EPG",
+                    category = category,
+                    targetLang = targetLang
+                )
+                translationCache[key] = res
+                _epgTranslationState.value = AiLoadState.Success(res)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "EPG AI translation failed", e)
+                _epgTranslationState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun clearEpgTranslation() {
+        _epgTranslationState.value = AiLoadState.Idle
+    }
+
+    fun translatePlayerCaption(text: String, targetLang: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        _playerCaptionState.value = AiLoadState.Loading
+        viewModelScope.launch {
+            try {
+                val translated = aiEngine.translateQuickLine(clean, targetLang)
+                _playerCaptionState.value = AiLoadState.Success(translated)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Player AI caption failed", e)
+                _playerCaptionState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun clearPlayerCaption() {
+        _playerCaptionState.value = AiLoadState.Idle
+    }
+
+    fun sendAiChatMessage(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || _aiChatLoading.value) return
+        val historySnapshot = _aiChatMessages.value
+        val userMsg = AiChatMessage(id = "u_${System.currentTimeMillis()}", isUser = true, text = clean)
+        val botId = "a_${System.currentTimeMillis() + 1}"
+        _aiChatError.value = null
+        _aiChatLoading.value = true
+        _aiChatMessages.value = historySnapshot + userMsg + AiChatMessage(id = botId, isUser = false, text = "", isStreaming = true)
+
+        val libContext = buildString {
+            val topCh = channels.value.take(20).joinToString(", ") { it.name }
+            val topMov = movies.value.take(20).joinToString(", ") { it.title }
+            val topSer = series.value.take(15).joinToString(", ") { it.title }
+            append("Subscriptions: ${subscriptions.value.size} (active: ${subscriptions.value.count { it.isActive }}). ")
+            append("Totals: ${channels.value.size} live, ${movies.value.size} movies, ${series.value.size} series. ")
+            if (topCh.isNotBlank()) append("Sample Live: $topCh. ")
+            if (topMov.isNotBlank()) append("Sample Movies: $topMov. ")
+            if (topSer.isNotBlank()) append("Sample Series: $topSer.")
+        }
+
+        viewModelScope.launch {
+            try {
+                val finalText = aiEngine.streamChatReply(
+                    history = historySnapshot,
+                    userMessage = clean,
+                    libraryContext = libContext,
+                    onPartial = { partial ->
+                        _aiChatMessages.value = _aiChatMessages.value.map {
+                            if (it.id == botId) it.copy(text = partial, isStreaming = true) else it
+                        }
+                    }
+                )
+                _aiChatMessages.value = _aiChatMessages.value.map {
+                    if (it.id == botId) it.copy(text = finalText, isStreaming = false) else it
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "AI chat failed", e)
+                _aiChatMessages.value = _aiChatMessages.value.filterNot { it.id == botId && it.text.isBlank() }
+                    .map { if (it.id == botId) it.copy(isStreaming = false) else it }
+                _aiChatError.value = RokhouAiEngine.readableError(e)
+            } finally {
+                _aiChatLoading.value = false
+            }
+        }
+    }
+
+    fun clearAiChat() {
+        _aiChatMessages.value = emptyList()
+        _aiChatError.value = null
+    }
+
+    fun generateAiRecommendations(mood: String) {
+        if (_aiRecsState.value is AiLoadState.Loading) return
+        _aiRecsState.value = AiLoadState.Loading
+        val langCode = settings.value.language.code
+        val sampleTitles = buildList {
+            movies.value.take(22).forEach { add("[MOVIE] ${it.title} (${it.genre})") }
+            series.value.take(15).forEach { add("[SERIES] ${it.title} (${it.genre})") }
+            channels.value.take(8).forEach { add("[LIVE] ${it.name} (${it.category})") }
+        }
+        viewModelScope.launch {
+            try {
+                val recs = aiEngine.curateRecommendations(mood, langCode, sampleTitles)
+                _aiRecsState.value = AiLoadState.Success(recs)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "AI recommendations failed", e)
+                _aiRecsState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+            }
+        }
+    }
+
+    fun runSmartDoctor(subId: Long) {
+        if (_doctorRunning.value) return
+        _doctorRunning.value = true
+        _doctorReport.value = null
+        _doctorAiState.value = AiLoadState.Idle
+        val langCode = settings.value.language.code
+        viewModelScope.launch {
+            try {
+                val report = subRepo.diagnoseSubscriptionSmart(subId)
+                _doctorReport.value = report
+                _doctorAiState.value = AiLoadState.Loading
+                try {
+                    val diag = aiEngine.analyzeSubscriptionReport(report, langCode)
+                    _doctorAiState.value = AiLoadState.Success(diag)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.e("MainViewModel", "AI doctor analysis failed", e)
+                    _doctorAiState.value = AiLoadState.Error(RokhouAiEngine.readableError(e))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "Smart doctor probe failed", e)
+                _doctorAiState.value = AiLoadState.Error(e.localizedMessage ?: "Diagnostic impossible")
+            } finally {
+                _doctorRunning.value = false
+            }
+        }
     }
 
     override fun onCleared() {

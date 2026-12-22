@@ -23,16 +23,21 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.R
 import com.example.data.prefs.BackdropStyle
 import com.example.i18n.AppLanguage
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.CrimsonRich
+import com.example.ui.theme.RoyalBackdropMid
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBlueMid
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalPurpleDeep
+import com.example.ui.theme.RoyalPurpleGlow
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverText
-import com.example.ui.theme.SubtleGold
+import com.example.ui.theme.SkyBlueBright
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.SoftGold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -211,7 +216,7 @@ fun WallpaperPatternOverlay(
     modifier: Modifier = Modifier
 ) {
     if (pattern == WallpaperPattern.NONE) return
-    val baseAlpha = if (isLightTheme) 0.14f else 0.18f
+    val baseAlpha = if (isLightTheme) 0.14f else 0.20f
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -222,7 +227,7 @@ fun WallpaperPatternOverlay(
                 for (i in 0..8) {
                     val xEnd = w * (i / 8f)
                     drawLine(
-                        color = SubtleGold.copy(alpha = baseAlpha * 0.75f),
+                        color = SkyBlueBright.copy(alpha = baseAlpha * 0.72f),
                         start = origin,
                         end = Offset(xEnd, h),
                         strokeWidth = 2f
@@ -234,17 +239,17 @@ fun WallpaperPatternOverlay(
                 var x = 0f
                 while (x < w) {
                     drawLine(
-                        color = CrimsonDeep.copy(alpha = baseAlpha),
+                        color = RoyalPurpleGlow.copy(alpha = baseAlpha * 0.85f),
                         start = Offset(x, 0f),
                         end = Offset(x, h),
-                        strokeWidth = step * 0.32f
+                        strokeWidth = step * 0.30f
                     )
                     x += step
                 }
             }
             WallpaperPattern.ARENA_SPOTLIGHT -> {
                 drawCircle(
-                    color = SubtleGold.copy(alpha = baseAlpha * 0.8f),
+                    color = SkyBlueGlow.copy(alpha = baseAlpha * 0.85f),
                     radius = min(w, h) * 0.36f,
                     center = Offset(w * 0.5f, h * 0.42f),
                     style = Stroke(width = 3f)
@@ -270,9 +275,9 @@ fun WallpaperPatternOverlay(
                     if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
                 }
                 path.close()
-                drawPath(path, color = SubtleGold.copy(alpha = baseAlpha * 1.05f), style = Stroke(width = 2.5f))
+                drawPath(path, color = SoftGold.copy(alpha = baseAlpha * 1.05f), style = Stroke(width = 2.5f))
                 drawCircle(
-                    color = SilverCrisp.copy(alpha = baseAlpha * 0.5f),
+                    color = SkyBlueBright.copy(alpha = baseAlpha * 0.55f),
                     radius = rOuter * 1.25f,
                     center = Offset(cx, cy),
                     style = Stroke(width = 1.5f)
@@ -281,9 +286,9 @@ fun WallpaperPatternOverlay(
             WallpaperPattern.CRESCENT_GLOW -> {
                 val center = Offset(w * 0.80f, h * 0.26f)
                 val r = min(w, h) * 0.14f
-                drawCircle(color = SubtleGold.copy(alpha = baseAlpha * 1.1f), radius = r, center = center)
+                drawCircle(color = SoftGold.copy(alpha = baseAlpha * 1.1f), radius = r, center = center)
                 drawCircle(
-                    color = CinemaObsidian.copy(alpha = 0.94f),
+                    color = RoyalCanvas.copy(alpha = 0.94f),
                     radius = r * 0.84f,
                     center = Offset(center.x + r * 0.36f, center.y - r * 0.14f)
                 )
@@ -296,7 +301,7 @@ fun WallpaperPatternOverlay(
                     val factor = (0.25f + 0.55f * kotlin.math.abs(sin(i * 0.65))).toFloat()
                     val barH = h * 0.35f * factor
                     drawRect(
-                        color = (if (i % 3 == 0) CrimsonGlow else SilverText).copy(alpha = baseAlpha),
+                        color = (if (i % 3 == 0) SkyBlueGlow else SilverText).copy(alpha = baseAlpha),
                         topLeft = Offset(x, h - barH),
                         size = Size(barW, barH)
                     )
@@ -311,7 +316,7 @@ fun WallpaperPatternOverlay(
                 }
                 var y = 0f
                 while (y < h) {
-                    drawLine(CrimsonGlow.copy(alpha = baseAlpha * 0.45f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                    drawLine(SkyBlueGlow.copy(alpha = baseAlpha * 0.50f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
                     y += cell
                 }
             }
@@ -327,16 +332,16 @@ fun WallpaperPatternOverlay(
                     lineTo(cx - dx, cy)
                     close()
                 }
-                drawPath(path, color = SubtleGold.copy(alpha = baseAlpha * 0.85f), style = Stroke(width = 2.5f))
+                drawPath(path, color = SoftGold.copy(alpha = baseAlpha * 0.85f), style = Stroke(width = 2.5f))
             }
             WallpaperPattern.GLASS_AURORA -> {
                 drawCircle(
-                    color = CrimsonDeep.copy(alpha = baseAlpha * 0.95f),
+                    color = SkyBlueGlow.copy(alpha = baseAlpha * 0.90f),
                     radius = min(w, h) * 0.45f,
                     center = Offset(w * 0.18f, h * 0.22f)
                 )
                 drawCircle(
-                    color = SubtleGold.copy(alpha = baseAlpha * 0.55f),
+                    color = RoyalPurpleGlow.copy(alpha = baseAlpha * 0.70f),
                     radius = min(w, h) * 0.38f,
                     center = Offset(w * 0.84f, h * 0.78f)
                 )
@@ -347,11 +352,12 @@ fun WallpaperPatternOverlay(
 
 object WallpaperCatalog {
 
-    private val imgHero = R.drawable.img_hero_royal_1797342859077
-    private val imgCinema = R.drawable.img_cinema_royal_1797344424394
-    private val imgSport = R.drawable.img_sport_royal_1797342861535
+    private val imgHero = R.drawable.img_spectral_aurora_home_1797682191775
+    private val imgCinema = R.drawable.img_spectral_prism_cinema_1797682194091
+    private val imgSeries = R.drawable.img_spectral_series_silk_1797682226354
+    private val imgSport = R.drawable.img_spectral_sport_pulse_1797682192429
     private val imgKids = R.drawable.img_kids_royal_1797342862312
-    private val imgLounge = R.drawable.img_lounge_royal_1797344426268
+    private val imgLounge = R.drawable.img_spectral_live_broadcast_1797682192793
     private val imgSacred = R.drawable.royal_sacred_backdrop_1797346294602
     private val imgWorld = R.drawable.royal_world_backdrop_1797346299264
     private val imgDocumentary = R.drawable.img_bg_documentary_1797594974313
@@ -359,15 +365,18 @@ object WallpaperCatalog {
     private val imgGames = R.drawable.img_bg_games_arena_1797594973076
     private val imgDailyWorld = R.drawable.img_bg_daily_world_1797594976004
     private val imgRamadan = R.drawable.img_bg_ramadan_night_1797594975257
+    private val imgAiNexus = R.drawable.img_spectral_ai_nexus_1797684320073
+    private val imgGoldObsidian = R.drawable.img_wall_gold_obsidian_1797931298647
+    private val imgSplashLuxury = R.drawable.img_splash_luxury_3d_1797931299472
 
-    private val gRoyalBase = listOf(CinemaNoir, CinemaObsidian, Color(0xFF151926))
-    private val gRoyalCrimson = listOf(CinemaNoir, Color(0xFF1B0910), CrimsonRich.copy(alpha = 0.78f))
-    private val gRoyalGold = listOf(CinemaNoir, CinemaSurface, Color(0xFF282012))
-    private val gSacredEmerald = listOf(CinemaNoir, Color(0xFF0C1821), Color(0xFF1A1219))
-    private val gWorldAtlas = listOf(CinemaNoir, CinemaSurfaceElevated, Color(0xFF21111B))
-    private val gArenaNight = listOf(CinemaNoir, CinemaObsidian, Color(0xFF3E0817))
-    private val gKidsDream = listOf(CinemaObsidian, CinemaSurfaceElevated, Color(0xFF470B20))
-    private val gPureMinimal = listOf(CinemaNoir, CinemaObsidian, CinemaSurface)
+    private val gRoyalBase = listOf(RoyalBlueDeep, RoyalCanvas, RoyalBackdropMid)
+    private val gRoyalPurple = listOf(RoyalBlueDeep, RoyalBlueMid, RoyalPurple.copy(alpha = 0.82f))
+    private val gRoyalGold = listOf(RoyalCanvas, RoyalSurface, RoyalPurpleDeep)
+    private val gSacredEmerald = listOf(RoyalBlueDeep, RoyalBackdropMid, RoyalPurpleDeep)
+    private val gWorldAtlas = listOf(RoyalCanvas, RoyalSurfaceElevated, RoyalPurple.copy(alpha = 0.72f))
+    private val gArenaNight = listOf(RoyalBlueDeep, RoyalBluePrimary.copy(alpha = 0.85f), RoyalPurple)
+    private val gKidsDream = listOf(RoyalBackdropMid, RoyalSurfaceElevated, RoyalPurpleGlow.copy(alpha = 0.78f))
+    private val gPureMinimal = listOf(RoyalBlueDeep, RoyalCanvas, RoyalPurpleDeep)
 
     val wallpapers: List<RoyalWallpaperSpec> = buildList {
         // 1..7: Core official presets aligned 1:1 with BackdropStyle
@@ -377,11 +386,25 @@ object WallpaperCatalog {
                 legacyStyle = BackdropStyle.AUTO_BY_RUBRIC,
                 category = WallpaperCategory.HOME_LOUNGE,
                 rubricKeys = listOf("HOME"),
-                titleFr = "Cinéma par Rubrique (Origine)",
-                titleEn = "Per-Rubric Cinema (Original)",
-                titleAr = "خلفيات مخصصة لكل قسم",
-                drawableRes = imgHero,
+                titleFr = "Obsidienne & Or (Défaut)",
+                titleEn = "Obsidian & Gold (Default)",
+                titleAr = "أوبسيديان وذهب فاخر",
+                drawableRes = imgGoldObsidian,
                 gradientColors = gRoyalBase,
+                pattern = WallpaperPattern.DIAMOND_ROYAL
+            )
+        )
+        add(
+            RoyalWallpaperSpec(
+                id = "wp_gold_obsidian_cinema",
+                legacyStyle = BackdropStyle.ROYAL_LOUNGE,
+                category = WallpaperCategory.HOME_LOUNGE,
+                rubricKeys = listOf("HOME", "SETTINGS"),
+                titleFr = "Soie & Or Cinématique",
+                titleEn = "Cinematic Gold Silk",
+                titleAr = "حرير ذهبي سينمائي",
+                drawableRes = imgSplashLuxury,
+                gradientColors = gRoyalGold,
                 pattern = WallpaperPattern.DIAMOND_ROYAL
             )
         )
@@ -391,9 +414,9 @@ object WallpaperCatalog {
                 legacyStyle = BackdropStyle.ROYAL_GLASS,
                 category = WallpaperCategory.HOME_LOUNGE,
                 rubricKeys = listOf("HOME", "SUBSCRIPTIONS", "SETTINGS"),
-                titleFr = "Verre Royal Blood",
-                titleEn = "Royal Blood Glass",
-                titleAr = "زجاج رويال بلود",
+                titleFr = "Verre Royal Sapphire",
+                titleEn = "Royal Sapphire Glass",
+                titleAr = "زجاج رويال سافير",
                 drawableRes = imgHero,
                 gradientColors = gRoyalBase,
                 pattern = WallpaperPattern.GLASS_AURORA
@@ -409,7 +432,7 @@ object WallpaperCatalog {
                 titleEn = "Royal Cinema Hall",
                 titleAr = "صالة السينما الملكية",
                 drawableRes = imgCinema,
-                gradientColors = gRoyalCrimson,
+                gradientColors = gRoyalPurple,
                 pattern = WallpaperPattern.CINEMA_CURTAIN
             )
         )
@@ -473,7 +496,7 @@ object WallpaperCatalog {
         // 8..15: Accueil, Salon & Luxe (8 additional -> total 15 so far)
         val homeThemes = listOf(
             Triple("wp_home_imperial", "Palais Royal Impérial", imgHero to WallpaperPattern.ROYAL_RAYS),
-            Triple("wp_home_crimson_velvet", "Velours Sang & Bleu", imgLounge to WallpaperPattern.GLASS_AURORA),
+            Triple("wp_home_sapphire_velvet", "Velours Saphir & Ciel", imgLounge to WallpaperPattern.GLASS_AURORA),
             Triple("wp_home_gold_horizon", "Horizon Or Royal", imgHero to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_home_aurora_blue", "Aurore Saphir", null to WallpaperPattern.GLASS_AURORA),
             Triple("wp_home_prism_glass", "Prisme Cristallin", imgLounge to WallpaperPattern.ROYAL_RAYS),
@@ -505,7 +528,7 @@ object WallpaperCatalog {
             Triple("wp_live_regie_4k", "Régie Broadcast 4K", imgHero to WallpaperPattern.ARCADE_GRID),
             Triple("wp_live_prime_evening", "Prime Time Royal", imgLounge to WallpaperPattern.ROYAL_RAYS),
             Triple("wp_live_sat_link", "Liaison Satellite", imgWorld to WallpaperPattern.DIAMOND_ROYAL),
-            Triple("wp_live_crimson_on_air", "Plateau On-Air", imgLounge to WallpaperPattern.GLASS_AURORA),
+            Triple("wp_live_sky_on_air", "Plateau On-Air Azur", imgLounge to WallpaperPattern.GLASS_AURORA),
             Triple("wp_live_newsroom", "Newsroom Saphir", null to WallpaperPattern.WAVE_SPECTRUM),
             Triple("wp_live_bouquet_pro", "Bouquet Prestige", imgHero to WallpaperPattern.DIAMOND_ROYAL),
             Triple("wp_live_cable_master", "Master Câble TV", null to WallpaperPattern.ARCADE_GRID)
@@ -521,7 +544,7 @@ object WallpaperCatalog {
                     titleEn = title,
                     titleAr = title,
                     drawableRes = visual.first,
-                    gradientColors = if (idx % 2 == 0) gRoyalBase else gRoyalCrimson,
+                    gradientColors = if (idx % 2 == 0) gRoyalBase else gRoyalPurple,
                     pattern = visual.second
                 )
             )
@@ -531,12 +554,12 @@ object WallpaperCatalog {
         val cinemaThemes = listOf(
             Triple("wp_cinema_velvet_screen", "Grand Écran Velours", imgCinema to WallpaperPattern.CINEMA_CURTAIN),
             Triple("wp_cinema_premiere", "Soirée Avant-Première", imgCinema to WallpaperPattern.ROYAL_RAYS),
-            Triple("wp_cinema_oscar_gold", "Tapis Or & Sang", imgCinema to WallpaperPattern.DIAMOND_ROYAL),
-            Triple("wp_cinema_noir_cobalt", "Polar Cobalt", null to WallpaperPattern.CINEMA_CURTAIN),
+            Triple("wp_cinema_oscar_gold", "Tapis Or & Argent", imgCinema to WallpaperPattern.DIAMOND_ROYAL),
+            Triple("wp_cinema_midnight_cobalt", "Polar Cobalt", null to WallpaperPattern.CINEMA_CURTAIN),
             Triple("wp_series_drama_box", "Coffret Séries Royal", imgCinema to WallpaperPattern.GLASS_AURORA),
             Triple("wp_series_saga_night", "Nuit des Sagas", imgLounge to WallpaperPattern.CINEMA_CURTAIN),
             Triple("wp_cinema_imax_pro", "Salle IMAX Royale", imgHero to WallpaperPattern.ARENA_SPOTLIGHT),
-            Triple("wp_cinema_crimson_loge", "Loge Impériale", null to WallpaperPattern.GLASS_AURORA)
+            Triple("wp_cinema_imperial_loge", "Loge Impériale", null to WallpaperPattern.GLASS_AURORA)
         )
         cinemaThemes.forEachIndexed { idx, (id, title, visual) ->
             add(
@@ -549,7 +572,7 @@ object WallpaperCatalog {
                     titleEn = title,
                     titleAr = title,
                     drawableRes = visual.first,
-                    gradientColors = if (idx % 2 == 0) gRoyalCrimson else gRoyalGold,
+                    gradientColors = if (idx % 2 == 0) gRoyalPurple else gRoyalGold,
                     pattern = visual.second
                 )
             )
@@ -693,7 +716,7 @@ object WallpaperCatalog {
             return byId(style.name) ?: wallpapers.first()
         }
 
-        // Original per-rubric cinema automatic assignment
+        // Original per-rubric spectral live automatic assignment (every single screen gets its own unique wallpaper)
         return when (activeRubricKey) {
             "QURAN" -> byId("wp_quran_sanctuary") ?: wallpapers.first()
             "RAMADAN" -> byId("wp_ramadan_hilal") ?: wallpapers.first()
@@ -705,9 +728,20 @@ object WallpaperCatalog {
             "GAMES" -> byId("wp_games_arcade_royal") ?: wallpapers.first()
             "SPORT" -> byId(BackdropStyle.ROYAL_STADIUM.name) ?: wallpapers.first()
             "KIDS" -> byId(BackdropStyle.ROYAL_THEATER.name) ?: wallpapers.first()
-            "MOVIES", "SERIES", "REPLAY" -> byId(BackdropStyle.ROYAL_CINEMA.name) ?: wallpapers.first()
-            "LIVE_TV", "STORE", "SETTINGS", "QR_TRANSFER", "FAVORITES", "SEARCH" ->
-                byId(BackdropStyle.ROYAL_LOUNGE.name) ?: wallpapers.first()
+            "MOVIES" -> byId(BackdropStyle.ROYAL_CINEMA.name) ?: wallpapers.first()
+            "SERIES" -> (byId("wp_series_drama_box") ?: wallpapers.first()).copy(drawableRes = imgSeries)
+            "REPLAY" -> (byId("wp_replay_time_vault") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_cinema_royal_1797344424394)
+            "FAVORITES" -> (byId("wp_cinema_oscar_gold") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_lounge_royal_1797344426268)
+            "HISTORY" -> (byId("wp_replay_chrono_blue") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_hero_royal_1797342859077)
+            "LIVE_TV" -> byId(BackdropStyle.ROYAL_LOUNGE.name) ?: wallpapers.first()
+            "SEARCH" -> (byId("wp_live_regie_4k") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_sport_royal_1797342861535)
+            "SUBSCRIPTIONS" -> (byId("wp_live_sat_link") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_hero_royal_1797342859077)
+            "STORE" -> (byId("wp_home_crown_vault") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_lounge_royal_1797344426268)
+            "SETTINGS" -> (byId("wp_live_cable_master") ?: wallpapers.first()).copy(drawableRes = imgSeries)
+            "SUPPORT" -> (byId("wp_home_midnight_silk") ?: wallpapers.first()).copy(drawableRes = imgDocumentary)
+            "QR_TRANSFER" -> (byId("wp_live_newsroom") ?: wallpapers.first()).copy(drawableRes = imgAiNexus)
+            "ADMIN" -> (byId("wp_home_sovereign") ?: wallpapers.first()).copy(drawableRes = R.drawable.img_cinema_royal_1797344424394)
+            "AI_HUB" -> (byId("wp_home_aurora_blue") ?: wallpapers.first()).copy(drawableRes = imgAiNexus)
             else -> byId(BackdropStyle.AUTO_BY_RUBRIC.name) ?: wallpapers.first()
         }
     }

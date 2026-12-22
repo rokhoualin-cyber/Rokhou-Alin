@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -97,17 +99,19 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import com.example.ui.components.SportDirectArenaCard
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.SubtleGold
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -123,14 +127,23 @@ fun MoviesScreen(
     persistedCategories: List<CategoryEntity> = emptyList(),
     favorites: List<FavoriteEntity>,
     history: List<HistoryEntity>,
+    watchLaterKeys: Set<String> = emptySet(),
+    syncProgress: com.example.data.iptv.SyncProgress? = null,
+    mediaTranslationState: com.example.ai.AiLoadState<com.example.ai.AiMediaTranslation> = com.example.ai.AiLoadState.Idle,
+    onTranslateMedia: ((title: String, originalText: String, mediaType: String, category: String, targetLang: String) -> Unit)? = null,
+    onClearMediaTranslation: (() -> Unit)? = null,
     onPlayMovie: (VodEntity, Long?) -> Unit,
-    onToggleFavorite: (VodEntity) -> Unit
+    onToggleFavorite: (VodEntity) -> Unit,
+    onToggleWatchLater: (VodEntity) -> Unit = {},
+    onRetryVodSeries: (() -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     var search by remember { mutableStateOf("") }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    var selectedYear by remember { mutableStateOf<String?>(null) }
     var selectedSubId by remember { mutableStateOf<Long?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var watchLaterOnly by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(CatalogSort.RECENT) }
     var selectedMovie by remember { mutableStateOf<VodEntity?>(null) }
 
@@ -146,15 +159,26 @@ fun MoviesScreen(
             .filter { it.isNotBlank() }
         if (storedCats.isNotEmpty()) (storedCats + itemGenres).distinct() else itemGenres.distinct().sorted()
     }
+    val years = remember(movies, selectedSubId) {
+        movies
+            .filter { selectedSubId == null || it.subscriptionId == selectedSubId }
+            .map { it.year.trim() }
+            .filter { it.length == 4 && it.all { ch -> ch.isDigit() } }
+            .distinct()
+            .sortedDescending()
+            .take(15)
+    }
     val favIds = remember(favorites) { favorites.filter { it.mediaType == "VOD" }.map { it.itemId }.toSet() }
     val historyMap = remember(history) { history.filter { it.mediaType == "VOD" }.associateBy { it.itemId } }
 
-    val filtered = remember(movies, search, selectedGenre, selectedSubId, favoritesOnly, favIds, sort) {
+    val filtered = remember(movies, search, selectedGenre, selectedYear, selectedSubId, favoritesOnly, watchLaterOnly, watchLaterKeys, favIds, sort) {
         val base = movies.filter { m ->
             (search.isBlank() || m.title.contains(search, true) || m.genre.contains(search, true)) &&
                 (selectedGenre == null || m.genre == selectedGenre) &&
+                (selectedYear == null || m.year == selectedYear) &&
                 (selectedSubId == null || m.subscriptionId == selectedSubId) &&
-                (!favoritesOnly || favIds.contains(m.id))
+                (!favoritesOnly || favIds.contains(m.id)) &&
+                (!watchLaterOnly || watchLaterKeys.contains("VOD:${m.id}"))
         }
         when (sort) {
             CatalogSort.RECENT -> base.sortedByDescending { it.addedTimestamp }
@@ -163,7 +187,7 @@ fun MoviesScreen(
         }
     }
 
-    val hasActiveFilter = search.isNotBlank() || selectedGenre != null || selectedSubId != null || favoritesOnly
+    val hasActiveFilter = search.isNotBlank() || selectedGenre != null || selectedYear != null || selectedSubId != null || favoritesOnly || watchLaterOnly
     val spotlightMovie = remember(filtered, hasActiveFilter) {
         if (!hasActiveFilter && filtered.size > 1) filtered.firstOrNull() else null
     }
@@ -184,6 +208,45 @@ fun MoviesScreen(
                 title = strings.menuMovies,
                 subtitle = "${movies.size} film(s) • ${genres.size} genre(s)"
             )
+        }
+
+        if (syncProgress != null && syncProgress.vodError.isNotBlank()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth().testTag("movies_error_card")) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("خطأ في تحميل الأفلام (القنوات المباشرة لم تتأثر)", style = MaterialTheme.typography.titleSmall, color = SubtleGold)
+                            Text(syncProgress.vodError, style = MaterialTheme.typography.bodySmall, color = SilverText)
+                        }
+                        if (onRetryVodSeries != null) {
+                            TextButton(onClick = onRetryVodSeries, modifier = Modifier.testTag("movies_retry_vod_btn")) {
+                                Text("إعادة", color = SubtleGold, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (movies.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SmartProactiveStrip(
+                    message = com.example.ai.SmartPreferenceEngine.proactiveSectionHint("MOVIES", movies.size),
+                    buttonLabel = "اختر لي فيلم",
+                    onPick = {
+                        val pick = com.example.ai.SmartPreferenceEngine.pickBestNowMovie(movies, history, favIds)
+                        if (pick != null) {
+                            onClearMediaTranslation?.invoke()
+                            selectedMovie = pick
+                        }
+                    },
+                    modifier = Modifier.testTag("movies_smart_pick_btn")
+                )
+            }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -223,9 +286,9 @@ fun MoviesScreen(
                         label = { Text("Favoris") },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -236,6 +299,21 @@ fun MoviesScreen(
                         )
                     )
                 }
+                item {
+                    FilterChip(
+                        selected = watchLaterOnly,
+                        onClick = { watchLaterOnly = !watchLaterOnly },
+                        label = { Text("لاحقاً") },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
+                            labelColor = SilverText,
+                            selectedContainerColor = RoyalBluePrimary,
+                            selectedLabelColor = SilverCrisp
+                        ),
+                        modifier = Modifier.testTag("movies_watch_later_chip")
+                    )
+                }
                 items(CatalogSort.entries) { s ->
                     FilterChip(
                         selected = sort == s,
@@ -243,9 +321,9 @@ fun MoviesScreen(
                         label = { Text(s.label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -264,9 +342,9 @@ fun MoviesScreen(
                             label = { Text(sub.name) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -279,16 +357,30 @@ fun MoviesScreen(
                         label = { Text(g) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = selectedGenre == g,
                             borderColor = SilverBorder,
-                            selectedBorderColor = CrimsonGlow.copy(alpha = 0.65f)
+                            selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
+                        )
+                    )
+                }
+                items(years) { yr ->
+                    FilterChip(
+                        selected = selectedYear == yr,
+                        onClick = { selectedYear = if (selectedYear == yr) null else yr },
+                        label = { Text(yr) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
+                            labelColor = SilverText,
+                            selectedContainerColor = RoyalBluePrimary,
+                            selectedLabelColor = SilverCrisp
                         )
                     )
                 }
@@ -300,7 +392,7 @@ fun MoviesScreen(
                 val spotHist = historyMap[spotlightMovie.id]
                 var isSpotFocused by remember { mutableStateOf(false) }
                 Surface(
-                    color = CinemaObsidian,
+                    color = RoyalCanvas,
                     shape = RoundedCornerShape(26.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -309,9 +401,9 @@ fun MoviesScreen(
                         .border(
                             width = if (isSpotFocused) 2.dp else 1.2.dp,
                             brush = if (isSpotFocused) {
-                                Brush.linearGradient(listOf(SubtleGold, CrimsonGlow))
+                                Brush.linearGradient(listOf(SubtleGold, SkyBlueGlow))
                             } else {
-                                Brush.linearGradient(listOf(CrimsonGlow.copy(alpha = 0.72f), SubtleGold.copy(alpha = 0.42f)))
+                                Brush.linearGradient(listOf(SkyBlueGlow.copy(alpha = 0.72f), SubtleGold.copy(alpha = 0.42f)))
                             },
                             shape = RoundedCornerShape(26.dp)
                         )
@@ -339,9 +431,9 @@ fun MoviesScreen(
                                 .background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            CinemaNoir.copy(alpha = 0.94f),
-                                            CinemaObsidian.copy(alpha = 0.80f),
-                                            CinemaNoir.copy(alpha = 0.40f)
+                                            RoyalBlueDeep.copy(alpha = 0.94f),
+                                            RoyalCanvas.copy(alpha = 0.80f),
+                                            RoyalBlueDeep.copy(alpha = 0.40f)
                                         )
                                     )
                                 )
@@ -361,7 +453,7 @@ fun MoviesScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
+                                    Surface(color = RoyalBluePrimary, shape = RoundedCornerShape(50)) {
                                         Text(
                                             "À L'AFFICHE",
                                             style = MaterialTheme.typography.labelSmall,
@@ -372,7 +464,7 @@ fun MoviesScreen(
                                     }
                                     if (spotlightMovie.rating.isNotBlank()) {
                                         Surface(
-                                            color = CinemaSurface.copy(alpha = 0.9f),
+                                            color = RoyalSurface.copy(alpha = 0.9f),
                                             shape = RoundedCornerShape(50),
                                             border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.45f))
                                         ) {
@@ -406,7 +498,7 @@ fun MoviesScreen(
                                     Button(
                                         onClick = { onPlayMovie(spotlightMovie, spotHist?.positionMs ?: 0L) },
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                                     ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
@@ -483,7 +575,7 @@ fun MoviesScreen(
                 ) {
                     RoyalGlassCard {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.Movie, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(44.dp))
+                            Icon(Icons.Default.Movie, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(44.dp))
                             Text(
                                 text = if (selectedGenre != null) "Aucun film dans « $selectedGenre »" else "Aucun film disponible",
                                 color = SilverCrisp,
@@ -530,7 +622,7 @@ fun MoviesScreen(
         val hist = historyMap[movie.id]
         ModalBottomSheet(
             onDismissRequest = { selectedMovie = null },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -565,7 +657,7 @@ fun MoviesScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(CinemaNoir.copy(alpha = 0.30f), CinemaObsidian.copy(alpha = 0.96f))
+                                    listOf(RoyalBlueDeep.copy(alpha = 0.30f), RoyalCanvas.copy(alpha = 0.96f))
                                 )
                             )
                     )
@@ -593,7 +685,7 @@ fun MoviesScreen(
                             Text(movie.title, style = MaterialTheme.typography.titleLarge, color = SilverCrisp, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (movie.rating.isNotBlank()) {
-                                    Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
+                                    Surface(color = RoyalBluePrimary, shape = RoundedCornerShape(50)) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -605,12 +697,12 @@ fun MoviesScreen(
                                     }
                                 }
                                 if (movie.year.isNotBlank()) {
-                                    Surface(color = CinemaSurface, shape = RoundedCornerShape(50)) {
+                                    Surface(color = RoyalSurface, shape = RoundedCornerShape(50)) {
                                         Text(movie.year, style = MaterialTheme.typography.labelSmall, color = SilverText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                     }
                                 }
                                 if (movie.durationMinutes > 0) {
-                                    Surface(color = CinemaSurface, shape = RoundedCornerShape(50)) {
+                                    Surface(color = RoyalSurface, shape = RoundedCornerShape(50)) {
                                         Text("${movie.durationMinutes} min", style = MaterialTheme.typography.labelSmall, color = SilverText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                     }
                                 }
@@ -633,6 +725,21 @@ fun MoviesScreen(
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (onTranslateMedia != null) {
+                        AiMediaTranslationSection(
+                            state = mediaTranslationState,
+                            onTranslate = { lang ->
+                                onTranslateMedia(
+                                    movie.title,
+                                    movie.description,
+                                    "MOVIE",
+                                    movie.genre,
+                                    lang
+                                )
+                            },
+                            onClear = { onClearMediaTranslation?.invoke() }
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = {
@@ -640,7 +747,7 @@ fun MoviesScreen(
                                 onPlayMovie(movie, hist?.positionMs ?: 0L)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -657,6 +764,17 @@ fun MoviesScreen(
                                 if (favIds.contains(movie.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = "Favori",
                                 tint = if (favIds.contains(movie.id)) SubtleGold else SilverText
+                            )
+                        }
+                        val isSavedLater = watchLaterKeys.contains("VOD:${movie.id}")
+                        TextButton(
+                            onClick = { onToggleWatchLater(movie) },
+                            modifier = Modifier.testTag("movie_detail_watch_later_btn")
+                        ) {
+                            Text(
+                                if (isSavedLater) "✓ لاحقاً" else "+ لاحقاً",
+                                color = if (isSavedLater) SubtleGold else SilverText,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -676,16 +794,25 @@ fun SeriesScreen(
     episodes: List<EpisodeEntity>,
     favorites: List<FavoriteEntity>,
     history: List<HistoryEntity>,
+    watchLaterKeys: Set<String> = emptySet(),
+    syncProgress: com.example.data.iptv.SyncProgress? = null,
+    mediaTranslationState: com.example.ai.AiLoadState<com.example.ai.AiMediaTranslation> = com.example.ai.AiLoadState.Idle,
+    onTranslateMedia: ((title: String, originalText: String, mediaType: String, category: String, targetLang: String) -> Unit)? = null,
+    onClearMediaTranslation: (() -> Unit)? = null,
     onOpenSeries: (SeriesEntity) -> Unit,
     onCloseSeries: () -> Unit,
     onPlayEpisode: (SeriesEntity, EpisodeEntity) -> Unit,
-    onToggleFavorite: (SeriesEntity) -> Unit
+    onToggleFavorite: (SeriesEntity) -> Unit,
+    onToggleWatchLater: (SeriesEntity) -> Unit = {},
+    onRetryVodSeries: (() -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     var search by remember { mutableStateOf("") }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
+    var selectedYear by remember { mutableStateOf<String?>(null) }
     var selectedSubId by remember { mutableStateOf<Long?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var watchLaterOnly by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(CatalogSort.RECENT) }
 
     val genres = remember(series, persistedCategories, selectedSubId) {
@@ -700,13 +827,24 @@ fun SeriesScreen(
             .filter { it.isNotBlank() }
         if (storedCats.isNotEmpty()) (storedCats + itemGenres).distinct() else itemGenres.distinct().sorted()
     }
+    val years = remember(series, selectedSubId) {
+        series
+            .filter { selectedSubId == null || it.subscriptionId == selectedSubId }
+            .map { it.year.trim() }
+            .filter { it.length == 4 && it.all { ch -> ch.isDigit() } }
+            .distinct()
+            .sortedDescending()
+            .take(15)
+    }
     val favIds = remember(favorites) { favorites.filter { it.mediaType == "SERIES" }.map { it.itemId }.toSet() }
-    val filtered = remember(series, search, selectedGenre, selectedSubId, favoritesOnly, favIds, sort) {
+    val filtered = remember(series, search, selectedGenre, selectedYear, selectedSubId, favoritesOnly, watchLaterOnly, watchLaterKeys, favIds, sort) {
         val base = series.filter { s ->
             (search.isBlank() || s.title.contains(search, true) || s.genre.contains(search, true)) &&
                 (selectedGenre == null || s.genre == selectedGenre) &&
+                (selectedYear == null || s.year == selectedYear) &&
                 (selectedSubId == null || s.subscriptionId == selectedSubId) &&
-                (!favoritesOnly || favIds.contains(s.id))
+                (!favoritesOnly || favIds.contains(s.id)) &&
+                (!watchLaterOnly || watchLaterKeys.contains("SERIES:${s.id}"))
         }
         when (sort) {
             CatalogSort.RECENT -> base.sortedByDescending { it.lastModified }
@@ -715,7 +853,7 @@ fun SeriesScreen(
         }
     }
 
-    val hasActiveFilter = search.isNotBlank() || selectedGenre != null || selectedSubId != null || favoritesOnly
+    val hasActiveFilter = search.isNotBlank() || selectedGenre != null || selectedYear != null || selectedSubId != null || favoritesOnly || watchLaterOnly
     val spotlightSeries = remember(filtered, hasActiveFilter) {
         if (!hasActiveFilter && filtered.size > 1) filtered.firstOrNull() else null
     }
@@ -736,6 +874,45 @@ fun SeriesScreen(
                 title = strings.menuSeries,
                 subtitle = "${series.size} série(s) • ${genres.size} genre(s)"
             )
+        }
+
+        if (syncProgress != null && syncProgress.seriesError.isNotBlank()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth().testTag("series_error_card")) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("خطأ في تحميل المسلسلات (القنوات المباشرة لم تتأثر)", style = MaterialTheme.typography.titleSmall, color = SubtleGold)
+                            Text(syncProgress.seriesError, style = MaterialTheme.typography.bodySmall, color = SilverText)
+                        }
+                        if (onRetryVodSeries != null) {
+                            TextButton(onClick = onRetryVodSeries, modifier = Modifier.testTag("series_retry_vod_btn")) {
+                                Text("إعادة", color = SubtleGold, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (series.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SmartProactiveStrip(
+                    message = com.example.ai.SmartPreferenceEngine.proactiveSectionHint("SERIES", series.size),
+                    buttonLabel = "اختر لي مسلسل",
+                    onPick = {
+                        val pick = com.example.ai.SmartPreferenceEngine.pickBestNowSeries(series, history, favIds)
+                        if (pick != null) {
+                            onClearMediaTranslation?.invoke()
+                            onOpenSeries(pick)
+                        }
+                    },
+                    modifier = Modifier.testTag("series_smart_pick_btn")
+                )
+            }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -775,9 +952,9 @@ fun SeriesScreen(
                         label = { Text("Favoris") },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -788,6 +965,21 @@ fun SeriesScreen(
                         )
                     )
                 }
+                item {
+                    FilterChip(
+                        selected = watchLaterOnly,
+                        onClick = { watchLaterOnly = !watchLaterOnly },
+                        label = { Text("لاحقاً") },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
+                            labelColor = SilverText,
+                            selectedContainerColor = RoyalBluePrimary,
+                            selectedLabelColor = SilverCrisp
+                        ),
+                        modifier = Modifier.testTag("series_watch_later_chip")
+                    )
+                }
                 items(CatalogSort.entries) { s ->
                     FilterChip(
                         selected = sort == s,
@@ -795,9 +987,9 @@ fun SeriesScreen(
                         label = { Text(s.label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -816,9 +1008,9 @@ fun SeriesScreen(
                             label = { Text(sub.name) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -831,16 +1023,30 @@ fun SeriesScreen(
                         label = { Text(g) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = selectedGenre == g,
                             borderColor = SilverBorder,
-                            selectedBorderColor = CrimsonGlow.copy(alpha = 0.65f)
+                            selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
+                        )
+                    )
+                }
+                items(years) { yr ->
+                    FilterChip(
+                        selected = selectedYear == yr,
+                        onClick = { selectedYear = if (selectedYear == yr) null else yr },
+                        label = { Text(yr) },
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
+                            labelColor = SilverText,
+                            selectedContainerColor = RoyalBluePrimary,
+                            selectedLabelColor = SilverCrisp
                         )
                     )
                 }
@@ -851,7 +1057,7 @@ fun SeriesScreen(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 var isSpotFocused by remember { mutableStateOf(false) }
                 Surface(
-                    color = CinemaObsidian,
+                    color = RoyalCanvas,
                     shape = RoundedCornerShape(26.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -860,9 +1066,9 @@ fun SeriesScreen(
                         .border(
                             width = if (isSpotFocused) 2.dp else 1.2.dp,
                             brush = if (isSpotFocused) {
-                                Brush.linearGradient(listOf(SubtleGold, CrimsonGlow))
+                                Brush.linearGradient(listOf(SubtleGold, SkyBlueGlow))
                             } else {
-                                Brush.linearGradient(listOf(CrimsonGlow.copy(alpha = 0.72f), SubtleGold.copy(alpha = 0.42f)))
+                                Brush.linearGradient(listOf(SkyBlueGlow.copy(alpha = 0.72f), SubtleGold.copy(alpha = 0.42f)))
                             },
                             shape = RoundedCornerShape(26.dp)
                         )
@@ -890,9 +1096,9 @@ fun SeriesScreen(
                                 .background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            CinemaNoir.copy(alpha = 0.94f),
-                                            CinemaObsidian.copy(alpha = 0.78f),
-                                            CinemaNoir.copy(alpha = 0.42f)
+                                            RoyalBlueDeep.copy(alpha = 0.94f),
+                                            RoyalCanvas.copy(alpha = 0.78f),
+                                            RoyalBlueDeep.copy(alpha = 0.42f)
                                         )
                                     )
                                 )
@@ -903,7 +1109,7 @@ fun SeriesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
+                                Surface(color = RoyalBluePrimary, shape = RoundedCornerShape(50)) {
                                     Text(
                                         "SÉRIE À LA UNE",
                                         style = MaterialTheme.typography.labelSmall,
@@ -931,7 +1137,7 @@ fun SeriesScreen(
                                 Button(
                                     onClick = { onOpenSeries(spotlightSeries) },
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -1011,7 +1217,7 @@ fun SeriesScreen(
 
         ModalBottomSheet(
             onDismissRequest = onCloseSeries,
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -1049,24 +1255,52 @@ fun SeriesScreen(
                             Text(meta, style = MaterialTheme.typography.labelMedium, color = SubtleGold)
                         }
                     }
-                    IconButton(onClick = { onToggleFavorite(s) }) {
-                        Icon(
-                            if (favIds.contains(s.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favori",
-                            tint = if (favIds.contains(s.id)) SubtleGold else SilverText
-                        )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = { onToggleFavorite(s) }) {
+                            Icon(
+                                if (favIds.contains(s.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = "Favori",
+                                tint = if (favIds.contains(s.id)) SubtleGold else SilverText
+                            )
+                        }
+                        val isSavedLater = watchLaterKeys.contains("SERIES:${s.id}")
+                        TextButton(
+                            onClick = { onToggleWatchLater(s) },
+                            modifier = Modifier.testTag("series_detail_watch_later_btn")
+                        ) {
+                            Text(
+                                if (isSavedLater) "✓ لاحقاً" else "+ لاحقاً",
+                                color = if (isSavedLater) SubtleGold else SilverText,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                     }
                 }
                 if (s.summary.isNotBlank()) {
                     Text(s.summary, style = MaterialTheme.typography.bodyMedium, color = SilverText, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                if (onTranslateMedia != null) {
+                    AiMediaTranslationSection(
+                        state = mediaTranslationState,
+                        onTranslate = { lang ->
+                            onTranslateMedia(
+                                s.title,
+                                s.summary,
+                                "SERIES",
+                                s.genre,
+                                lang
+                            )
+                        },
+                        onClear = { onClearMediaTranslation?.invoke() }
+                    )
                 }
                 if (seasons.isNotEmpty()) {
                     val selectedIndex = seasons.indexOf(activeSeason).coerceAtLeast(0)
                     if (seasons.size <= 3) {
                         TabRow(
                             selectedTabIndex = selectedIndex,
-                            containerColor = CinemaObsidian,
-                            contentColor = CrimsonGlow
+                            containerColor = RoyalCanvas,
+                            contentColor = SkyBlueGlow
                         ) {
                             seasons.forEach { seasonNum ->
                                 Tab(
@@ -1079,8 +1313,8 @@ fun SeriesScreen(
                     } else {
                         ScrollableTabRow(
                             selectedTabIndex = selectedIndex,
-                            containerColor = CinemaObsidian,
-                            contentColor = CrimsonGlow,
+                            containerColor = RoyalCanvas,
+                            contentColor = SkyBlueGlow,
                             edgePadding = 0.dp
                         ) {
                             seasons.forEach { seasonNum ->
@@ -1108,7 +1342,7 @@ fun SeriesScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
+                                Surface(color = RoyalBluePrimary, shape = RoundedCornerShape(50)) {
                                     Text("E${ep.episodeNumber}", color = SubtleGold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1126,7 +1360,7 @@ fun SeriesScreen(
                                     onClick = { onPlayEpisode(s, ep) },
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = CrimsonDeep,
+                                        containerColor = RoyalBluePrimary,
                                         contentColor = SilverCrisp
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -1141,6 +1375,120 @@ fun SeriesScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartProactiveStrip(
+    message: String,
+    buttonLabel: String,
+    onPick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        RoyalBluePrimary.copy(alpha = 0.28f),
+                        RoyalPurple.copy(alpha = 0.22f)
+                    )
+                )
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(18.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelMedium,
+            color = SilverCrisp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Button(
+            onClick = onPick,
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(buttonLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun AiMediaTranslationSection(
+    state: com.example.ai.AiLoadState<com.example.ai.AiMediaTranslation>,
+    onTranslate: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Translate, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(16.dp))
+            Text("ترجمة وملخص ذكي:", style = MaterialTheme.typography.labelMedium, color = SkyBlueGlow, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            listOf("ar" to "AR", "fr" to "FR", "en" to "EN").forEach { (code, label) ->
+                TextButton(
+                    onClick = { onTranslate(code) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("ai_translate_lang_$code")
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = SilverCrisp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        when (state) {
+            is com.example.ai.AiLoadState.Idle -> Unit
+            is com.example.ai.AiLoadState.Loading -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = SkyBlueGlow)
+                    Text("جارٍ قراءة وترجمة المحتوى بالذكاء...", style = MaterialTheme.typography.labelSmall, color = SkyBlueGlow)
+                }
+            }
+            is com.example.ai.AiLoadState.Error -> {
+                Text(state.message, style = MaterialTheme.typography.labelSmall, color = SubtleGold)
+            }
+            is com.example.ai.AiLoadState.Success -> {
+                Surface(
+                    color = SkyBlueGlow.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                state.data.translatedTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = SkyBlueGlow,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (state.data.moodTag.isNotBlank()) {
+                                Text(state.data.moodTag, style = MaterialTheme.typography.labelSmall, color = SubtleGold, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Default.Clear, contentDescription = "إخفاء", tint = SilverMuted, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        if (state.data.translatedText.isNotBlank()) {
+                            Text(state.data.translatedText, style = MaterialTheme.typography.bodySmall, color = SilverCrisp)
+                        }
+                        if (state.data.whyWatch.isNotBlank()) {
+                            Text("✨ ${state.data.whyWatch}", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1228,9 +1576,9 @@ fun SportScreen(
                             label = { Text("Tout") },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -1242,9 +1590,9 @@ fun SportScreen(
                             label = { Text(cat) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -1257,7 +1605,7 @@ fun SportScreen(
             item {
                 RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(36.dp))
                         Text("Aucune chaîne sportive détectée dans vos abonnements actifs.", color = SilverCrisp)
                     }
                 }
@@ -1285,7 +1633,7 @@ fun SportScreen(
             items(displayed, key = { it.id }) { ch ->
                 RoyalGlassCard(onClick = { onPlayChannel(ch) }, modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = SkyBlueGlow)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(ch.name, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Text(ch.currentProgram.ifBlank { ch.category }, style = MaterialTheme.typography.bodyMedium, color = SilverText)
@@ -1350,9 +1698,9 @@ fun SportScreen(
                             label = { Text(league.label) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             ),
                             modifier = Modifier.testTag("sport_league_${league.key}")
@@ -1369,7 +1717,7 @@ fun SportScreen(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CircularProgressIndicator(color = CrimsonGlow, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(color = SkyBlueGlow, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("Chargement des rencontres en cours...", color = SilverText)
                 }
@@ -1377,7 +1725,7 @@ fun SportScreen(
         } else if (!matchesError.isNullOrBlank()) {
             item {
                 RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(matchesError, color = CrimsonGlow, style = MaterialTheme.typography.bodyMedium)
+                    Text(matchesError, color = SkyBlueGlow, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         } else if (sportMatches.isEmpty()) {
@@ -1394,7 +1742,7 @@ fun SportScreen(
             items(sportMatches, key = { "match_${it.id}" }) { match ->
                 RoyalGlassCard(
                     onClick = { selectedMatch = match },
-                    highlightCrimson = match.isLive,
+                    highlightAccent = match.isLive,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("sport_match_${match.id}")
@@ -1412,7 +1760,7 @@ fun SportScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Surface(
-                                color = if (match.isLive) CrimsonDeep else CinemaSurfaceElevated,
+                                color = if (match.isLive) RoyalBluePrimary else RoyalSurfaceElevated,
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
@@ -1469,7 +1817,7 @@ fun SportScreen(
     selectedMatch?.let { match ->
         ModalBottomSheet(
             onDismissRequest = { selectedMatch = null },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -1500,7 +1848,7 @@ fun SportScreen(
                                 onPlayChannel(ch)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -1579,7 +1927,7 @@ fun KidsScreen(
                     }
                     if (parentalLocked) {
                         Surface(
-                            color = CrimsonDeep,
+                            color = RoyalBluePrimary,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -1606,9 +1954,9 @@ fun KidsScreen(
                             label = { Text(label) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -1684,7 +2032,7 @@ fun KidsScreen(
             item {
                 RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.ChildCare, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Default.ChildCare, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(36.dp))
                         Text("Aucun programme Jeunesse trouvé dans vos abonnements actifs.", color = SilverCrisp)
                     }
                 }
@@ -1743,9 +2091,9 @@ fun ReplayScreen(
                             label = { Text("Toutes chaînes") },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -1757,9 +2105,9 @@ fun ReplayScreen(
                             label = { Text(chName) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverText,
-                                selectedContainerColor = CrimsonDeep,
+                                selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             )
                         )
@@ -1771,7 +2119,7 @@ fun ReplayScreen(
             item {
                 RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.History, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(34.dp))
+                        Icon(Icons.Default.History, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(34.dp))
                         Text(strings.noCatchupProvider, color = SilverCrisp)
                     }
                 }
@@ -1788,7 +2136,7 @@ fun ReplayScreen(
                                 Text(prog.description, style = MaterialTheme.typography.bodyMedium, color = SilverMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Lire Replay", tint = CrimsonGlow)
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Lire Replay", tint = SkyBlueGlow)
                     }
                 }
             }

@@ -39,11 +39,14 @@ import com.example.player.Media3Diagnostics
 import com.example.ui.components.RubricVisualSpec
 import com.example.ui.components.WallpaperCatalog
 import com.example.ui.components.resolveBackdropDrawable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import com.example.ui.screens.LiveTvScreen
 import com.example.ui.screens.MoviesScreen
 import com.example.ui.screens.QrTransferScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.theme.RokhouProTheme
+import com.example.ui.theme.RoyalBluePrimary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -683,6 +686,342 @@ class RokhouRepairsVerificationTest {
             )
         }
     }
+
+    @Test
+    fun new_subscription_saved_without_test_auto_activates_as_default_while_preserving_existing() = runBlocking {
+        val repo = SubscriptionRepository(context, db.dao())
+        val firstId = repo.saveSubscription(
+            name = "Premier Abonnement",
+            type = SubscriptionType.M3U,
+            serverUrl = "http://first.test/list.m3u",
+            verifyBeforeSave = false,
+            setDefault = true
+        )
+        val first = db.dao().getSubscriptionById(firstId)!!
+        assertTrue("First new subscription must auto-activate", first.isActive)
+        assertTrue("First new subscription must become default", first.isDefault)
+
+        val secondId = repo.saveSubscription(
+            name = "Deuxième Abonnement",
+            type = SubscriptionType.M3U,
+            serverUrl = "http://second.test/list.m3u",
+            verifyBeforeSave = false,
+            setDefault = true
+        )
+        val firstAfter = db.dao().getSubscriptionById(firstId)!!
+        val secondAfter = db.dao().getSubscriptionById(secondId)!!
+        assertTrue("Existing active subscription must stay active", firstAfter.isActive)
+        assertFalse("Previous default shifts when new subscription becomes default", firstAfter.isDefault)
+        assertTrue("Second new subscription must auto-activate", secondAfter.isActive)
+        assertTrue("Second new subscription must become default", secondAfter.isDefault)
+    }
+
+    @Test
+    fun all_24_app_destinations_are_preserved() {
+        assertEquals(27, AppDestination.entries.size)
+        val expected = setOf(
+            "HOME", "AI_HUB", "LIVE_TV", "MOVIES", "SERIES", "SPORT", "KIDS", "REPLAY",
+            "FAVORITES", "HISTORY", "SEARCH", "SUBSCRIPTIONS", "STORE",
+            "SETTINGS", "SUPPORT", "QR_TRANSFER", "ADMIN", "WORLD",
+            "DAILY_WORLD", "COUNTRIES", "RADIO", "QURAN", "RAMADAN",
+            "GAMES", "DOCUMENTARY", "APPS", "DIAGNOSTICS"
+        )
+        assertEquals(expected, AppDestination.entries.map { it.name }.toSet())
+    }
+
+    @Test
+    fun xtream_auth_recovers_from_ua_401_invisible_chars_boolean_auth_and_embedded_get_php_creds() = runBlocking {
+        val seenRequests = mutableListOf<Pair<String, String>>() // ua to query
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val ua = req.header("User-Agent").orEmpty()
+                seenRequests.add(ua to req.url.toString())
+                if (ua.startsWith("RokhouDigitalPro") || ua.startsWith("VLC")) {
+                    makeResponse(req, 401, """{"error":"ua_blocked"}""")
+                } else {
+                    makeResponse(
+                        req,
+                        200,
+                        """<br /><b>Notice</b>: php warning<br />{"user_info":{"auth":true,"status":"Active"}}""",
+                        "text/html; charset=utf-8"
+                    )
+                }
+            }
+            .build()
+        val xtream = XtreamClient(client)
+
+        val res = xtream.authenticate(
+            baseUrl = "http://panel.test:8080/get.php?username=u1&password=p1&type=m3u_plus\u200F",
+            user = "  \u200E\uFEFF  ",
+            pass = "\n\u200B"
+        )
+        assertTrue("Expected auth recovery on HTTP 401 UA fallback: ${res.serverMessage}", res.ok)
+        assertEquals(SubscriptionStatus.UNKNOWN_EXPIRY, res.status)
+        assertTrue("Expected initial UA attempt", seenRequests.any { it.first.startsWith("RokhouDigitalPro") })
+        assertTrue("Expected IPTVSmartersPro retry", seenRequests.any { it.first.startsWith("IPTVSmartersPro") })
+        val successUrl = seenRequests.last().second
+        assertTrue("Expected extracted username u1 in $successUrl", successUrl.contains("username=u1"))
+        assertTrue("Expected extracted password p1 in $successUrl", successUrl.contains("password=p1"))
+
+        val dirtyRes = xtream.authenticate(
+            baseUrl = "\u200Ehttp://panel.test:8080\u200F",
+            user = "\u200Ealice\uFEFF\n",
+            pass = " sec\u200Bret \r"
+        )
+        assertTrue(dirtyRes.ok)
+        val dirtyUrl = seenRequests.last().second
+        assertTrue("Expected sanitized username alice in $dirtyUrl", dirtyUrl.contains("username=alice"))
+        assertTrue("Expected sanitized password secret in $dirtyUrl", dirtyUrl.contains("password=secret"))
+        assertFalse(dirtyUrl.contains("%E2%80%8E"))
+        assertFalse(dirtyUrl.contains("%EF%BB%BF"))
+    }
+
+    @Test
+    fun m3u_streams_60000_channels_in_batches_without_truncation() = runBlocking {
+        val sb = StringBuilder(60_000 * 80)
+        sb.append("#EXTM3U\n")
+        for (i in 1..60_000) {
+            sb.append("#EXTINF:-1 group-title=\"Group ${i % 20}\",Channel $i\n")
+            sb.append("http://stream.test/live/$i.ts\n")
+            if (i == 100 || i == 25_000) {
+                sb.append("#EXTINF:-1,Broken Entry With Bad Line\n")
+                sb.append("NOT_A_VALID_URL\n")
+            }
+        }
+        val bytes = sb.toString().toByteArray(Charsets.UTF_8)
+        var batchedCount = 0
+        var lastProgress = 0
+        val counts = M3uParser().parseStreamChunked(
+            subId = 99L,
+            inputStream = bytes.inputStream(),
+            batchSize = 2000,
+            onProgress = { lastProgress = it }
+        ) { batch ->
+            batchedCount += batch.channels.size
+        }
+        assertEquals(60_000, counts.channelsCount)
+        assertEquals(60_000, batchedCount)
+        assertEquals(60_000, lastProgress)
+    }
+
+    @Test
+    fun save_subscription_deduplicates_repeated_save_of_same_source() = runBlocking {
+        val repo = SubscriptionRepository(context, db.dao())
+        val firstId = repo.saveSubscription(
+            name = "My Xtream",
+            type = SubscriptionType.XTREAM,
+            serverUrl = "http://dup.test:8080/",
+            username = "user1",
+            password = "pw1",
+            verifyBeforeSave = false,
+            setDefault = true
+        )
+        val secondId = repo.saveSubscription(
+            name = "My Xtream Updated",
+            type = SubscriptionType.XTREAM,
+            serverUrl = "http://dup.test:8080",
+            username = "user1",
+            password = "",
+            verifyBeforeSave = false,
+            setDefault = true
+        )
+        assertEquals("Repeated save must update existing row instead of duplicating", firstId, secondId)
+        assertEquals(1, db.dao().getAllSubscriptionsOnce().size)
+    }
+
+    @Test
+    fun stalker_forwards_handshake_cookies_and_retries_401_ua() = runBlocking {
+        var categoryCookieSeen = ""
+        val catUserAgents = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val ua = req.header("User-Agent").orEmpty()
+                when {
+                    url.contains("action=handshake") -> Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header("Content-Type", "application/json")
+                        .addHeader("Set-Cookie", "PHPSESSID=abc123; path=/")
+                        .body("""{"js":{"token":"tok-1"}}""".toResponseBody("application/json".toMediaType()))
+                        .build()
+
+                    url.contains("action=get_profile") -> makeResponse(
+                        req,
+                        200,
+                        """{"js":{"id":1,"status":0}}"""
+                    )
+
+                    url.contains("action=get_genres") -> {
+                        catUserAgents.add(ua)
+                        categoryCookieSeen = req.header("Cookie").orEmpty()
+                        if (catUserAgents.size == 1) {
+                            makeResponse(req, 401, """{"error":"ua_rejected"}""")
+                        } else {
+                            makeResponse(req, 200, """{"js":[{"id":"10","title":"Sport"}]}""")
+                        }
+                    }
+
+                    else -> makeResponse(req, 200, """{"js":[]}""")
+                }
+            }
+            .build()
+
+        val stalker = StalkerClient(client)
+        val handshake = stalker.handshakeAndProfile("http://portal.test/c/", "00:1A:79:11:22:33")
+        assertTrue("Expected handshake ok: ${handshake.message}", handshake.ok)
+        assertEquals("abc123", handshake.sessionCookies["PHPSESSID"])
+
+        val cats = stalker.fetchAllCategories(
+            portalUrl = "http://portal.test/c/",
+            mac = "00:1A:79:11:22:33",
+            token = handshake.token,
+            initialCookies = handshake.sessionCookies
+        )
+        assertTrue("Expected PHPSESSID forwarded in Cookie header: $categoryCookieSeen", categoryCookieSeen.contains("PHPSESSID=abc123"))
+        assertTrue("Expected UA retry after HTTP 401", catUserAgents.size >= 2)
+        assertEquals("Sport", cats.first["10"])
+    }
+
+    @Test
+    fun media3_retries_fallback_user_agent_and_stream_candidates_on_http_401() {
+        val cause = HttpDataSource.InvalidResponseCodeException(
+            401,
+            "Unauthorized",
+            null,
+            emptyMap(),
+            DataSpec(Uri.parse("http://tv.test/live/u/p/123.ts")),
+            ByteArray(0)
+        )
+        val err401 = PlaybackException("HTTP 401", cause, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+        assertTrue(Media3Diagnostics.shouldRetryWithFallbackUserAgent(err401))
+        assertTrue(Media3Diagnostics.shouldRetryWithStreamOrUserAgentFallback(err401))
+        assertTrue(com.example.player.PLAYER_FALLBACK_USER_AGENTS.first().startsWith("RokhouDigitalPro"))
+        assertTrue(com.example.player.PLAYER_FALLBACK_USER_AGENTS.any { it.startsWith("IPTVSmartersPro") })
+        val diag = Media3Diagnostics.formatPlayerErrorDiagnostic(err401)
+        assertTrue("Expected 401 in diagnostic: $diag", diag.contains("401"))
+    }
+
+    @Test
+    fun m3u_sync_full_uses_single_http_get_accepts_text_html_and_auto_activates() = runBlocking {
+        var getCount = 0
+        val playlistBody = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="bein1" group-title="Sport Royal",BeIN Sports 1 HD
+            http://tv.test/live/bein1.ts
+            #EXTINF:-1 group-title="Films",Movie Night
+            http://vod.test/movies/night.mp4
+        """.trimIndent()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            getCount++
+            makeResponse(chain.request(), 200, playlistBody, "text/html; charset=utf-8")
+        }.build()
+        val repo = SubscriptionRepository(
+            context = context,
+            dao = db.dao(),
+            m3uParser = M3uParser(http = http, appContext = context)
+        )
+        val subId = db.dao().insertSubscription(
+            SubscriptionEntity(
+                name = "SinglePass M3U",
+                type = SubscriptionType.M3U.name,
+                serverUrl = "http://panel.test/get.php?username=u1&password=p1&type=m3u_plus",
+                isActive = false,
+                isDefault = false
+            )
+        )
+        val res = repo.syncFull(subId)
+        assertTrue("Expected single-pass M3U sync success, got: ${res.exceptionOrNull()}", res.isSuccess)
+        assertEquals("M3U syncFull must download the playlist only once", 1, getCount)
+        val updated = db.dao().getSubscriptionById(subId)!!
+        assertTrue("Synced subscription with content must auto-activate", updated.isActive)
+        assertEquals(1, updated.channelsCount)
+        assertEquals(1, updated.moviesCount)
+        val activeChannels = db.dao().observeActiveChannels(true).first()
+        assertEquals(1, activeChannels.size)
+        assertEquals("BeIN Sports 1 HD", activeChannels.first().name)
+    }
+
+    @Test
+    fun xtream_sync_full_forwards_embedded_get_php_credentials_and_auto_activates() = runBlocking {
+        val seenMissingCreds = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val u = req.url.queryParameter("username")
+            val p = req.url.queryParameter("password")
+            if (u != "embuser" || p != "embpass") {
+                seenMissingCreds.add(req.url.toString())
+                return@addInterceptor makeResponse(req, 401, """{"user_info":{"auth":0}}""")
+            }
+            val action = req.url.queryParameter("action").orEmpty()
+            val body = when (action) {
+                "" -> """{"user_info":{"auth":1,"status":"Active","exp_date":null,"allowed_output_formats":["ts"]}}"""
+                "get_live_categories" -> """[{"category_id":"10","category_name":"News"}]"""
+                "get_live_streams" -> """[{"stream_id":101,"name":"Royal News","category_id":"10"}]"""
+                else -> "[]"
+            }
+            makeResponse(req, 200, body)
+        }.build()
+        val repo = SubscriptionRepository(
+            context = context,
+            dao = db.dao(),
+            xtreamClient = XtreamClient(http)
+        )
+        val subId = db.dao().insertSubscription(
+            SubscriptionEntity(
+                name = "Embedded Xtream",
+                type = SubscriptionType.XTREAM.name,
+                serverUrl = "http://panel.test:8080/get.php?username=embuser&password=embpass&type=m3u_plus",
+                username = "",
+                encryptedPassword = "",
+                isActive = false,
+                isDefault = false
+            )
+        )
+        val res = repo.syncFull(subId)
+        assertTrue("Expected embedded Xtream syncFull success, got: ${res.exceptionOrNull()}", res.isSuccess)
+        assertTrue("All Xtream calls must forward embedded creds, missing on: $seenMissingCreds", seenMissingCreds.isEmpty())
+        val updated = db.dao().getSubscriptionById(subId)!!
+        assertTrue("Synced Xtream subscription with content must auto-activate", updated.isActive)
+        assertEquals(1, updated.channelsCount)
+    }
+
+    @Test
+    fun stalker_handshake_falls_back_to_stalker_portal_endpoint_and_sanitizes_invisible_mac() = runBlocking {
+        val seenPaths = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val path = req.url.encodedPath
+            seenPaths.add(path)
+            if (path.contains("/stalker_portal/server/load.php")) {
+                val action = req.url.queryParameter("action").orEmpty()
+                val body = when (action) {
+                    "handshake" -> """{"js":{"token":"tok-fallback-99"}}"""
+                    "get_profile" -> """{"js":{"id":"7","status":1,"mac":"00:1A:79:11:22:33"}}"""
+                    else -> """{"js":[]}"""
+                }
+                makeResponse(req, 200, body)
+            } else {
+                makeResponse(req, 404, "Not Found", "text/plain")
+            }
+        }.build()
+        val client = StalkerClient(http)
+        val res = client.handshakeAndProfile(
+            portalUrl = "http://stb.test",
+            mac = "\u200B00:1A:79: 11:22:33\u00A0"
+        )
+        assertTrue("Expected Stalker fallback handshake to succeed, got: ${res.message}", res.ok)
+        assertEquals("tok-fallback-99", res.token)
+        assertTrue(
+            "Expected resolvedPortalUrl to use /stalker_portal/server/load.php, got: ${res.resolvedPortalUrl}",
+            res.resolvedPortalUrl.contains("/stalker_portal/server/load.php")
+        )
+        assertTrue("Expected fallback probing across endpoints: $seenPaths", seenPaths.size >= 2)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -787,5 +1126,32 @@ class RokhouRepairsUiVerificationTest {
         composeRule.onNodeWithText("Générer un nouveau QR").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertTrue(restarted)
+    }
+
+    @Test
+    fun luminous_royal_blue_theme_excludes_black_and_crimson_backgrounds() {
+        var primary = Color.Unspecified
+        var background = Color.Unspecified
+        var surface = Color.Unspecified
+        composeRule.setContent {
+            RokhouProTheme(isLightIvoryTheme = false) {
+                primary = MaterialTheme.colorScheme.primary
+                background = MaterialTheme.colorScheme.background
+                surface = MaterialTheme.colorScheme.surface
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(RoyalBluePrimary, primary)
+        val forbidden = setOf(
+            Color(0xFF000000),
+            Color(0xFF07080D),
+            Color(0xFF0D0F16),
+            Color(0xFFA50021),
+            Color(0xFF7A091F),
+            Color(0xFFC81336)
+        )
+        assertFalse("Background must not be black or dark red", forbidden.contains(background))
+        assertFalse("Surface must not be black or dark red", forbidden.contains(surface))
+        assertFalse("Primary must not be dark red or black", forbidden.contains(primary))
     }
 }

@@ -73,14 +73,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.prefs.BackdropStyle
@@ -102,6 +105,8 @@ import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueBright
+import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.SubtleGold
 import kotlinx.coroutines.delay
 
@@ -134,7 +139,8 @@ fun RoyalBackdropLayer(
     activeRubricKey: String,
     isLightTheme: Boolean,
     modifier: Modifier = Modifier,
-    selectedWallpaperId: String = BackdropStyle.AUTO_BY_RUBRIC.name
+    selectedWallpaperId: String = BackdropStyle.AUTO_BY_RUBRIC.name,
+    economyMode: Boolean = false
 ) {
     val activeSpec = remember(backdropStyle, selectedWallpaperId, activeRubricKey) {
         WallpaperCatalog.resolveForRubric(backdropStyle, selectedWallpaperId, activeRubricKey)
@@ -215,18 +221,20 @@ fun RoyalBackdropLayer(
                     )
                 )
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            RoyalGold.copy(alpha = 0.075f),
-                            Color.Transparent
+        if (!economyMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                RoyalGold.copy(alpha = 0.075f),
+                                Color.Transparent
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
     }
 }
 
@@ -499,89 +507,198 @@ fun WallpaperLibrarySheet(
 @Composable
 fun RokhouBrandHeader(
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    onLogoClick: (() -> Unit)? = null,
+    onOpenAi: (() -> Unit)? = null,
+    hasAiAlert: Boolean = false
 ) {
-    Surface(
-        color = CinemaSurface.copy(alpha = 0.84f),
-        shape = RoundedCornerShape(50),
-        modifier = modifier.border(
-            width = 1.dp,
-            brush = Brush.horizontalGradient(listOf(SubtleGold.copy(alpha = 0.45f), SilverBorder)),
-            shape = RoundedCornerShape(50)
-        )
-    ) {
-        RokhouRoyalLogo(
-            compact = compact,
-            showSubtitle = true,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-        )
-    }
+    RokhouRoyalLogo(
+        compact = compact,
+        showSubtitle = true,
+        onClick = onLogoClick,
+        onOpenAi = onOpenAi,
+        hasAiAlert = hasAiAlert,
+        modifier = modifier
+    )
 }
 
 @Composable
 fun RoyalIntroOverlay(
     visible: Boolean,
+    durationSec: Int = 10,
+    reduceEffects: Boolean = false,
     onFinish: () -> Unit
 ) {
-    val scale = remember { Animatable(0.86f) }
-    LaunchedEffect(visible) {
+    val safeDurationMs = (durationSec.coerceIn(3, 15)) * 1000L
+    val logoScale = remember { Animatable(0.76f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val progress = remember { Animatable(0f) }
+    val spinY = remember { Animatable(0f) }
+
+    LaunchedEffect(visible, safeDurationMs) {
         if (visible) {
-            scale.animateTo(1f, animationSpec = tween(700, easing = FastOutSlowInEasing))
-            delay(1100L)
+            logoAlpha.snapTo(0f)
+            logoScale.snapTo(0.78f)
+            progress.snapTo(0f)
+            spinY.snapTo(if (reduceEffects) 0f else -28f)
+
+            logoAlpha.animateTo(1f, animationSpec = tween(700, easing = FastOutSlowInEasing))
+            logoScale.animateTo(1f, animationSpec = tween(1100, easing = FastOutSlowInEasing))
+            if (!reduceEffects) {
+                spinY.animateTo(18f, animationSpec = tween((safeDurationMs * 0.45f).toInt(), easing = FastOutSlowInEasing))
+                spinY.animateTo(0f, animationSpec = tween((safeDurationMs * 0.40f).toInt(), easing = FastOutSlowInEasing))
+            }
+        }
+    }
+
+    LaunchedEffect(visible, safeDurationMs) {
+        if (visible) {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = safeDurationMs.toInt(), easing = androidx.compose.animation.core.LinearEasing)
+            )
             onFinish()
         }
     }
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(tween(400))
+        enter = fadeIn(tween(300)),
+        exit = fadeOut(tween(480, easing = FastOutSlowInEasing))
     ) {
+        val remainingSec = ((1f - progress.value) * (safeDurationMs / 1000f)).toInt().coerceAtLeast(0)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RoyalGradients.MainBackdrop)
-                .clickable { onFinish() }
+                .background(Color(0xFF030710))
+                .clickable(onClick = {})
                 .testTag("royal_intro_overlay"),
             contentAlignment = Alignment.Center
         ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_splash_luxury_3d_1797931299472),
+                contentDescription = "ROKHOU WORLD LAUNCHER",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(CrimsonRich.copy(alpha = 0.34f), Color.Transparent)
+                            colors = listOf(
+                                Color(0x331B1508),
+                                Color(0x99040812),
+                                Color(0xE002050B)
+                            )
                         )
                     )
             )
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.scale(scale.value)
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier
+                    .scale(logoScale.value)
+                    .graphicsLayer { alpha = logoAlpha.value }
+                    .padding(horizontal = 28.dp)
             ) {
-                RokhouGoldenCrownIcon(size = 42.dp)
-                Image(
-                    painter = painterResource(id = R.drawable.ic_rokhou_royal_1797342858333),
-                    contentDescription = "ROKHOU DIGITAL PRO",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(116.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, SubtleGold, CircleShape)
-                )
-                Text(
-                    text = "ROKHOU DIGITAL PRO",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = SubtleGold,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
-                    Text(
-                        text = "ROYAL BLOOD • N°3",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SilverCrisp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(168.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(168.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        RoyalGold.copy(alpha = 0.28f),
+                                        Color(0x18D4A84B),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_rokhou_3d_r_mark),
+                        contentDescription = "ROKHOU 3D Metallic R",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(126.dp)
+                            .graphicsLayer {
+                                rotationY = spinY.value
+                                cameraDistance = 12f * density
+                            }
                     )
                 }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "ROKHOU",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = SubtleGold,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 7.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "WORLD LAUNCHER",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF0DFB8),
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 6.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(2.dp)
+                        .background(Color(0x33D4AF37))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                            .height(2.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFFB38728), Color(0xFFFBF5B7), RoyalGold)
+                                )
+                            )
+                    )
+                }
+
+                Text(
+                    text = "GOLDEN EDITION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFCBB686),
+                    letterSpacing = 4.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            // Skip button (48dp touch target, TV remote focusable)
+            TextButton(
+                onClick = onFinish,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 24.dp, vertical = 28.dp)
+                    .border(1.dp, SubtleGold.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .padding(horizontal = 8.dp)
+                    .testTag("intro_skip_button")
+            ) {
+                Text(
+                    text = if (remainingSec > 0) "تخطي (${remainingSec}ث)" else "تخطي",
+                    color = SubtleGold,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
     }
@@ -591,10 +708,12 @@ fun RoyalIntroOverlay(
 fun RoyalGlassCard(
     modifier: Modifier = Modifier,
     highlightCrimson: Boolean = false,
+    highlightAccent: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable () -> Unit
 ) {
+    val isHighlighted = highlightCrimson || highlightAccent
     var isFocused by remember { mutableStateOf(false) }
     val borderBrush = Brush.linearGradient(
         listOf(RoyalGold.copy(alpha = if (isFocused) 0.90f else 0.24f), Color.Transparent)
@@ -605,13 +724,13 @@ fun RoyalGlassCard(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(
-                if (highlightCrimson) RoyalGradients.BloodAccentCard
+                if (isHighlighted) RoyalGradients.BloodAccentCard
                 else Brush.verticalGradient(
                     listOf(Color(0x66172B43), Color(0x33101F32), Color.Transparent)
                 )
             )
             .then(
-                if (isFocused || highlightCrimson) {
+                if (isFocused || isHighlighted) {
                     Modifier.border(if (isFocused) 1.35.dp else 0.75.dp, borderBrush, RoundedCornerShape(18.dp))
                 } else Modifier
             )

@@ -65,15 +65,14 @@ import com.example.ui.components.MediaPosterCard
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalSurface
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.SubtleGold
 
 enum class DocumentaryCategory(val label: String, val keywords: List<String>) {
@@ -192,9 +191,9 @@ fun DocumentaryScreen(
                         label = { Text(cat.label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -231,7 +230,7 @@ fun DocumentaryScreen(
                             Button(
                                 onClick = onOpenWorldDocs,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                             ) {
                                 Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -317,7 +316,7 @@ fun DocumentaryScreen(
     inspectTarget?.let { target ->
         ModalBottomSheet(
             onDismissRequest = { inspectTarget = null },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -330,7 +329,7 @@ fun DocumentaryScreen(
                 when (target) {
                     is DocumentaryInspectTarget.ChannelTarget -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = CrimsonGlow)
+                            Icon(Icons.Default.LiveTv, contentDescription = null, tint = SkyBlueGlow)
                             Text(target.ch.name, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                         }
                         Text(target.ch.category, style = MaterialTheme.typography.bodyMedium, color = SubtleGold)
@@ -343,7 +342,7 @@ fun DocumentaryScreen(
                                 onPlayChannel(target.ch)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -354,7 +353,7 @@ fun DocumentaryScreen(
 
                     is DocumentaryInspectTarget.MovieTarget -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.Movie, contentDescription = null, tint = CrimsonGlow)
+                            Icon(Icons.Default.Movie, contentDescription = null, tint = SkyBlueGlow)
                             Text(target.movie.title, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                         }
                         Text("${target.movie.genre} ${target.movie.year}".trim(), style = MaterialTheme.typography.bodyMedium, color = SubtleGold)
@@ -367,7 +366,7 @@ fun DocumentaryScreen(
                                 onPlayMovie(target.movie)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -378,7 +377,7 @@ fun DocumentaryScreen(
 
                     is DocumentaryInspectTarget.SeriesTarget -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Default.Tv, contentDescription = null, tint = CrimsonGlow)
+                            Icon(Icons.Default.Tv, contentDescription = null, tint = SkyBlueGlow)
                             Text(target.series.title, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                         }
                         Text("${target.series.genre} ${target.series.year}".trim(), style = MaterialTheme.typography.bodyMedium, color = SubtleGold)
@@ -391,7 +390,7 @@ fun DocumentaryScreen(
                                 onOpenSeries(target.series)
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)

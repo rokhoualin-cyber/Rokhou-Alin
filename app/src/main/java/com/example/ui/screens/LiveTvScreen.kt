@@ -1,10 +1,11 @@
 package com.example.ui.screens
 
 import android.view.ViewGroup
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,42 +18,42 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,14 +79,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.example.ai.AiLoadState
+import com.example.ai.AiMediaTranslation
+import com.example.ai.SmartPreferenceEngine
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
@@ -95,30 +98,25 @@ import com.example.i18n.LocalStrings
 import com.example.player.Media3Diagnostics
 import com.example.player.PLAYER_FALLBACK_USER_AGENTS
 import com.example.ui.components.RoyalGlassCard
-import com.example.ui.components.RubricIdentityBanner
-import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.CrimsonSoft
-import com.example.ui.theme.SilverBorder
+import com.example.ui.components.SpectralLivePulseDot
+import com.example.ui.components.orbitingGoldenFocusGlow
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
-import com.example.ui.theme.StatusEmerald
+import com.example.ui.theme.SkyBlueBright
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.SoftGold
 import com.example.ui.theme.SubtleGold
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class LiveQuickFilter(val label: String) {
-    ALL("Toutes"),
-    FAVORITES("Favoris"),
-    RECENTS("Récemment regardées")
-}
+private const val BOUQUET_ALL_KEY = "ALL"
 
 fun countryFlagAndLabel(rawCodeOrName: String): String {
     val clean = rawCodeOrName.trim().uppercase(Locale.ROOT)
@@ -145,6 +143,15 @@ fun countryFlagAndLabel(rawCodeOrName: String): String {
     }
 }
 
+/**
+ * ROKHOU SMART DIGITAL — Vertical-Channel Cinematic LIVE TV Screen.
+ *
+ * - VERTICAL scrollable channel list on BOTH Wide/TV AND Phone for effortless Up/Down zapping.
+ * - Orbiting glowing golden focus ring (`orbitingGoldenFocusGlow`) follows the focused item ONLY.
+ * - Currently playing/previewing channel is ALWAYS highlighted in light sky blue (`SkyBlueBright`).
+ * - Proactive Smart Auto-Pick ("اختر لي") & one-tap AI EPG Translation (AR/FR/EN).
+ * - Reduced borders everywhere for an open, fluid cinematic glass experience.
+ */
 @Composable
 fun LiveTvScreen(
     channels: List<ChannelEntity>,
@@ -155,104 +162,65 @@ fun LiveTvScreen(
     persistedCategories: List<CategoryEntity> = emptyList(),
     networkTimeoutSec: Int = 15,
     isFullscreenPlayerActive: Boolean = false,
+    preferredLangCode: String = "ar",
+    epgTranslationState: AiLoadState<AiMediaTranslation> = AiLoadState.Idle,
+    onTranslateEpg: ((channelName: String, programTitle: String, nextProgram: String, category: String, targetLang: String) -> Unit)? = null,
+    onClearEpgTranslation: (() -> Unit)? = null,
     onResolvePreviewTarget: (suspend (ChannelEntity) -> Pair<String, Map<String, String>>)? = null,
     onPlayFullscreen: (ChannelEntity) -> Unit,
     onToggleFavorite: (ChannelEntity) -> Unit,
     onGoSubscriptions: () -> Unit
 ) {
     val strings = LocalStrings.current
-    var search by remember { mutableStateOf("") }
-    var quickFilter by remember { mutableStateOf(LiveQuickFilter.ALL) }
-    var selectedCountry by remember { mutableStateOf<String?>(null) }
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var selectedBouquet by remember { mutableStateOf<String?>(null) }
-    var selectedSubId by remember { mutableStateOf<Long?>(null) }
+
+    val bouquets = remember(channels, persistedCategories) {
+        val stored = persistedCategories
+            .sortedBy { it.sortOrder }
+            .map { it.name.trim() }
+            .filter { it.isNotBlank() }
+        val fromChannels = channels
+            .flatMap { listOf(it.category.trim(), it.bouquet.trim()) }
+            .filter { it.isNotBlank() }
+        val realOnes = (stored + fromChannels).distinct()
+        listOf(BOUQUET_ALL_KEY) + realOnes
+    }
+
+    var selectedBouquet by remember { mutableStateOf(BOUQUET_ALL_KEY) }
+    val initialPreviewChannel = remember(channels, history) {
+        val lastLiveId = history.firstOrNull { it.mediaType == "LIVE" }?.itemId
+        channels.firstOrNull { it.id == lastLiveId } ?: channels.firstOrNull()
+    }
+    var previewChannel by remember { mutableStateOf<ChannelEntity?>(initialPreviewChannel) }
+    var infoChannel by remember { mutableStateOf<ChannelEntity?>(initialPreviewChannel) }
+
+    LaunchedEffect(channels) {
+        if (previewChannel == null && channels.isNotEmpty()) {
+            previewChannel = initialPreviewChannel
+        }
+        if (infoChannel == null && channels.isNotEmpty()) {
+            infoChannel = initialPreviewChannel
+        }
+    }
+
+    val bouquetChannels = remember(channels, selectedBouquet) {
+        if (selectedBouquet == BOUQUET_ALL_KEY) {
+            channels
+        } else {
+            channels.filter {
+                it.category.equals(selectedBouquet, ignoreCase = true) ||
+                    it.bouquet.equals(selectedBouquet, ignoreCase = true)
+            }
+        }
+    }
 
     val favIds = remember(favorites) {
         favorites.filter { it.mediaType == "LIVE" }.map { it.itemId }.toSet()
     }
-    val recentLiveIdsOrdered = remember(history) {
-        history.filter { it.mediaType == "LIVE" }.map { it.itemId }
-    }
-    val recentIdSet = remember(recentLiveIdsOrdered) { recentLiveIdsOrdered.toSet() }
-    val recentChannels = remember(channels, recentLiveIdsOrdered) {
-        val map = channels.associateBy { it.id }
-        recentLiveIdsOrdered.mapNotNull { map[it] }.take(10)
-    }
-
-    val countries = remember(channels) {
-        channels.mapNotNull { it.country.takeIf(String::isNotBlank) }.distinct().sorted()
-    }
-    val categories = remember(channels, persistedCategories, selectedCountry, selectedSubId) {
-        val itemCats = channels
-            .filter {
-                (selectedCountry == null || it.country == selectedCountry) &&
-                    (selectedSubId == null || it.subscriptionId == selectedSubId)
-            }
-            .map { it.category.trim() }
-            .filter { it.isNotBlank() }
-        val storedCats = persistedCategories
-            .filter { selectedSubId == null || it.subscriptionId == selectedSubId }
-            .sortedBy { it.sortOrder }
-            .map { it.name.trim() }
-            .filter { it.isNotBlank() }
-        if (storedCats.isNotEmpty() && selectedCountry == null) {
-            (storedCats + itemCats).distinct()
-        } else {
-            itemCats.distinct().sorted()
-        }
-    }
-    val bouquets = remember(channels, selectedCategory, selectedCountry) {
-        channels
-            .filter {
-                (selectedCountry == null || it.country == selectedCountry) &&
-                    (selectedCategory == null || it.category == selectedCategory)
-            }
-            .map { it.bouquet }
-            .filter { it.isNotBlank() && it != selectedCategory }
-            .distinct()
-            .sorted()
-    }
-
-    val filtered = remember(
-        channels, search, quickFilter, selectedCountry, selectedCategory,
-        selectedBouquet, selectedSubId, favIds, recentIdSet, recentLiveIdsOrdered
-    ) {
-        val matched = channels.filter { ch ->
-            (search.isBlank() ||
-                ch.name.contains(search, true) ||
-                ch.category.contains(search, true) ||
-                ch.bouquet.contains(search, true) ||
-                ch.currentProgram.contains(search, true)) &&
-                (selectedCountry == null || ch.country == selectedCountry) &&
-                (selectedCategory == null || ch.category == selectedCategory) &&
-                (selectedBouquet == null || ch.bouquet == selectedBouquet) &&
-                (selectedSubId == null || ch.subscriptionId == selectedSubId) &&
-                when (quickFilter) {
-                    LiveQuickFilter.ALL -> true
-                    LiveQuickFilter.FAVORITES -> favIds.contains(ch.id)
-                    LiveQuickFilter.RECENTS -> recentIdSet.contains(ch.id)
-                }
-        }
-        if (quickFilter == LiveQuickFilter.RECENTS) {
-            matched.sortedBy { recentLiveIdsOrdered.indexOf(it.id) }
-        } else {
-            matched
-        }
-    }
-
-    var selectedChannel by remember { mutableStateOf<ChannelEntity?>(channels.firstOrNull()) }
-    LaunchedEffect(filtered) {
-        if (selectedChannel == null || filtered.none { it.id == selectedChannel?.id }) {
-            selectedChannel = filtered.firstOrNull()
-        }
-    }
-
     val subNameById = remember(subscriptions) {
         subscriptions.associate { it.id to it.name }
     }
-    val channelEpg = remember(epgPrograms, selectedChannel) {
-        val ch = selectedChannel ?: return@remember emptyList()
+    val activeInfoEpg = remember(epgPrograms, infoChannel) {
+        val ch = infoChannel ?: return@remember emptyList()
         epgPrograms.filter {
             it.subscriptionId == ch.subscriptionId &&
                 (it.channelStreamId == ch.streamId ||
@@ -260,6 +228,28 @@ fun LiveTvScreen(
         }
     }
 
+    val bouquetListState = rememberLazyListState()
+    val verticalChannelListState = rememberLazyListState()
+
+    val triggerSmartPick = {
+        val pick = SmartPreferenceEngine.pickBestNowChannel(
+            channels = bouquetChannels.ifEmpty { channels },
+            history = history,
+            favIds = favIds
+        )
+        if (pick != null) {
+            onClearEpgTranslation?.invoke()
+            infoChannel = pick
+            previewChannel = pick
+        }
+    }
+
+    // Clear stale EPG translation when switching inspected channel
+    LaunchedEffect(infoChannel?.id) {
+        onClearEpgTranslation?.invoke()
+    }
+
+    // Empty library state
     if (channels.isEmpty() && persistedCategories.isEmpty()) {
         Column(
             modifier = Modifier
@@ -267,24 +257,28 @@ fun LiveTvScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            RubricIdentityBanner(
-                spec = RubricVisualSpec.LIVE_TV,
+            com.example.ui.components.RubricIdentityBanner(
+                spec = com.example.ui.components.RubricVisualSpec.LIVE_TV,
                 title = strings.menuLiveTv,
                 subtitle = strings.emptyHomeTitle
             )
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                RoyalGlassCard {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                RoyalGlassCard(highlightAccent = false) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(16.dp)
                     ) {
-                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = CrimsonGlow, modifier = Modifier.size(48.dp))
+                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = SoftGold, modifier = Modifier.size(48.dp))
                         Text(strings.emptyHomeTitle, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                         Text(strings.emptyHomeSubtitle, style = MaterialTheme.typography.bodyMedium, color = SilverText)
                         Button(
                             onClick = onGoSubscriptions,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Text(strings.addSubscription, fontWeight = FontWeight.Bold)
                         }
@@ -296,158 +290,396 @@ fun LiveTvScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isSplitLayout = maxWidth >= 640.dp
+        val isWideTv = maxWidth >= 680.dp
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top Royal Blood Rubric Banner
-            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                RubricIdentityBanner(
-                    spec = RubricVisualSpec.LIVE_TV,
-                    title = strings.menuLiveTv,
-                    subtitle = "${channels.size} chaîne(s) • ${countries.size} pays • ${categories.size} catégorie(s)"
-                )
-            }
-
-            if (isSplitLayout) {
-                // PARTIE GAUCHE: Explorateur rapide (pays, catégories, bouquets, favoris, recherche, chaînes)
-                // PARTIE DROITE: Moniteur Studio Royal Blood + contrôles + timeline EPG
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isWideTv) 20.dp else 12.dp, vertical = if (isWideTv) 10.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isWideTv) 10.dp else 8.dp)
+        ) {
+            // Minimal sleek LIVE TV top bar (extra end space so the top-end Smart AI pill never overlaps)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = if (isWideTv) 132.dp else 112.dp)
+                    .heightIn(min = 38.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LiveLeftExplorerPane(
-                        search = search,
-                        onSearchChange = { search = it },
-                        quickFilter = quickFilter,
-                        onQuickFilterChange = { quickFilter = it },
-                        recentChannels = recentChannels,
-                        countries = countries,
-                        selectedCountry = selectedCountry,
-                        onCountrySelect = { selectedCountry = it },
-                        categories = categories,
-                        selectedCategory = selectedCategory,
-                        onCategorySelect = { selectedCategory = it },
-                        bouquets = bouquets,
-                        selectedBouquet = selectedBouquet,
-                        onBouquetSelect = { selectedBouquet = it },
-                        subscriptions = subscriptions,
-                        selectedSubId = selectedSubId,
-                        onSubSelect = { selectedSubId = it },
-                        channels = filtered,
-                        selectedChannel = selectedChannel,
-                        favIds = favIds,
-                        epgPrograms = epgPrograms,
-                        onResetFilters = {
-                            search = ""
-                            quickFilter = LiveQuickFilter.ALL
-                            selectedCountry = null
-                            selectedCategory = null
-                            selectedBouquet = null
-                            selectedSubId = null
-                        },
-                        onSelectChannel = { selectedChannel = it },
-                        onToggleFavorite = onToggleFavorite,
-                        modifier = Modifier
-                            .weight(0.45f)
-                            .fillMaxHeight()
+                    SpectralLivePulseDot(size = 8.dp, color = SkyBlueBright)
+                    Text(
+                        text = "LIVE TV",
+                        style = if (isWideTv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                        color = SilverCrisp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-
-                    LiveTvIntegratedMonitorPane(
-                        channel = selectedChannel,
-                        subscriptionName = selectedChannel?.let { subNameById[it.subscriptionId] },
-                        channelEpg = channelEpg,
-                        isFavorite = selectedChannel?.let { favIds.contains(it.id) } == true,
-                        networkTimeoutSec = networkTimeoutSec,
-                        isFullscreenPlayerActive = isFullscreenPlayerActive,
-                        onResolvePreviewTarget = onResolvePreviewTarget,
-                        canPrev = filtered.indexOfFirst { it.id == selectedChannel?.id } > 0,
-                        canNext = filtered.indexOfFirst { it.id == selectedChannel?.id } in 0 until filtered.lastIndex,
-                        onPrev = {
-                            val idx = filtered.indexOfFirst { it.id == selectedChannel?.id }
-                            if (idx > 0) selectedChannel = filtered[idx - 1]
-                        },
-                        onNext = {
-                            val idx = filtered.indexOfFirst { it.id == selectedChannel?.id }
-                            if (idx >= 0 && idx + 1 < filtered.size) selectedChannel = filtered[idx + 1]
-                        },
-                        onToggleFavorite = { selectedChannel?.let(onToggleFavorite) },
-                        onFullscreen = { selectedChannel?.let(onPlayFullscreen) },
-                        modifier = Modifier
-                            .weight(0.55f)
-                            .fillMaxHeight()
+                    Text(
+                        text = "• ${channels.size} • ${(bouquets.size - 1).coerceAtLeast(0)} باقة",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SkyBlueGlow,
+                        maxLines = 1
                     )
                 }
-            } else {
-                // Compact portrait layout: Moniteur intégré + Explorateur complet dessous
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LiveTvIntegratedMonitorPane(
-                        channel = selectedChannel,
-                        subscriptionName = selectedChannel?.let { subNameById[it.subscriptionId] },
-                        channelEpg = channelEpg,
-                        isFavorite = selectedChannel?.let { favIds.contains(it.id) } == true,
-                        networkTimeoutSec = networkTimeoutSec,
-                        isFullscreenPlayerActive = isFullscreenPlayerActive,
-                        onResolvePreviewTarget = onResolvePreviewTarget,
-                        canPrev = filtered.indexOfFirst { it.id == selectedChannel?.id } > 0,
-                        canNext = filtered.indexOfFirst { it.id == selectedChannel?.id } in 0 until filtered.lastIndex,
-                        onPrev = {
-                            val idx = filtered.indexOfFirst { it.id == selectedChannel?.id }
-                            if (idx > 0) selectedChannel = filtered[idx - 1]
-                        },
-                        onNext = {
-                            val idx = filtered.indexOfFirst { it.id == selectedChannel?.id }
-                            if (idx >= 0 && idx + 1 < filtered.size) selectedChannel = filtered[idx + 1]
-                        },
-                        onToggleFavorite = { selectedChannel?.let(onToggleFavorite) },
-                        onFullscreen = { selectedChannel?.let(onPlayFullscreen) },
-                        compact = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                if (isWideTv) {
+                    TextButton(
+                        onClick = triggerSmartPick,
+                        modifier = Modifier.testTag("livetv_smart_pick_btn")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SoftGold, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("اختر لي قناة الآن", color = SoftGold, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
 
-                    LiveLeftExplorerPane(
-                        search = search,
-                        onSearchChange = { search = it },
-                        quickFilter = quickFilter,
-                        onQuickFilterChange = { quickFilter = it },
-                        recentChannels = recentChannels,
-                        countries = countries,
-                        selectedCountry = selectedCountry,
-                        onCountrySelect = { selectedCountry = it },
-                        categories = categories,
-                        selectedCategory = selectedCategory,
-                        onCategorySelect = { selectedCategory = it },
-                        bouquets = bouquets,
-                        selectedBouquet = selectedBouquet,
-                        onBouquetSelect = { selectedBouquet = it },
-                        subscriptions = subscriptions,
-                        selectedSubId = selectedSubId,
-                        onSubSelect = { selectedSubId = it },
-                        channels = filtered,
-                        selectedChannel = selectedChannel,
-                        favIds = favIds,
-                        epgPrograms = epgPrograms,
-                        onResetFilters = {
-                            search = ""
-                            quickFilter = LiveQuickFilter.ALL
-                            selectedCountry = null
-                            selectedCategory = null
-                            selectedBouquet = null
-                            selectedSubId = null
-                        },
-                        onSelectChannel = { selectedChannel = it },
-                        onToggleFavorite = onToggleFavorite,
+            if (isWideTv) {
+                // ====================== TV / WIDE LAYOUT (VERTICAL CHANNELS!) ======================
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left Stage: Compact Preview + Independent Channel Info & AI EPG Translator
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.54f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LiveMiniPreviewScreen(
+                            channel = previewChannel,
+                            subscriptionName = previewChannel?.let { subNameById[it.subscriptionId] },
+                            networkTimeoutSec = networkTimeoutSec,
+                            isFullscreenPlayerActive = isFullscreenPlayerActive,
+                            onResolvePreviewTarget = onResolvePreviewTarget,
+                            onExpandFullscreen = { previewChannel?.let(onPlayFullscreen) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .testTag("livetv_preview_screen")
+                        )
+
+                        LiveIndependentChannelInfoPanel(
+                            channel = infoChannel ?: previewChannel,
+                            isPreviewing = (infoChannel?.id == previewChannel?.id) && previewChannel != null,
+                            channelEpg = activeInfoEpg,
+                            isFavorite = (infoChannel ?: previewChannel)?.let { favIds.contains(it.id) } == true,
+                            preferredLangCode = preferredLangCode,
+                            epgTranslationState = epgTranslationState,
+                            onTranslateEpg = onTranslateEpg,
+                            onClearEpgTranslation = onClearEpgTranslation,
+                            onToggleFavorite = { (infoChannel ?: previewChannel)?.let(onToggleFavorite) },
+                            onPlayChannel = {
+                                val ch = infoChannel ?: previewChannel ?: return@LiveIndependentChannelInfoPanel
+                                previewChannel = ch
+                                onPlayFullscreen(ch)
+                            },
+                            onPreviewChannel = {
+                                val ch = infoChannel ?: return@LiveIndependentChannelInfoPanel
+                                previewChannel = ch
+                            },
+                            canPrev = bouquetChannels.indexOfFirst { it.id == infoChannel?.id } > 0,
+                            canNext = bouquetChannels.indexOfFirst { it.id == infoChannel?.id } in 0 until bouquetChannels.lastIndex,
+                            onPrev = {
+                                val idx = bouquetChannels.indexOfFirst { it.id == infoChannel?.id }
+                                if (idx > 0) infoChannel = bouquetChannels[idx - 1]
+                            },
+                            onNext = {
+                                val idx = bouquetChannels.indexOfFirst { it.id == infoChannel?.id }
+                                if (idx >= 0 && idx + 1 < bouquetChannels.size) infoChannel = bouquetChannels[idx + 1]
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("livetv_info_panel")
+                        )
+                    }
+
+                    // Right Stage: VERTICAL scrollable Channels list (effortless Up/Down remote zapping!)
+                    Column(
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xFF0A0F1F).copy(alpha = 0.52f))
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (selectedBouquet == BOUQUET_ALL_KEY) "جميع القنوات" else selectedBouquet,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SilverCrisp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${bouquetChannels.size} قناة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SkyBlueGlow
+                            )
+                        }
+
+                        if (bouquetChannels.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "لا توجد قنوات في باقة «$selectedBouquet»",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SilverText
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = verticalChannelListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("livetv_channels_column"),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                contentPadding = PaddingValues(bottom = 8.dp)
+                            ) {
+                                itemsIndexed(bouquetChannels, key = { _, ch -> "tvch_${ch.id}" }) { idx, ch ->
+                                    VerticalChannelRow(
+                                        channel = ch,
+                                        isPlaying = previewChannel?.id == ch.id,
+                                        isFavorite = favIds.contains(ch.id),
+                                        onFocus = { infoChannel = ch },
+                                        onClick = {
+                                            infoChannel = ch
+                                            previewChannel = ch
+                                        },
+                                        onPlayFullscreen = {
+                                            infoChannel = ch
+                                            previewChannel = ch
+                                            onPlayFullscreen(ch)
+                                        },
+                                        onToggleFavorite = { onToggleFavorite(ch) },
+                                        showDivider = idx < bouquetChannels.lastIndex,
+                                        modifier = Modifier.testTag("livetv_channel_${ch.streamId}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Borderless floating horizontal Bouquets strip (NO static outer gold frame!)
+                BouquetsHorizontalStrip(
+                    bouquets = bouquets,
+                    selectedBouquet = selectedBouquet,
+                    listState = bouquetListState,
+                    onSelectBouquet = { bq ->
+                        selectedBouquet = bq
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("livetv_golden_ribbon")
+                )
+            } else {
+                // ====================== PHONE / COMPACT LAYOUT (VERTICAL CHANNELS!) ======================
+                LiveMiniPreviewScreen(
+                    channel = previewChannel,
+                    subscriptionName = previewChannel?.let { subNameById[it.subscriptionId] },
+                    networkTimeoutSec = networkTimeoutSec,
+                    isFullscreenPlayerActive = isFullscreenPlayerActive,
+                    onResolvePreviewTarget = onResolvePreviewTarget,
+                    onExpandFullscreen = { previewChannel?.let(onPlayFullscreen) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 186.dp)
+                        .testTag("livetv_preview_screen")
+                )
+
+                LivePhoneCompactInfoBar(
+                    channel = previewChannel ?: infoChannel,
+                    channelEpg = activeInfoEpg,
+                    isFavorite = (previewChannel ?: infoChannel)?.let { favIds.contains(it.id) } == true,
+                    preferredLangCode = preferredLangCode,
+                    epgTranslationState = epgTranslationState,
+                    onTranslateEpg = onTranslateEpg,
+                    onClearEpgTranslation = onClearEpgTranslation,
+                    onToggleFavorite = { (previewChannel ?: infoChannel)?.let(onToggleFavorite) },
+                    onPlayFullscreen = { (previewChannel ?: infoChannel)?.let(onPlayFullscreen) },
+                    canPrev = bouquetChannels.indexOfFirst { it.id == (previewChannel ?: infoChannel)?.id } > 0,
+                    canNext = bouquetChannels.indexOfFirst { it.id == (previewChannel ?: infoChannel)?.id } in 0 until bouquetChannels.lastIndex,
+                    onPrev = {
+                        val activeId = (previewChannel ?: infoChannel)?.id
+                        val idx = bouquetChannels.indexOfFirst { it.id == activeId }
+                        if (idx > 0) {
+                            val ch = bouquetChannels[idx - 1]
+                            infoChannel = ch
+                            previewChannel = ch
+                        }
+                    },
+                    onNext = {
+                        val activeId = (previewChannel ?: infoChannel)?.id
+                        val idx = bouquetChannels.indexOfFirst { it.id == activeId }
+                        if (idx >= 0 && idx + 1 < bouquetChannels.size) {
+                            val ch = bouquetChannels[idx + 1]
+                            infoChannel = ch
+                            previewChannel = ch
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("livetv_info_panel")
+                )
+
+                BouquetsHorizontalStrip(
+                    bouquets = bouquets,
+                    selectedBouquet = selectedBouquet,
+                    listState = bouquetListState,
+                    compact = true,
+                    onSelectBouquet = { bq -> selectedBouquet = bq },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("livetv_golden_ribbon")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedBouquet == BOUQUET_ALL_KEY) "جميع القنوات (${bouquetChannels.size})" else "$selectedBouquet (${bouquetChannels.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SilverCrisp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = triggerSmartPick,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("livetv_smart_pick_btn")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SoftGold, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("اختر لي", style = MaterialTheme.typography.labelMedium, color = SoftGold, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (bouquetChannels.isEmpty()) {
+                    Box(
+                        modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "لا توجد قنوات متاحة في باقة «$selectedBouquet»",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SilverText
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = verticalChannelListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("livetv_phone_channels_list"),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        itemsIndexed(bouquetChannels, key = { _, ch -> "pch_${ch.id}" }) { idx, ch ->
+                            VerticalChannelRow(
+                                channel = ch,
+                                isPlaying = previewChannel?.id == ch.id,
+                                isFavorite = favIds.contains(ch.id),
+                                onFocus = { infoChannel = ch },
+                                onClick = {
+                                    infoChannel = ch
+                                    previewChannel = ch
+                                },
+                                onPlayFullscreen = {
+                                    infoChannel = ch
+                                    previewChannel = ch
+                                    onPlayFullscreen(ch)
+                                },
+                                onToggleFavorite = { onToggleFavorite(ch) },
+                                showDivider = idx < bouquetChannels.lastIndex,
+                                modifier = Modifier.testTag("livetv_channel_${ch.streamId}")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BouquetsHorizontalStrip(
+    bouquets: List<String>,
+    selectedBouquet: String,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    compact: Boolean = false,
+    onSelectBouquet: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0A0F1F).copy(alpha = 0.68f))
+            .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 6.dp)
+    ) {
+        LazyRow(
+            state = listState,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("livetv_bouquets_row")
+        ) {
+            itemsIndexed(bouquets, key = { _, b -> "bq_$b" }) { _, bouquetName ->
+                var isFocused by remember { mutableStateOf(false) }
+                val isSelected = bouquetName == selectedBouquet
+                val textColor by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> SkyBlueBright
+                        isFocused -> SoftGold
+                        else -> SilverCrisp.copy(alpha = 0.86f)
+                    },
+                    animationSpec = tween(150),
+                    label = "bq_col"
+                )
+                val shape = RoundedCornerShape(12.dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(shape)
+                        .background(if (isSelected) SkyBlueBright.copy(alpha = 0.20f) else Color.Transparent)
+                        .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 12.dp, strokeWidth = 2.4.dp)
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .focusable()
+                        .clickable { onSelectBouquet(bouquetName) }
+                        .padding(horizontal = if (compact) 12.dp else 15.dp, vertical = if (compact) 8.dp else 10.dp)
+                        .testTag("livetv_bouquet_${bouquetName}")
+                ) {
+                    Text(
+                        text = bouquetName,
+                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected || isFocused) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -456,477 +688,286 @@ fun LiveTvScreen(
 }
 
 @Composable
-private fun LiveLeftExplorerPane(
-    search: String,
-    onSearchChange: (String) -> Unit,
-    quickFilter: LiveQuickFilter,
-    onQuickFilterChange: (LiveQuickFilter) -> Unit,
-    recentChannels: List<ChannelEntity>,
-    countries: List<String>,
-    selectedCountry: String?,
-    onCountrySelect: (String?) -> Unit,
-    categories: List<String>,
-    selectedCategory: String?,
-    onCategorySelect: (String?) -> Unit,
-    bouquets: List<String>,
-    selectedBouquet: String?,
-    onBouquetSelect: (String?) -> Unit,
-    subscriptions: List<SubscriptionEntity>,
-    selectedSubId: Long?,
-    onSubSelect: (Long?) -> Unit,
-    channels: List<ChannelEntity>,
-    selectedChannel: ChannelEntity?,
-    favIds: Set<String>,
-    epgPrograms: List<EpgProgramEntity>,
-    onResetFilters: () -> Unit,
-    onSelectChannel: (ChannelEntity) -> Unit,
-    onToggleFavorite: (ChannelEntity) -> Unit,
+private fun VerticalChannelRow(
+    channel: ChannelEntity,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    onPlayFullscreen: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    showDivider: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val qualityBadge = remember(channel.name) { SmartPreferenceEngine.detectQualityBadge(channel.name) }
+    val rowShape = RoundedCornerShape(14.dp)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clip(rowShape)
+                .background(
+                    when {
+                        isPlaying -> SkyBlueBright.copy(alpha = 0.18f)
+                        else -> Color(0xFF0A1020).copy(alpha = 0.28f)
+                    }
+                )
+                .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 14.dp, strokeWidth = 2.5.dp)
+                .onFocusChanged { fs ->
+                    isFocused = fs.isFocused
+                    if (fs.isFocused) onFocus()
+                }
+                .focusable()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(RoyalCanvas.copy(alpha = 0.8f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (channel.logoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = channel.logoUrl,
+                        contentDescription = channel.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(3.dp)
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.LiveTv,
+                        contentDescription = null,
+                        tint = if (isPlaying) SkyBlueBright else SilverMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (isPlaying) {
+                        SpectralLivePulseDot(size = 7.dp, color = SkyBlueBright)
+                    }
+                    Text(
+                        text = channel.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isPlaying || isFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        color = when {
+                            isPlaying -> SkyBlueBright
+                            isFocused -> SoftGold
+                            else -> SilverCrisp
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (qualityBadge != null) {
+                        Text(
+                            text = qualityBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isPlaying) SkyBlueBright else SoftGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Text(
+                    text = channel.currentProgram.ifBlank { channel.category.ifBlank { channel.bouquet.ifBlank { "بث مباشر" } } },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isPlaying) SkyBlueGlow else SilverText.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favori",
+                    tint = if (isFavorite) SubtleGold else SilverMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(onClick = onPlayFullscreen) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "تشغيل ملء الشاشة",
+                    tint = if (isPlaying) SkyBlueBright else SilverCrisp
+                )
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.06f),
+                thickness = 0.8.dp,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LivePhoneCompactInfoBar(
+    channel: ChannelEntity?,
+    channelEpg: List<EpgProgramEntity>,
+    isFavorite: Boolean,
+    preferredLangCode: String = "ar",
+    epgTranslationState: AiLoadState<AiMediaTranslation>,
+    onTranslateEpg: ((String, String, String, String, String) -> Unit)?,
+    onClearEpgTranslation: (() -> Unit)?,
+    onToggleFavorite: () -> Unit,
+    onPlayFullscreen: () -> Unit,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
-    val hasActiveFilter = search.isNotBlank() ||
-        quickFilter != LiveQuickFilter.ALL ||
-        selectedCountry != null ||
-        selectedCategory != null ||
-        selectedBouquet != null ||
-        selectedSubId != null
-    val nowEpochSec = remember(channels.size, epgPrograms.size) { System.currentTimeMillis() / 1000L }
-    val activeEpgProgressByChannel = remember(epgPrograms, nowEpochSec) {
-        val map = mutableMapOf<String, Float>()
-        for (prog in epgPrograms) {
-            if (prog.endEpochSeconds > prog.startEpochSeconds &&
-                nowEpochSec in prog.startEpochSeconds..prog.endEpochSeconds
-            ) {
-                val frac = (nowEpochSec - prog.startEpochSeconds).toFloat() /
-                    (prog.endEpochSeconds - prog.startEpochSeconds).toFloat()
-                val key = "${prog.subscriptionId}_${prog.channelStreamId}"
-                map[key] = frac.coerceIn(0.05f, 1f)
-            }
-        }
-        map
+    val nowEpochSec = remember(channel?.id, channelEpg) { System.currentTimeMillis() / 1000L }
+    val activeEpgTitle = remember(channelEpg, nowEpochSec, channel?.currentProgram) {
+        channelEpg.firstOrNull {
+            it.endEpochSeconds > it.startEpochSeconds &&
+                nowEpochSec in it.startEpochSeconds..it.endEpochSeconds
+        }?.title ?: channel?.currentProgram.orEmpty()
     }
 
     Column(
-        modifier = modifier.testTag("livetv_left_pane"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0A1020).copy(alpha = 0.56f))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        // Recherche rapide des chaînes
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearchChange,
-            placeholder = { Text("Recherche rapide des chaînes...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
-            trailingIcon = {
-                if (search.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Effacer", tint = SilverText)
-                    }
-                }
-            },
-            shape = RoundedCornerShape(50),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("livetv_search_input")
-        )
-
-        // Barre de synthèse & réinitialisation rapide
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            SpectralLivePulseDot(size = 7.dp, color = SkyBlueBright)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = channel?.name ?: "اختر قناة",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SkyBlueBright,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (activeEpgTitle.isNotBlank()) {
+                    Text(
+                        text = activeEpgTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SilverText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (onTranslateEpg != null && channel != null) {
+                IconButton(
+                    onClick = {
+                        onTranslateEpg(
+                            channel.name,
+                            activeEpgTitle.ifBlank { channel.name },
+                            channel.nextProgram,
+                            channel.category,
+                            preferredLangCode
+                        )
+                    },
+                    modifier = Modifier.testTag("livetv_translate_epg_btn")
+                ) {
+                    Icon(Icons.Default.Translate, contentDescription = "ترجمة البرنامج بالذكاء", tint = SkyBlueGlow, modifier = Modifier.size(19.dp))
+                }
+            }
+            IconButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.testTag("livetv_prev_channel")) {
+                Icon(Icons.Default.SkipPrevious, contentDescription = "القناة السابقة", tint = SilverCrisp, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag("livetv_next_channel")) {
+                Icon(Icons.Default.SkipNext, contentDescription = "القناة التالية", tint = SilverCrisp, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favori",
+                    tint = if (isFavorite) SubtleGold else SilverMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(
+                onClick = onPlayFullscreen,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(RoyalBluePrimary.copy(alpha = 0.9f))
+                    .testTag("livetv_fullscreen_button")
+            ) {
+                Icon(Icons.Default.Fullscreen, contentDescription = "تشغيل ملء الشاشة", tint = SoftGold, modifier = Modifier.size(20.dp))
+            }
+        }
+        AiEpgTranslationBanner(
+            state = epgTranslationState,
+            onDismiss = { onClearEpgTranslation?.invoke() }
+        )
+    }
+}
+
+@Composable
+private fun AiEpgTranslationBanner(
+    state: AiLoadState<AiMediaTranslation>,
+    onDismiss: () -> Unit
+) {
+    when (state) {
+        is AiLoadState.Idle -> Unit
+        is AiLoadState.Loading -> {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                Surface(
-                    color = CrimsonDeep.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, CrimsonGlow.copy(alpha = 0.45f))
-                ) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = SkyBlueBright)
+                Text("جارٍ الترجمة الذكية...", style = MaterialTheme.typography.labelSmall, color = SkyBlueGlow)
+            }
+        }
+        is AiLoadState.Error -> {
+            Text(state.message, style = MaterialTheme.typography.labelSmall, color = SoftGold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+        is AiLoadState.Success -> {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SkyBlueBright.copy(alpha = 0.14f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Default.Translate, contentDescription = null, tint = SkyBlueBright, modifier = Modifier.size(15.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "${channels.size} chaîne(s)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SilverCrisp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        text = state.data.translatedTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SkyBlueBright,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-                if (favIds.isNotEmpty()) {
-                    Text(
-                        text = "• ${favIds.size} favori(s)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SubtleGold
-                    )
-                }
-            }
-            if (hasActiveFilter) {
-                TextButton(
-                    onClick = onResetFilters,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                ) {
-                    Icon(Icons.Default.Clear, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Réinitialiser", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
-                }
-            }
-        }
-
-        // Favoris & Chaînes récemment regardées
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(LiveQuickFilter.entries) { filter ->
-                FilterChip(
-                    selected = quickFilter == filter,
-                    onClick = { onQuickFilterChange(filter) },
-                    leadingIcon = when (filter) {
-                        LiveQuickFilter.FAVORITES -> ({ Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp)) })
-                        LiveQuickFilter.RECENTS -> ({ Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp)) })
-                        else -> ({ Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(16.dp)) })
-                    },
-                    label = { Text(filter.label) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
-                        labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
-                        selectedLabelColor = SilverCrisp
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = quickFilter == filter,
-                        borderColor = SilverBorder,
-                        selectedBorderColor = SubtleGold.copy(alpha = 0.75f)
-                    ),
-                    modifier = Modifier.testTag("livetv_filter_${filter.name}")
-                )
-            }
-        }
-
-        // Quick recently watched channel strip
-        if (recentChannels.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(recentChannels, key = { "recent_${it.id}" }) { rch ->
-                    var isFocused by remember { mutableStateOf(false) }
-                    val isSelected = selectedChannel?.id == rch.id
-                    Surface(
-                        color = if (isSelected) CrimsonDeep else CinemaSurface.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .border(
-                                if (isFocused) 1.5.dp else 1.dp,
-                                when {
-                                    isFocused -> SubtleGold
-                                    isSelected -> CrimsonGlow
-                                    else -> SilverBorder
-                                },
-                                RoundedCornerShape(50)
-                            )
-                            .onFocusChanged { isFocused = it.isFocused }
-                            .clickable { onSelectChannel(rch) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(Icons.Default.History, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(14.dp))
-                            Text(rch.name, style = MaterialTheme.typography.labelSmall, color = SilverCrisp, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Liste des pays avec leurs drapeaux
-        if (countries.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = selectedCountry == null,
-                        onClick = { onCountrySelect(null) },
-                        label = { Text("\uD83C\uDF0D Tous les pays") },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
-                            labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
-                            selectedLabelColor = SilverCrisp
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedCountry == null,
-                            borderColor = SilverBorder,
-                            selectedBorderColor = SubtleGold.copy(alpha = 0.70f)
-                        ),
-                        modifier = Modifier.testTag("livetv_country_ALL")
-                    )
-                }
-                items(countries) { code ->
-                    FilterChip(
-                        selected = selectedCountry == code,
-                        onClick = { onCountrySelect(if (selectedCountry == code) null else code) },
-                        label = { Text(countryFlagAndLabel(code)) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
-                            labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
-                            selectedLabelColor = SilverCrisp
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedCountry == code,
-                            borderColor = SilverBorder,
-                            selectedBorderColor = SubtleGold.copy(alpha = 0.70f)
-                        ),
-                        modifier = Modifier.testTag("livetv_country_$code")
-                    )
-                }
-            }
-        }
-
-        // Catégories & Bouquets & Abonnements
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                FilterChip(
-                    selected = selectedCategory == null && selectedBouquet == null,
-                    onClick = {
-                        onCategorySelect(null)
-                        onBouquetSelect(null)
-                    },
-                    label = { Text(strings.allCategories) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
-                        labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
-                        selectedLabelColor = SilverCrisp
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedCategory == null && selectedBouquet == null,
-                        borderColor = SilverBorder,
-                        selectedBorderColor = CrimsonGlow.copy(alpha = 0.65f)
-                    )
-                )
-            }
-            items(categories) { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { onCategorySelect(if (selectedCategory == cat) null else cat) },
-                    label = { Text(cat) },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
-                        labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
-                        selectedLabelColor = SilverCrisp
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = selectedCategory == cat,
-                        borderColor = SilverBorder,
-                        selectedBorderColor = CrimsonGlow.copy(alpha = 0.65f)
-                    )
-                )
-            }
-            items(bouquets) { bq ->
-                FilterChip(
-                    selected = selectedBouquet == bq,
-                    onClick = { onBouquetSelect(if (selectedBouquet == bq) null else bq) },
-                    label = { Text("Bouquet: $bq") },
-                    shape = RoundedCornerShape(50),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = CinemaSurface.copy(alpha = 0.85f),
-                        labelColor = SilverText,
-                        selectedContainerColor = CrimsonDeep,
-                        selectedLabelColor = SilverCrisp
-                    )
-                )
-            }
-            if (subscriptions.size > 1) {
-                items(subscriptions) { sub ->
-                    FilterChip(
-                        selected = selectedSubId == sub.id,
-                        onClick = { onSubSelect(if (selectedSubId == sub.id) null else sub.id) },
-                        label = { Text(sub.name) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurface.copy(alpha = 0.85f),
-                            labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
-                            selectedLabelColor = SilverCrisp
+                    if (state.data.translatedText.isNotBlank()) {
+                        Text(
+                            text = state.data.translatedText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SilverCrisp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    )
-                }
-            }
-        }
-
-        // Liste des chaînes avec logos, numéros et barre EPG
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (channels.isEmpty()) {
-                item {
-                    RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "Aucune chaîne ne correspond aux filtres sélectionnés.",
-                                color = SilverText,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (hasActiveFilter) {
-                                OutlinedButton(
-                                    onClick = onResetFilters,
-                                    shape = RoundedCornerShape(50),
-                                    border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.6f))
-                                ) {
-                                    Text("Réinitialiser les filtres", color = SilverCrisp)
-                                }
-                            }
-                        }
                     }
                 }
-            }
-            items(channels.size, key = { idx -> channels[idx].id }) { idx ->
-                val ch = channels[idx]
-                val isSelected = selectedChannel?.id == ch.id
-                val epgFraction = activeEpgProgressByChannel["${ch.subscriptionId}_${ch.streamId}"]
-                RoyalGlassCard(
-                    highlightCrimson = isSelected,
-                    onClick = { onSelectChannel(ch) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("livetv_channel_${ch.streamId}")
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            // Channel number badge
-                            Box(
-                                modifier = Modifier
-                                    .width(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) CrimsonDeep else CinemaObsidian)
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) SubtleGold.copy(alpha = 0.65f) else SilverBorder,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .padding(vertical = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) SubtleGold else SilverMuted,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CinemaObsidian)
-                                    .border(
-                                        1.2.dp,
-                                        if (isSelected) CrimsonGlow else SilverBorder,
-                                        RoundedCornerShape(14.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (ch.logoUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = ch.logoUrl,
-                                        contentDescription = ch.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.fillMaxSize().padding(4.dp)
-                                    )
-                                } else {
-                                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = SilverText)
-                                }
-                            }
-
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = ch.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = SilverCrisp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (isSelected) {
-                                        Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
-                                            Text(
-                                                "LIVE",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SubtleGold,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-                                    if (ch.isAvailableVerified == true) {
-                                        Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = "Vérifiée",
-                                            tint = StatusEmerald,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = buildString {
-                                        if (ch.country.isNotBlank()) {
-                                            append(countryFlagAndLabel(ch.country))
-                                            append(" • ")
-                                        }
-                                        append(ch.currentProgram.ifBlank { ch.category.ifBlank { "Direct" } })
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SilverText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            IconButton(onClick = { onToggleFavorite(ch) }) {
-                                Icon(
-                                    if (favIds.contains(ch.id)) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Favori",
-                                    tint = if (favIds.contains(ch.id)) SubtleGold else SilverMuted
-                                )
-                            }
-                        }
-
-                        if (epgFraction != null) {
-                            LinearProgressIndicator(
-                                progress = { epgFraction },
-                                color = if (isSelected) SubtleGold else CrimsonGlow,
-                                trackColor = CinemaSurfaceElevated,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(50))
-                            )
-                        }
-                    }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "إغلاق", tint = SilverMuted, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -935,34 +976,23 @@ private fun LiveLeftExplorerPane(
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun LiveTvIntegratedMonitorPane(
+private fun LiveMiniPreviewScreen(
     channel: ChannelEntity?,
-    subscriptionName: String? = null,
-    channelEpg: List<EpgProgramEntity>,
-    isFavorite: Boolean,
+    subscriptionName: String?,
     networkTimeoutSec: Int,
     isFullscreenPlayerActive: Boolean,
     onResolvePreviewTarget: (suspend (ChannelEntity) -> Pair<String, Map<String, String>>)?,
-    canPrev: Boolean,
-    canNext: Boolean,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onFullscreen: () -> Unit,
-    compact: Boolean = false,
+    onExpandFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val strings = LocalStrings.current
     val context = LocalContext.current
-    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var previewError by remember { mutableStateOf<String?>(null) }
     var isMuted by remember { mutableStateOf(false) }
     var isMonitorFocused by remember { mutableStateOf(false) }
-    var uaIndex by remember(channel?.id, channel?.streamUrl) { mutableStateOf(0) }
-    var candidateIndex by remember(channel?.id, channel?.streamUrl) { mutableStateOf(0) }
-    var reconnectNonce by remember(channel?.id, channel?.streamUrl) { mutableStateOf(0) }
+    var uaIndex by remember(channel?.id, channel?.streamUrl) { mutableIntStateOf(0) }
+    var candidateIndex by remember(channel?.id, channel?.streamUrl) { mutableIntStateOf(0) }
+    var reconnectNonce by remember(channel?.id, channel?.streamUrl) { mutableIntStateOf(0) }
     var resolvedCandidates by remember(channel?.id, channel?.streamUrl) { mutableStateOf<List<String>>(emptyList()) }
-    var resolvedHeaders by remember(channel?.id, channel?.streamUrl) { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val httpDataSourceFactory = remember(networkTimeoutSec) {
         Media3Diagnostics.createHttpDataSourceFactory(
@@ -981,11 +1011,11 @@ private fun LiveTvIntegratedMonitorPane(
 
     LaunchedEffect(channel?.id, channel?.streamUrl, isFullscreenPlayerActive, reconnectNonce) {
         previewError = null
+        previewPlayer.playWhenReady = false
+        previewPlayer.stop()
+        previewPlayer.clearMediaItems()
         val ch = channel
         if (isFullscreenPlayerActive || ch == null || ch.streamUrl.isBlank()) {
-            previewPlayer.playWhenReady = false
-            previewPlayer.stop()
-            previewPlayer.clearMediaItems()
             return@LaunchedEffect
         }
         val (targetUrl, headers) = if (onResolvePreviewTarget != null) {
@@ -1000,14 +1030,10 @@ private fun LiveTvIntegratedMonitorPane(
         }
         val candidates = Media3Diagnostics.buildStreamCandidates(targetUrl).ifEmpty { listOf(targetUrl) }
         resolvedCandidates = candidates
-        resolvedHeaders = headers
         val activeUrl = candidates.getOrElse(candidateIndex) { candidates.first() }
         val customUa = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        val ua = if (uaIndex == 0 && !customUa.isNullOrBlank()) {
-            customUa
-        } else {
-            PLAYER_FALLBACK_USER_AGENTS.getOrElse(uaIndex) { PLAYER_FALLBACK_USER_AGENTS.first() }
-        }
+        val ua = if (uaIndex == 0 && !customUa.isNullOrBlank()) customUa
+        else PLAYER_FALLBACK_USER_AGENTS.getOrElse(uaIndex) { PLAYER_FALLBACK_USER_AGENTS.first() }
         httpDataSourceFactory.setUserAgent(ua)
         httpDataSourceFactory.setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) })
         previewPlayer.setMediaItem(Media3Diagnostics.buildMediaItem(activeUrl))
@@ -1059,6 +1085,182 @@ private fun LiveTvIntegratedMonitorPane(
         }
     }
 
+    Box(
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(RoyalBlueDeep)
+            .orbitingGoldenFocusGlow(focused = isMonitorFocused, cornerRadius = 20.dp, strokeWidth = 2.6.dp)
+            .onFocusChanged { isMonitorFocused = it.isFocused }
+            .clickable(enabled = channel != null, onClick = onExpandFullscreen)
+    ) {
+        if (channel != null) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        player = previewPlayer
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                },
+                update = { it.player = previewPlayer },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, RoyalBlueDeep.copy(alpha = 0.78f))))
+            )
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = SkyBlueBright.copy(alpha = 0.28f), shape = RoundedCornerShape(50)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SpectralLivePulseDot(size = 7.dp, color = SkyBlueBright)
+                        Text(
+                            text = "LIVE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SilverCrisp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                if (!subscriptionName.isNullOrBlank()) {
+                    Surface(
+                        color = RoyalCanvas.copy(alpha = 0.75f),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            subscriptionName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SoftGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (previewError != null) {
+                Surface(
+                    color = RoyalCanvas.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(previewError.orEmpty(), color = SilverCrisp, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        OutlinedButton(
+                            onClick = {
+                                previewError = null
+                                candidateIndex = 0
+                                uaIndex = 0
+                                reconnectNonce++
+                            },
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("إعادة الاتصال", color = SilverCrisp)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        previewError = null
+                        candidateIndex = 0
+                        uaIndex = 0
+                        reconnectNonce++
+                    },
+                    modifier = Modifier.clip(CircleShape).background(RoyalCanvas.copy(alpha = 0.78f))
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Reconnecter", tint = SoftGold)
+                }
+                IconButton(
+                    onClick = {
+                        isMuted = !isMuted
+                        previewPlayer.volume = if (isMuted) 0f else 1f
+                    },
+                    modifier = Modifier.clip(CircleShape).background(RoyalCanvas.copy(alpha = 0.78f))
+                ) {
+                    Icon(
+                        if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "Son aperçu",
+                        tint = SilverCrisp
+                    )
+                }
+                IconButton(
+                    onClick = onExpandFullscreen,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(RoyalBluePrimary.copy(alpha = 0.92f))
+                        .testTag("livetv_fullscreen_icon")
+                ) {
+                    Icon(Icons.Default.Fullscreen, contentDescription = "توسيع الشاشة", tint = SoftGold)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Tv, contentDescription = null, tint = SilverText, modifier = Modifier.size(44.dp))
+                Text("اختر قناة من القائمة", color = SilverText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveIndependentChannelInfoPanel(
+    channel: ChannelEntity?,
+    isPreviewing: Boolean,
+    channelEpg: List<EpgProgramEntity>,
+    isFavorite: Boolean,
+    preferredLangCode: String = "ar",
+    epgTranslationState: AiLoadState<AiMediaTranslation>,
+    onTranslateEpg: ((String, String, String, String, String) -> Unit)?,
+    onClearEpgTranslation: (() -> Unit)?,
+    onToggleFavorite: () -> Unit,
+    onPlayChannel: () -> Unit,
+    onPreviewChannel: () -> Unit,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalStrings.current
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val nowEpochSec = remember(channel?.id, channelEpg) { System.currentTimeMillis() / 1000L }
     val activeEpgProgram = remember(channelEpg, nowEpochSec) {
         channelEpg.firstOrNull {
@@ -1073,409 +1275,220 @@ private fun LiveTvIntegratedMonitorPane(
     }
 
     RoyalGlassCard(
-        modifier = modifier.testTag("livetv_right_tv_pane"),
-        contentPadding = PaddingValues(12.dp)
+        highlightAccent = false,
+        contentPadding = PaddingValues(14.dp),
+        modifier = modifier
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Royal Cinema Studio Bezel around the 16:9 Television Frame
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(CinemaNoir)
-                    .border(
-                        width = if (isMonitorFocused) 2.2.dp else 1.5.dp,
-                        brush = if (isMonitorFocused) {
-                            Brush.linearGradient(listOf(SubtleGold, CrimsonGlow, SubtleGold))
-                        } else {
-                            Brush.linearGradient(listOf(CrimsonGlow.copy(alpha = 0.78f), SilverBorder, SubtleGold.copy(alpha = 0.50f)))
-                        },
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .onFocusChanged { isMonitorFocused = it.isFocused }
-                    .clickable(enabled = channel != null, onClick = onFullscreen)
+        if (channel == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("معلومات القناة ستظهر هنا عند التنقل", color = SilverMuted)
+            }
+            return@RoyalGlassCard
+        }
+
+        val qualityBadge = remember(channel.name) { SmartPreferenceEngine.detectQualityBadge(channel.name) }
+        val nowTitle = activeEpgProgram?.title ?: channel.currentProgram
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (channel != null) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PlayerView(ctx).apply {
-                                useController = false
-                                player = previewPlayer
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(RoyalCanvas.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (channel.logoUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = channel.logoUrl,
+                            contentDescription = channel.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(4.dp)
+                        )
+                    } else {
+                        Icon(Icons.Default.LiveTv, contentDescription = null, tint = if (isPreviewing) SkyBlueBright else SoftGold)
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = channel.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isPreviewing) SkyBlueBright else SilverCrisp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (qualityBadge != null) {
+                            Text(
+                                text = qualityBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SoftGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Text(
+                        text = listOfNotNull(
+                            channel.category.takeIf { it.isNotBlank() },
+                            channel.bouquet.takeIf { it.isNotBlank() && it != channel.category },
+                            channel.country.takeIf { it.isNotBlank() }?.let(::countryFlagAndLabel)
+                        ).joinToString(" • ").ifBlank { "بث مباشر" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SkyBlueGlow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Favori",
+                        tint = if (isFavorite) SubtleGold else SilverMuted
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onPlayChannel,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                    modifier = Modifier.testTag("livetv_fullscreen_button")
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("تشغيل")
+                }
+                if (!isPreviewing) {
+                    OutlinedButton(
+                        onClick = onPreviewChannel,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("livetv_preview_btn")
+                    ) {
+                        Text("معاينة", color = SilverCrisp)
+                    }
+                }
+                if (onTranslateEpg != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onTranslateEpg(
+                                channel.name,
+                                nowTitle.ifBlank { channel.name },
+                                channel.nextProgram,
+                                channel.category,
+                                preferredLangCode
+                            )
                         },
-                        update = { it.player = previewPlayer },
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    // Subtle top & bottom gradient scrims for studio legibility
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(CinemaNoir.copy(alpha = 0.72f), Color.Transparent)
-                                )
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(58.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, CinemaNoir.copy(alpha = 0.78f))
-                                )
-                            )
-                    )
-
-                    if (previewError != null) {
-                        Surface(
-                            color = CinemaObsidian.copy(alpha = 0.92f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, CrimsonGlow.copy(alpha = 0.6f)),
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = previewError.orEmpty(),
-                                    color = SilverCrisp,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        previewError = null
-                                        candidateIndex = 0
-                                        uaIndex = 0
-                                        reconnectNonce++
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    border = BorderStroke(1.dp, CrimsonGlow)
-                                ) {
-                                    Text("Reconnecter", color = SilverCrisp)
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("livetv_translate_epg_btn")
                     ) {
-                        Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(SubtleGold)
-                                )
-                                Text(
-                                    "TV EN DIRECT",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SilverCrisp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        if (channel.country.isNotBlank()) {
-                            Surface(color = CinemaObsidian.copy(alpha = 0.85f), shape = RoundedCornerShape(50)) {
-                                Text(
-                                    countryFlagAndLabel(channel.country),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SilverText,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        if (!subscriptionName.isNullOrBlank()) {
-                            Surface(
-                                color = CinemaObsidian.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, SubtleGold.copy(alpha = 0.35f))
-                            ) {
-                                Text(
-                                    subscriptionName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SubtleGold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                        Icon(Icons.Default.Translate, contentDescription = null, tint = SkyBlueGlow, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("ترجمة", color = SilverCrisp)
                     }
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.testTag("livetv_prev_channel")) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "القناة السابقة", tint = SilverCrisp)
+                }
+                IconButton(onClick = onNext, enabled = canNext, modifier = Modifier.testTag("livetv_next_channel")) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "القناة التالية", tint = SilverCrisp)
+                }
+            }
 
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = {
-                                previewError = null
-                                candidateIndex = 0
-                                uaIndex = 0
-                                reconnectNonce++
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CinemaObsidian.copy(alpha = 0.85f))
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reconnecter", tint = SubtleGold)
+            AiEpgTranslationBanner(
+                state = epgTranslationState,
+                onDismiss = { onClearEpgTranslation?.invoke() }
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.Schedule, contentDescription = null, tint = SoftGold, modifier = Modifier.size(15.dp))
+                Text("دليل البرامج (EPG)", style = MaterialTheme.typography.labelLarge, color = SilverCrisp, fontWeight = FontWeight.Bold)
+            }
+
+            if (nowTitle.isNotBlank() || channel.nextProgram.isNotBlank()) {
+                Surface(
+                    color = RoyalSurface.copy(alpha = 0.48f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (nowTitle.isNotBlank()) {
+                            Text(
+                                "${strings.nowPlaying}: $nowTitle",
+                                color = SilverCrisp,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (activeEpgProgress != null) {
+                                LinearProgressIndicator(
+                                    progress = { activeEpgProgress },
+                                    color = SkyBlueBright,
+                                    trackColor = RoyalSurfaceElevated,
+                                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50))
+                                )
+                            }
                         }
-                        IconButton(
-                            onClick = {
-                                isMuted = !isMuted
-                                previewPlayer.volume = if (isMuted) 0f else 1f
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CinemaObsidian.copy(alpha = 0.85f))
-                        ) {
-                            Icon(
-                                if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "Son aperçu",
-                                tint = SilverCrisp
+                        if (channel.nextProgram.isNotBlank()) {
+                            Text(
+                                "${strings.nextProgram}: ${channel.nextProgram}",
+                                color = SilverText,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = onFullscreen,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CrimsonDeep.copy(alpha = 0.92f))
-                                .testTag("livetv_fullscreen_icon")
-                        ) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = "Plein écran", tint = SilverCrisp)
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Tv, contentDescription = null, tint = SilverText, modifier = Modifier.size(44.dp))
-                        Text("Sélectionnez une chaîne à gauche", color = SilverText)
                     }
                 }
             }
 
-            if (channel != null) {
-                // Channel Header with Logo + Prev / Next / Favorite / Fullscreen Controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (channelEpg.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (channel.logoUrl.isNotBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(CinemaObsidian)
-                                    .border(1.dp, SubtleGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AsyncImage(
-                                    model = channel.logoUrl,
-                                    contentDescription = channel.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize().padding(3.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(channel.name, style = MaterialTheme.typography.titleLarge, color = SilverCrisp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    items(channelEpg.take(6), key = { it.id }) { prog ->
+                        val isCurrent = activeEpgProgram?.id == prog.id
+                        val slot = "${timeFmt.format(Date(prog.startEpochSeconds * 1000L))} - ${timeFmt.format(Date(prog.endEpochSeconds * 1000L))}"
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = listOfNotNull(
-                                    channel.category.takeIf { it.isNotBlank() },
-                                    channel.bouquet.takeIf { it.isNotBlank() && it != channel.category }
-                                ).joinToString(" • ").ifBlank { "Chaîne en direct" },
+                                slot,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SilverText
+                                color = if (isCurrent) SkyBlueBright else SilverMuted,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Text(
+                                prog.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isCurrent) SilverCrisp else SilverText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onToggleFavorite) {
-                            Icon(
-                                if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = "Favori",
-                                tint = if (isFavorite) SubtleGold else SilverMuted
-                            )
-                        }
-                        IconButton(
-                            onClick = onPrev,
-                            enabled = canPrev,
-                            modifier = Modifier.testTag("livetv_prev_channel")
-                        ) {
-                            Icon(Icons.Default.SkipPrevious, contentDescription = "Chaîne précédente", tint = SilverCrisp)
-                        }
-                        IconButton(
-                            onClick = onNext,
-                            enabled = canNext,
-                            modifier = Modifier.testTag("livetv_next_channel")
-                        ) {
-                            Icon(Icons.Default.SkipNext, contentDescription = "Chaîne suivante", tint = SilverCrisp)
-                        }
-                        Button(
-                            onClick = onFullscreen,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
-                            modifier = Modifier.testTag("livetv_fullscreen_button")
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Plein écran")
-                        }
-                    }
                 }
-
-                // Guide des programmes EPG enrichi
-                if (!compact) {
-                    HorizontalDivider(color = SilverBorder)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Schedule, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(16.dp))
-                        Text("Guide des programmes (EPG)", style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
-                    }
-
-                    val nowTitle = activeEpgProgram?.title ?: channel.currentProgram
-                    if (nowTitle.isNotBlank() || channel.nextProgram.isNotBlank()) {
-                        Surface(
-                            color = CinemaSurface.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, CrimsonGlow.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (nowTitle.isNotBlank()) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Surface(color = CrimsonDeep, shape = RoundedCornerShape(50)) {
-                                            Text(
-                                                "EN COURS",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = SubtleGold,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Text(
-                                            "${strings.nowPlaying} : $nowTitle",
-                                            color = SilverCrisp,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (activeEpgProgress != null) {
-                                        LinearProgressIndicator(
-                                            progress = { activeEpgProgress },
-                                            color = SubtleGold,
-                                            trackColor = CinemaSurfaceElevated,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(4.dp)
-                                                .clip(RoundedCornerShape(50))
-                                        )
-                                    }
-                                }
-                                if (channel.nextProgram.isNotBlank()) {
-                                    Text(
-                                        "${strings.nextProgram} : ${channel.nextProgram}",
-                                        color = SilverText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (channelEpg.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .height(132.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(channelEpg.take(12), key = { it.id }) { prog ->
-                                val isCurrent = activeEpgProgram?.id == prog.id
-                                val slot = "${timeFmt.format(Date(prog.startEpochSeconds * 1000L))} - ${timeFmt.format(Date(prog.endEpochSeconds * 1000L))}"
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (isCurrent) CrimsonDeep.copy(alpha = 0.30f) else CinemaSurfaceElevated.copy(alpha = 0.72f))
-                                        .border(
-                                            1.dp,
-                                            if (isCurrent) SubtleGold.copy(alpha = 0.55f) else SilverBorder.copy(alpha = 0.45f),
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        slot,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isCurrent) SubtleGold else SilverText,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                    Text(
-                                        prog.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SilverCrisp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    } else if (channel.currentProgram.isBlank() && channel.nextProgram.isBlank()) {
-                        Text(
-                            "Guide EPG non fourni par l'abonnement pour cette chaîne.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SilverMuted
-                        )
-                    }
-                }
+            } else if (nowTitle.isBlank() && channel.nextProgram.isBlank()) {
+                Text(
+                    "لا تتوفر بيانات EPG لهذه القناة من المصدر الحالي.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMuted
+                )
             }
         }
     }

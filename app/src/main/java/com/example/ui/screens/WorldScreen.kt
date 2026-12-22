@@ -66,15 +66,16 @@ import com.example.ui.components.MediaPosterCard
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalSurface
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.StatusEmerald
 import org.json.JSONArray
 
@@ -129,7 +130,7 @@ fun WorldScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Extension, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Extension, contentDescription = null, tint = SkyBlueGlow)
                         Text(
                             "Connecter un Addon Stremio",
                             style = MaterialTheme.typography.titleMedium,
@@ -160,7 +161,7 @@ fun WorldScreen(
                             enabled = !isLoading,
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = CrimsonDeep,
+                                containerColor = RoyalBluePrimary,
                                 contentColor = SilverCrisp
                             ),
                             modifier = Modifier.testTag("world_connect_addon_button")
@@ -171,7 +172,7 @@ fun WorldScreen(
                         }
                         if (isLoading) {
                             CircularProgressIndicator(
-                                color = CrimsonGlow,
+                                color = SkyBlueGlow,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -179,11 +180,11 @@ fun WorldScreen(
                     }
                     if (!errorMessage.isNullOrBlank()) {
                         Surface(
-                            color = CrimsonDeep.copy(alpha = 0.28f),
+                            color = RoyalBluePrimary.copy(alpha = 0.28f),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, CrimsonGlow, RoundedCornerShape(16.dp))
+                                .border(1.dp, StatusAlert, RoundedCornerShape(16.dp))
                         ) {
                             Text(
                                 text = errorMessage,
@@ -250,7 +251,7 @@ fun WorldScreen(
                                 onClick = { onDeleteAddon(addon.addonId) },
                                 modifier = Modifier.testTag("delete_addon_${addon.addonId}")
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = CrimsonGlow)
+                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = StatusAlert)
                             }
                         }
 
@@ -271,9 +272,9 @@ fun WorldScreen(
                                         label = { Text("${cat.name} (${cat.type})") },
                                         shape = RoundedCornerShape(50),
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                            containerColor = RoyalSurface.copy(alpha = 0.85f),
                                             labelColor = SilverText,
-                                            selectedContainerColor = CrimsonDeep,
+                                            selectedContainerColor = RoyalBluePrimary,
                                             selectedLabelColor = SilverCrisp
                                         )
                                     )
@@ -359,7 +360,7 @@ fun WorldScreen(
                             label = { Text(preset.label) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = CinemaSurface.copy(alpha = 0.85f),
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
                                 labelColor = SilverCrisp
                             ),
                             modifier = Modifier.testTag("world_open_preset_${preset.id}")
@@ -370,14 +371,14 @@ fun WorldScreen(
             if (openStreamsLoading) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(color = CrimsonGlow, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        CircularProgressIndicator(color = SkyBlueGlow, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                         Text("Chargement des flux publics ouverts...", color = SilverText)
                     }
                 }
             } else if (!openStreamsError.isNullOrBlank()) {
                 item {
                     RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(openStreamsError, color = CrimsonGlow, style = MaterialTheme.typography.bodyMedium)
+                        Text(openStreamsError, color = StatusAlert, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             } else if (openStreams.isNotEmpty()) {
@@ -425,7 +426,7 @@ fun WorldScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(CinemaSurfaceElevated)
+                            .background(RoyalSurfaceElevated)
                             .border(1.dp, SilverBorder, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -438,13 +439,13 @@ fun WorldScreen(
                         ) {
                             Text(platform.name, style = MaterialTheme.typography.titleMedium, color = SilverCrisp)
                             Surface(
-                                color = if (platform.isInstalled) StatusEmerald else CinemaSurfaceElevated,
+                                color = if (platform.isInstalled) StatusEmerald else RoyalSurfaceElevated,
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
                                     text = if (platform.isInstalled) "Installée" else platform.category,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (platform.isInstalled) CinemaObsidian else SilverText,
+                                    color = if (platform.isInstalled) RoyalCanvas else SilverText,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -459,7 +460,7 @@ fun WorldScreen(
                         onClick = { onLaunchPlatform(platform) },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (platform.isInstalled) CrimsonDeep else CinemaSurfaceElevated,
+                            containerColor = if (platform.isInstalled) RoyalBluePrimary else RoyalSurfaceElevated,
                             contentColor = SilverCrisp
                         )
                     ) {
@@ -478,7 +479,7 @@ fun WorldScreen(
                 showStreamsSheet = false
                 onClearStreams()
             },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -494,7 +495,7 @@ fun WorldScreen(
                     color = SilverCrisp
                 )
                 if (isLoading) {
-                    CircularProgressIndicator(color = CrimsonGlow)
+                    CircularProgressIndicator(color = SkyBlueGlow)
                 } else if (streams.isEmpty()) {
                     Text(
                         text = errorMessage ?: "Aucun flux direct retourné par l'addon pour ce titre.",
@@ -529,7 +530,7 @@ fun WorldScreen(
                                     )
                                 }
                                 if (st.url.startsWith("http", ignoreCase = true)) {
-                                    Icon(Icons.Default.PlayArrow, contentDescription = "Lire", tint = CrimsonGlow)
+                                    Icon(Icons.Default.PlayArrow, contentDescription = "Lire", tint = SkyBlueGlow)
                                 }
                             }
                         }

@@ -22,11 +22,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Explore
@@ -47,6 +51,7 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Subscriptions
@@ -59,6 +64,8 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -101,23 +108,27 @@ import com.example.data.services.StreamingPlatformEntry
 import com.example.i18n.LocalStrings
 import com.example.ui.components.CinemaPosterCard
 import com.example.ui.components.CompatiblePlatformsStrip
+import com.example.ui.components.LocalSpectralPalette
+import com.example.ui.components.PlatformHeroLogoBanner
+import com.example.ui.components.PlatformSubscriptionMatcher
 import com.example.ui.components.RokhouBrandHeader
 import com.example.ui.components.RokhouGoldenCrownIcon
 import com.example.ui.components.RoyalGlassCard
+import com.example.ui.components.SpectralLivePulseDot
 import com.example.ui.components.SportDirectArenaCard
-import com.example.ui.components.StreamingPlatformBadgeIcon
 import com.example.ui.components.StreamingPlatformShortcutsRow
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.CrimsonRich
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.RoyalSurface
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
+import com.example.ui.theme.StatusAlert
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.SubtleGold
 import kotlinx.coroutines.delay
@@ -158,7 +169,14 @@ fun HomeScreen(
     onToggleFavorite: (type: String, id: String, subId: Long, title: String, sub: String, poster: String, url: String) -> Unit,
     onMarkNotificationsRead: () -> Unit,
     streamingPlatforms: List<StreamingPlatformEntry> = emptyList(),
-    onLaunchStreamingPlatform: (StreamingPlatformEntry) -> Unit = {}
+    onLaunchStreamingPlatform: (StreamingPlatformEntry) -> Unit = {},
+    onOpenGlobalAi: () -> Unit = {},
+    installedApps: List<com.example.data.launcher.InstalledAppInfo> = emptyList(),
+    onLaunchInstalledApp: (com.example.data.launcher.InstalledAppInfo) -> Unit = {},
+    onOpenControlCenter: () -> Unit = {},
+    onVoiceSearchResult: (String) -> Unit = {},
+    onStatusMessage: (String) -> Unit = {},
+    weatherSummary: String? = null
 ) {
     val strings = LocalStrings.current
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -209,14 +227,59 @@ fun HomeScreen(
         }
     }
 
+    val smartProfile = remember(subscriptions, channels, movies, series, favorites, history) {
+        com.example.ai.SmartPreferenceEngine.buildProfile(
+            subscriptions = subscriptions,
+            channels = channels,
+            movies = movies,
+            series = series,
+            favorites = favorites,
+            history = history
+        )
+    }
+
+    val smartPicks = remember(smartProfile, channels, movies, series, favorites, settings.smartSuggestionsEnabled) {
+        if (!settings.smartSuggestionsEnabled) emptyList()
+        else com.example.ai.SmartPreferenceEngine.buildSmartPicks(
+            profile = smartProfile,
+            channels = channels,
+            movies = movies,
+            series = series,
+            favorites = favorites,
+            limit = 10
+        )
+    }
+
+    val watchLaterMovies = remember(movies, settings.watchLaterKeys) {
+        if (settings.watchLaterKeys.isEmpty()) emptyList()
+        else movies.filter { settings.watchLaterKeys.contains("VOD:${it.id}") }.take(12)
+    }
+    val watchLaterSeries = remember(series, settings.watchLaterKeys) {
+        if (settings.watchLaterKeys.isEmpty()) emptyList()
+        else series.filter { settings.watchLaterKeys.contains("SERIES:${it.id}") }.take(12)
+    }
+
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
+    val appByPkg = remember(installedApps) { installedApps.associateBy { it.packageName } }
+    val pinnedInstalled = remember(settings.pinnedAppPackages, appByPkg, settings.hiddenAppPackages) {
+        settings.pinnedAppPackages
+            .filter { it !in settings.hiddenAppPackages }
+            .mapNotNull { appByPkg[it] }
+    }
+    val recentInstalled = remember(settings.recentAppPackages, appByPkg, settings.hiddenAppPackages, settings.pinnedAppPackages) {
+        settings.recentAppPackages
+            .filter { it !in settings.hiddenAppPackages && it !in settings.pinnedAppPackages }
+            .mapNotNull { appByPkg[it] }
+            .take(8)
+    }
 
     val showcaseCollectionPosters = remember(strings) {
         listOf(
-            CinemaShowcasePoster("Cinéma Ultra 4K", "Affiches & Blockbusters VOD", "NOUVEAUTÉ", R.drawable.img_cinema_royal_1797344424394, "MOVIES"),
-            CinemaShowcasePoster("Séries Exclusives", "Saisons complètes & Épisodes", "SÉRIES", R.drawable.img_hero_royal_1797342859077, "SERIES"),
-            CinemaShowcasePoster("Direct TV & Replay", "Chaînes HD & EPG Temps Réel", "DIRECT", R.drawable.img_lounge_royal_1797344426268, "LIVE_TV"),
-            CinemaShowcasePoster("Stade Royal Sport", "Compétitions & Chaînes Sport", "SPORT", R.drawable.img_sport_royal_1797342861535, "SPORT")
+            CinemaShowcasePoster("الذكاء الطيفي • AI", "مساعد ذكي • ترشيحات • طبيب الاشتراكات", "جديد AI", R.drawable.img_spectral_ai_nexus_1797684320073, "AI_HUB"),
+            CinemaShowcasePoster("Cinéma Ultra 4K", "Affiches & Blockbusters VOD", "NOUVEAUTÉ", R.drawable.img_spectral_prism_cinema_1797682194091, "MOVIES"),
+            CinemaShowcasePoster("Séries Exclusives", "Saisons complètes & Épisodes", "SÉRIES", R.drawable.img_spectral_series_silk_1797682226354, "SERIES"),
+            CinemaShowcasePoster("Direct TV & Replay", "Chaînes HD & EPG Temps Réel", "DIRECT", R.drawable.img_spectral_live_broadcast_1797682192793, "LIVE_TV"),
+            CinemaShowcasePoster("Stade Royal Sport", "Compétitions & Chaînes Sport", "SPORT", R.drawable.img_spectral_sport_pulse_1797682192429, "SPORT")
         )
     }
 
@@ -237,7 +300,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 34.dp),
             verticalArrangement = Arrangement.spacedBy(sectionGap)
         ) {
-            // 1. Luxury Royal Header Bar
+            // 1. Minimalist Luxury Header Bar (3D R + ROKHOU GOLDEN EDITION + integrated AI icon)
             item {
                 Row(
                     modifier = Modifier
@@ -249,83 +312,53 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RokhouBrandHeader(compact = true)
+                    RokhouBrandHeader(
+                        compact = true,
+                        onOpenAi = onOpenGlobalAi,
+                        hasAiAlert = smartProfile.issueSubsCount > 0
+                    )
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        if (isWideTv || !isUltraCompactViewport) {
-                            val activeSubCount = subscriptions.count { it.isActive }
-                            Surface(
-                                color = CinemaSurface.copy(alpha = 0.84f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .border(
-                                        1.dp,
-                                        if (activeSubCount > 0) StatusEmerald.copy(alpha = 0.45f) else SilverBorder,
-                                        RoundedCornerShape(50)
-                                    )
-                                    .clickable(onClick = onNavigateSubscriptions)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isOnline) Icons.Default.Wifi else Icons.Default.WifiOff,
-                                        contentDescription = null,
-                                        tint = if (isOnline) StatusEmerald else CrimsonDeep,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = if (isWideTv) {
-                                            "$timeStr • $dateStr • $activeSubCount ab."
-                                        } else {
-                                            timeStr
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SilverText
-                                    )
-                                }
-                            }
+                        com.example.ui.components.VoiceSearchIconButton(
+                            language = settings.language,
+                            onResultText = onVoiceSearchResult,
+                            onStatusMessage = onStatusMessage
+                        )
+
+                        IconButton(
+                            onClick = onNavigateSearch,
+                            modifier = Modifier.testTag("home_search_button")
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = strings.menuSearch, tint = SilverCrisp)
+                        }
+
+                        IconButton(
+                            onClick = onOpenControlCenter,
+                            modifier = Modifier.testTag("home_control_center_button")
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = "Control Center", tint = SubtleGold.copy(alpha = 0.90f))
                         }
 
                         IconButton(
                             onClick = onOpenWallpapers,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CinemaSurface.copy(alpha = 0.84f))
-                                .testTag("home_wallpaper_button")
+                            modifier = Modifier.testTag("home_wallpaper_button")
                         ) {
-                            Icon(Icons.Default.Wallpaper, contentDescription = "Fonds d'écran", tint = SilverText)
-                        }
-
-                        IconButton(
-                            onClick = onNavigateSearch,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CinemaSurface.copy(alpha = 0.84f))
-                                .testTag("home_search_button")
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = strings.menuSearch, tint = SilverCrisp)
+                            Icon(Icons.Default.Wallpaper, contentDescription = "Wallpapers", tint = SilverText)
                         }
 
                         IconButton(
                             onClick = {
                                 showNotificationsSheet = true
                                 onMarkNotificationsRead()
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(CinemaSurface.copy(alpha = 0.84f))
+                            }
                         ) {
                             BadgedBox(
                                 badge = {
                                     if (unreadCount > 0) {
-                                        Badge(containerColor = CrimsonDeep, contentColor = SilverCrisp) {
+                                        Badge(containerColor = SubtleGold, contentColor = Color(0xFF0A0D14)) {
                                             Text(unreadCount.toString())
                                         }
                                     }
@@ -334,37 +367,76 @@ fun HomeScreen(
                                 Icon(Icons.Default.Notifications, contentDescription = strings.notificationsTitle, tint = SilverText)
                             }
                         }
+                    }
+                }
+            }
 
-                        if (isWideTv) {
-                            var isProfileFocused by remember { mutableStateOf(false) }
-                            Surface(
-                                color = if (isProfileFocused) CrimsonDeep.copy(alpha = 0.90f) else CinemaSurface.copy(alpha = 0.86f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .border(
-                                        if (isProfileFocused) 1.5.dp else 1.dp,
-                                        if (isProfileFocused) SubtleGold else SubtleGold.copy(alpha = 0.35f),
-                                        RoundedCornerShape(50)
-                                    )
-                                    .onFocusChanged { isProfileFocused = it.isFocused }
-                                    .clickable(onClick = onNavigateSettings)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = settings.profileName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = SilverCrisp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+            // 1b. Light, Borderless Clock / Date / Weather & IPTV PRO Status Strip (no heavy boxes!)
+            item {
+                val activeSubCount = subscriptions.count { it.isActive }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = timeStr,
+                            style = if (isWideTv) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraLight,
+                            color = SilverCrisp
+                        )
+                        Text(
+                            text = buildString {
+                                append(dateStr)
+                                if (settings.weatherCity.isNotBlank()) {
+                                    append("  •  ")
+                                    append(settings.weatherCity)
                                 }
-                            }
+                                if (!weatherSummary.isNullOrBlank()) {
+                                    append("  ")
+                                    append(weatherSummary)
+                                }
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SubtleGold.copy(alpha = 0.88f)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(onClick = onNavigateSubscriptions)
+                            .testTag("home_light_iptv_status")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isOnline) Icons.Default.Wifi else Icons.Default.WifiOff,
+                                contentDescription = null,
+                                tint = if (isOnline) StatusEmerald else StatusAlert,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (activeSubCount > 0) "IPTV PRO • $activeSubCount" else "IPTV PRO",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (activeSubCount > 0) Color(0xFFDDC89A) else SilverMuted,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (isWideTv) {
+                            Text(
+                                text = "•  ${settings.profileName}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SilverText.copy(alpha = 0.82f),
+                                modifier = Modifier.clickable(onClick = onNavigateSettings)
+                            )
                         }
                     }
                 }
@@ -384,18 +456,11 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .height(heroHeight)
-                        .clip(RoundedCornerShape(28.dp))
-                        .border(
-                            width = 1.2.dp,
-                            brush = Brush.linearGradient(
-                                listOf(CrimsonGlow.copy(alpha = 0.70f), SilverBorder, SubtleGold.copy(alpha = 0.45f))
-                            ),
-                            shape = RoundedCornerShape(28.dp)
-                        )
+                        .clip(RoundedCornerShape(24.dp))
                         .testTag("home_hero_showcase")
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_hero_royal_1797342859077),
+                        painter = painterResource(id = R.drawable.img_spectral_aurora_home_1797682191775),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -409,15 +474,16 @@ fun HomeScreen(
                         )
                     }
 
+                    val heroSpectral = LocalSpectralPalette.current
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        CinemaNoir.copy(alpha = 0.96f),
-                                        CinemaObsidian.copy(alpha = 0.82f),
-                                        CrimsonRich.copy(alpha = 0.36f)
+                                        heroSpectral.canvasTop.copy(alpha = 0.84f),
+                                        RoyalCanvas.copy(alpha = 0.44f),
+                                        heroSpectral.secondaryGlow.copy(alpha = 0.28f)
                                     )
                                 )
                             )
@@ -429,7 +495,7 @@ fun HomeScreen(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        CinemaNoir.copy(alpha = 0.88f)
+                                        heroSpectral.canvasTop.copy(alpha = 0.72f)
                                     )
                                 )
                             )
@@ -449,21 +515,22 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(if (isUltraCompactViewport) 6.dp else 10.dp)
                         ) {
                             Surface(
-                                color = CrimsonDeep.copy(alpha = 0.94f),
+                                color = heroSpectral.canvasTop.copy(alpha = 0.76f),
                                 shape = RoundedCornerShape(50),
-                                modifier = Modifier.border(1.dp, SubtleGold.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                modifier = Modifier.border(1.dp, heroSpectral.rimBrush(0.95f), RoundedCornerShape(50))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    SpectralLivePulseDot(size = 7.dp, color = heroSpectral.primaryGlow)
                                     RokhouGoldenCrownIcon(size = 13.dp)
                                     Text(
                                         text = when {
                                             featuredMovie != null -> "À L'AFFICHE • ${featuredMovie.genre}"
                                             featuredChannel != null -> "DIRECT HD • ${featuredChannel.category}"
-                                            else -> "ROKHOU ROYAL BLOOD • CINÉMA"
+                                            else -> "ROKHOU • LIVE SPECTRAL PRO"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = SilverCrisp,
@@ -501,7 +568,7 @@ fun HomeScreen(
                                     Button(
                                         onClick = { onPlayMovie(featuredMovie) },
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                         modifier = Modifier.testTag("hero_play_movie")
                                     ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -521,7 +588,7 @@ fun HomeScreen(
                                     Button(
                                         onClick = { onPlayChannel(featuredChannel) },
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                         modifier = Modifier.testTag("hero_play_live")
                                     ) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -532,7 +599,7 @@ fun HomeScreen(
                                     Button(
                                         onClick = onNavigateSubscriptions,
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                                         modifier = Modifier.testTag("hero_add_subscription")
                                     ) {
                                         Icon(Icons.Default.AddCircle, contentDescription = null)
@@ -594,12 +661,12 @@ fun HomeScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Color.Transparent, CinemaNoir.copy(alpha = 0.85f))
+                                                listOf(Color.Transparent, RoyalBlueDeep.copy(alpha = 0.78f))
                                             )
                                         )
                                 )
                                 Surface(
-                                    color = CrimsonDeep,
+                                    color = RoyalBluePrimary,
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
@@ -619,17 +686,55 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Raccourcis des Plateformes (kept high so directly accessible on Phone & TV)
+            // 3. Pure Floating Streaming Platform Logos (NO boxes, NO text labels underneath)
             if (streamingPlatforms.isNotEmpty()) {
                 item {
-                    SectionHeader(
-                        title = "Raccourcis plateformes",
-                        badgeLabel = "${streamingPlatforms.size}"
-                    )
                     StreamingPlatformShortcutsRow(
                         platforms = streamingPlatforms,
                         onSelectPlatform = { selectedPlatform = it }
                     )
+                }
+            }
+
+            // 3b. Pinned Favorite Apps & Recent Installed Apps (filtered to installed only)
+            if (pinnedInstalled.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = when (settings.language) {
+                            com.example.i18n.AppLanguage.AR -> "تطبيقاتك المفضلة"
+                            com.example.i18n.AppLanguage.EN -> "Favorite Apps"
+                            com.example.i18n.AppLanguage.FR -> "Applications favorites"
+                        },
+                        actionLabel = strings.menuApps,
+                        onActionClick = { onNavigateRubricKey("APPS") }
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(pinnedInstalled, key = { "fav_app_${it.packageName}" }) { app ->
+                            HomeFloatingAppShortcut(app = app, onClick = { onLaunchInstalledApp(app) })
+                        }
+                    }
+                }
+            }
+            if (recentInstalled.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = when (settings.language) {
+                            com.example.i18n.AppLanguage.AR -> "الأخيرة"
+                            com.example.i18n.AppLanguage.EN -> "Recent Apps"
+                            com.example.i18n.AppLanguage.FR -> "Récemment ouvertes"
+                        }
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(recentInstalled, key = { "rec_app_${it.packageName}" }) { app ->
+                            HomeFloatingAppShortcut(app = app, onClick = { onLaunchInstalledApp(app) })
+                        }
+                    }
                 }
             }
 
@@ -738,6 +843,83 @@ fun HomeScreen(
                 }
             }
 
+            // 5b. Smart Intelligence Insight Banner & Personalized Picks
+            item {
+                RoyalGlassCard(
+                    highlightAccent = true,
+                    onClick = { onNavigateRubricKey("AI_HUB") },
+                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .testTag("home_smart_insight_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(RoyalBluePrimary, SkyBlueGlow, RoyalPurple)))
+                                .border(1.dp, SubtleGold.copy(alpha = 0.85f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(22.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = smartProfile.smartHeadline,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = SilverCrisp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = smartProfile.smartDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = onOpenGlobalAi) {
+                            Text("اسأل AI", color = SubtleGold, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (smartPicks.isNotEmpty()) {
+                item {
+                    SectionHeader("مختارات ذكية لك • AI")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(smartPicks, key = { it.id }) { pick ->
+                            CinemaPosterCard(
+                                title = pick.title,
+                                subtitle = pick.reason,
+                                posterUrl = pick.imageUrl,
+                                isFavorite = false,
+                                badgeText = "${pick.score}% • ${pick.badge}",
+                                onClick = {
+                                    when (val t = pick.target) {
+                                        is com.example.ai.SmartPickTarget.Live -> onPlayChannel(t.channel)
+                                        is com.example.ai.SmartPickTarget.Movie -> onPlayMovie(t.movie)
+                                        is com.example.ai.SmartPickTarget.Series -> onOpenSeries(t.series)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // 6. Continue Watching
             if (history.isNotEmpty()) {
                 item {
@@ -756,6 +938,51 @@ fun HomeScreen(
                                 progressFraction = frac,
                                 badgeText = item.mediaType,
                                 onClick = { onResumeHistory(item) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6b. Watch Later (Movies & Series)
+            if (watchLaterMovies.isNotEmpty() || watchLaterSeries.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = when (settings.language) {
+                            com.example.i18n.AppLanguage.AR -> "للمشاهدة لاحقاً"
+                            com.example.i18n.AppLanguage.EN -> "Watch Later"
+                            com.example.i18n.AppLanguage.FR -> "À voir plus tard"
+                        },
+                        badgeLabel = "${watchLaterMovies.size + watchLaterSeries.size}"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(watchLaterMovies, key = { "wl_vod_${it.id}" }) { m ->
+                            CinemaPosterCard(
+                                title = m.title,
+                                subtitle = m.genre,
+                                posterUrl = m.posterUrl,
+                                isFavorite = favKeys.contains("VOD:${m.id}"),
+                                badgeText = "FILM",
+                                onClick = { onPlayMovie(m) },
+                                onToggleFavorite = {
+                                    onToggleFavorite("VOD", m.id, m.subscriptionId, m.title, m.genre, m.posterUrl, m.streamUrl)
+                                }
+                            )
+                        }
+                        items(watchLaterSeries, key = { "wl_ser_${it.id}" }) { s ->
+                            CinemaPosterCard(
+                                title = s.title,
+                                subtitle = s.genre,
+                                posterUrl = s.posterUrl,
+                                isFavorite = favKeys.contains("SERIES:${s.id}"),
+                                badgeText = "SÉRIE",
+                                onClick = { onOpenSeries(s) },
+                                onToggleFavorite = {
+                                    onToggleFavorite("SERIES", s.id, s.subscriptionId, s.title, s.genre, s.posterUrl, "")
+                                }
                             )
                         }
                     }
@@ -989,11 +1216,13 @@ fun HomeScreen(
                     Triple("FAVORITES", strings.menuFavorites, Icons.Default.Favorite),
                     Triple("HISTORY", strings.menuHistory, Icons.Default.History),
                     Triple("SEARCH", strings.menuSearch, Icons.Default.Search),
+                    Triple("APPS", strings.menuApps, Icons.Default.Apps),
                     Triple("SUBSCRIPTIONS", strings.menuSubscriptions, Icons.Default.Subscriptions),
                     Triple("QR_TRANSFER", "QR TV", Icons.Default.QrCode2),
+                    Triple("DIAGNOSTICS", strings.menuDiagnostics, Icons.Default.Speed),
                     Triple("SETTINGS", strings.menuSettings, Icons.Default.Settings)
                 )
-                SectionHeader("Univers ROKHOU PRO")
+                SectionHeader("Univers ROKHOU WORLD LAUNCHER")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1001,7 +1230,7 @@ fun HomeScreen(
                     items(quickRubrics) { (key, label, icon) ->
                         var isFocused by remember { mutableStateOf(false) }
                         Surface(
-                            color = if (isFocused) CrimsonDeep.copy(alpha = 0.92f) else CinemaSurface.copy(alpha = 0.88f),
+                            color = if (isFocused) RoyalBluePrimary.copy(alpha = 0.92f) else RoyalSurface.copy(alpha = 0.76f),
                             shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -1032,17 +1261,13 @@ fun HomeScreen(
                 }
             }
 
-            item {
-                SectionHeader("Protocoles & compatibilité")
-                CompatiblePlatformsStrip()
-            }
         }
     }
 
     if (showNotificationsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showNotificationsSheet = false },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -1071,126 +1296,75 @@ fun HomeScreen(
     }
 
     selectedPlatform?.let { platform ->
-        val platformKeyword = platform.name.substringBefore("+").trim()
-        val matchingMovies = movies.filter {
-            it.title.contains(platformKeyword, true) || it.genre.contains(platformKeyword, true)
-        }.take(6)
-        val matchingSeries = series.filter {
-            it.title.contains(platformKeyword, true) || it.genre.contains(platformKeyword, true)
-        }.take(6)
+        com.example.ui.components.StreamingPlatformInAppOverlay(
+            platform = platform,
+            language = settings.language,
+            channels = channels,
+            movies = movies,
+            series = series,
+            hasActiveSubscription = subscriptions.any { it.isActive },
+            onPlayChannel = onPlayChannel,
+            onPlayMovie = onPlayMovie,
+            onOpenSeries = onOpenSeries,
+            onNavigateSubscriptions = onNavigateSubscriptions,
+            onDismiss = { selectedPlatform = null }
+        )
+    }
+}
 
-        ModalBottomSheet(
-            onDismissRequest = { selectedPlatform = null },
-            containerColor = CinemaObsidian,
-            contentColor = SilverCrisp,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 14.dp)
-                    .testTag("platform_detail_sheet"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    StreamingPlatformBadgeIcon(platformId = platform.id, size = 44.dp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(platform.name, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
-                        Text(platform.category, style = MaterialTheme.typography.bodyMedium, color = SilverMuted)
-                    }
-                    Surface(
-                        color = if (platform.isInstalled) StatusEmerald else CrimsonDeep,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = if (platform.isInstalled) "Installée" else "Non installée",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SilverCrisp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+@Composable
+private fun HomeFloatingAppShortcut(
+    app: com.example.data.launcher.InstalledAppInfo,
+    onClick: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var iconBmp by remember(app.packageName) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var focused by remember { mutableStateOf(false) }
 
-                Text(
-                    text = platform.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SilverText
+    LaunchedEffect(app.packageName) {
+        iconBmp = com.example.data.launcher.InstalledAppsRepository.getAppIcon(context, app.packageName)
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(74.dp)
+            .minimumInteractiveComponentSize()
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .testTag("home_app_shortcut_${app.packageName}")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .border(
+                    width = if (focused) 2.dp else 0.dp,
+                    color = if (focused) SubtleGold else Color.Transparent,
+                    shape = RoundedCornerShape(16.dp)
                 )
-
-                if (matchingMovies.isNotEmpty() || matchingSeries.isNotEmpty()) {
-                    Text(
-                        text = "Correspondances dans votre abonnement actif (${matchingMovies.size + matchingSeries.size})",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SilverCrisp
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(matchingMovies, key = { "pm_${it.id}" }) { m ->
-                            CinemaPosterCard(
-                                title = m.title,
-                                subtitle = m.genre,
-                                posterUrl = m.posterUrl,
-                                isFavorite = favKeys.contains("VOD:${m.id}"),
-                                onClick = {
-                                    selectedPlatform = null
-                                    onPlayMovie(m)
-                                }
-                            )
-                        }
-                        items(matchingSeries, key = { "ps_${it.id}" }) { s ->
-                            CinemaPosterCard(
-                                title = s.title,
-                                subtitle = s.genre,
-                                posterUrl = s.posterUrl,
-                                isFavorite = favKeys.contains("SERIES:${s.id}"),
-                                onClick = {
-                                    selectedPlatform = null
-                                    onOpenSeries(s)
-                                }
-                            )
-                        }
-                    }
-                } else {
-                    RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = if (platform.isInstalled) {
-                                "Application officielle détectée sur l'appareil. Aucun catalogue simulé : utilisez votre abonnement IPTV ou ouvrez directement ${platform.name}."
-                            } else {
-                                "Raccourci externe uniquement — aucun catalogue n'est simulé sans API officielle. Vous pouvez ouvrir la page officielle de ${platform.name} ou consulter votre abonnement actif."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SilverMuted
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { onLaunchStreamingPlatform(platform) },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
-                        modifier = Modifier.weight(1f).testTag("platform_launch_button")
-                    ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (platform.isInstalled) "Ouvrir l'application" else "Site officiel",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { selectedPlatform = null },
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.testTag("platform_close_button")
-                    ) {
-                        Text("Fermer", color = SilverText)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
+        ) {
+            val bmp = iconBmp
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = app.label,
+                    modifier = Modifier.size(48.dp)
+                )
+            } else {
+                Icon(Icons.Default.Apps, contentDescription = app.label, tint = SubtleGold, modifier = Modifier.size(30.dp))
             }
         }
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (focused) SubtleGold else SilverText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1219,7 +1393,7 @@ fun SectionHeader(
                     .width(4.dp)
                     .height(18.dp)
                     .background(
-                        Brush.verticalGradient(listOf(CrimsonGlow, SubtleGold)),
+                        Brush.verticalGradient(listOf(SkyBlueGlow, SubtleGold)),
                         RoundedCornerShape(50)
                     )
             )
@@ -1232,7 +1406,7 @@ fun SectionHeader(
             )
             if (!badgeLabel.isNullOrBlank()) {
                 Surface(
-                    color = CrimsonDeep.copy(alpha = 0.85f),
+                    color = RoyalPurple.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(

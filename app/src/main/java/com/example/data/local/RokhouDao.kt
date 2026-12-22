@@ -48,14 +48,37 @@ interface RokhouDao {
         INNER JOIN subscriptions s ON c.subscriptionId = s.id
         WHERE s.isActive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
         ORDER BY c.name ASC
+        LIMIT 10000
     """)
     fun observeActiveChannels(includeAdult: Boolean): Flow<List<ChannelEntity>>
+
+    @Query("""
+        SELECT COUNT(*) FROM channels c
+        INNER JOIN subscriptions s ON c.subscriptionId = s.id
+        WHERE s.isActive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
+    """)
+    suspend fun countActiveChannels(includeAdult: Boolean): Int
+
+    @Query("SELECT COUNT(*) FROM channels WHERE subscriptionId = :subId")
+    suspend fun countChannelsForSubscription(subId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM vod_movies WHERE subscriptionId = :subId")
+    suspend fun countMoviesForSubscription(subId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM series_items WHERE subscriptionId = :subId")
+    suspend fun countSeriesForSubscription(subId: Long): Int
 
     @Query("SELECT * FROM channels WHERE id = :id")
     suspend fun getChannelById(id: String): ChannelEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChannels(channels: List<ChannelEntity>)
+
+    @Transaction
+    suspend fun insertChannelsBatched(channels: List<ChannelEntity>, clearSubId: Long? = null) {
+        if (clearSubId != null) deleteChannelsForSubscription(clearSubId)
+        channels.chunked(450).forEach { insertChannels(it) }
+    }
 
     @Query("DELETE FROM channels WHERE subscriptionId = :subId")
     suspend fun deleteChannelsForSubscription(subId: Long)
@@ -80,6 +103,32 @@ interface RokhouDao {
 
     @Query("UPDATE channels SET isAvailableVerified = :available, lastCheckedAt = :checkedAt WHERE id = :channelId")
     suspend fun updateChannelAvailability(channelId: String, available: Boolean, checkedAt: Long)
+
+    @Query("UPDATE channels SET currentProgram = :current, nextProgram = :next WHERE id = :channelId")
+    suspend fun updateChannelEpgSummary(channelId: String, current: String, next: String)
+
+    @Transaction
+    suspend fun updateChannelsEpgSummaries(updates: List<Triple<String, String, String>>) {
+        updates.forEach { (channelId, current, next) ->
+            updateChannelEpgSummary(channelId, current, next)
+        }
+    }
+
+    /**
+     * Inserts a mixed catalog batch in a single SQLite transaction to avoid per-table fsync overhead.
+     */
+    @Transaction
+    suspend fun insertCatalogBatch(
+        channels: List<ChannelEntity> = emptyList(),
+        movies: List<VodEntity> = emptyList(),
+        series: List<SeriesEntity> = emptyList(),
+        episodes: List<EpisodeEntity> = emptyList()
+    ) {
+        if (channels.isNotEmpty()) channels.chunked(450).forEach { insertChannels(it) }
+        if (movies.isNotEmpty()) movies.chunked(450).forEach { insertMovies(it) }
+        if (series.isNotEmpty()) series.chunked(450).forEach { insertSeries(it) }
+        if (episodes.isNotEmpty()) episodes.chunked(450).forEach { insertEpisodes(it) }
+    }
 
     // Categories & Bouquets
     @Query("""
@@ -114,6 +163,7 @@ interface RokhouDao {
         INNER JOIN subscriptions s ON v.subscriptionId = s.id
         WHERE s.isActive = 1 AND (:includeAdult = 1 OR v.isAdult = 0)
         ORDER BY v.addedTimestamp DESC, v.title ASC
+        LIMIT 6000
     """)
     fun observeActiveMovies(includeAdult: Boolean): Flow<List<VodEntity>>
 
@@ -122,6 +172,12 @@ interface RokhouDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMovies(movies: List<VodEntity>)
+
+    @Transaction
+    suspend fun insertMoviesBatched(movies: List<VodEntity>, clearSubId: Long? = null) {
+        if (clearSubId != null) deleteMoviesForSubscription(clearSubId)
+        movies.chunked(450).forEach { insertMovies(it) }
+    }
 
     @Query("DELETE FROM vod_movies WHERE subscriptionId = :subId")
     suspend fun deleteMoviesForSubscription(subId: Long)
@@ -132,6 +188,7 @@ interface RokhouDao {
         INNER JOIN subscriptions s ON sr.subscriptionId = s.id
         WHERE s.isActive = 1 AND (:includeAdult = 1 OR sr.isAdult = 0)
         ORDER BY sr.lastModified DESC, sr.title ASC
+        LIMIT 6000
     """)
     fun observeActiveSeries(includeAdult: Boolean): Flow<List<SeriesEntity>>
 
@@ -140,6 +197,12 @@ interface RokhouDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSeries(series: List<SeriesEntity>)
+
+    @Transaction
+    suspend fun insertSeriesBatched(series: List<SeriesEntity>, clearSubId: Long? = null) {
+        if (clearSubId != null) deleteSeriesForSubscription(clearSubId)
+        series.chunked(450).forEach { insertSeries(it) }
+    }
 
     @Query("DELETE FROM series_items WHERE subscriptionId = :subId")
     suspend fun deleteSeriesForSubscription(subId: Long)
@@ -153,6 +216,11 @@ interface RokhouDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEpisodes(episodes: List<EpisodeEntity>)
 
+    @Transaction
+    suspend fun insertEpisodesBatched(episodes: List<EpisodeEntity>) {
+        episodes.chunked(450).forEach { insertEpisodes(it) }
+    }
+
     @Query("DELETE FROM series_episodes WHERE subscriptionId = :subId")
     suspend fun deleteEpisodesForSubscription(subId: Long)
 
@@ -162,6 +230,7 @@ interface RokhouDao {
         INNER JOIN subscriptions s ON e.subscriptionId = s.id
         WHERE s.isActive = 1 AND e.hasArchive = 1
         ORDER BY e.startEpochSeconds DESC
+        LIMIT 500
     """)
     fun observeReplayPrograms(): Flow<List<EpgProgramEntity>>
 
@@ -173,6 +242,7 @@ interface RokhouDao {
         INNER JOIN subscriptions s ON e.subscriptionId = s.id
         WHERE s.isActive = 1
         ORDER BY e.startEpochSeconds ASC
+        LIMIT 1500
     """)
     fun observeAllActiveEpg(): Flow<List<EpgProgramEntity>>
 
@@ -334,6 +404,24 @@ interface RokhouDao {
         moveStagedEpg(targetId, stagingId)
         moveStagedCategories(targetId, stagingId)
         deleteSubscriptionById(stagingId)
+    }
+
+    @Transaction
+    suspend fun commitStagedChannels(targetId: Long, stagingId: Long) {
+        deleteChannelsForSubscription(targetId)
+        moveStagedChannels(targetId, stagingId)
+    }
+
+    @Transaction
+    suspend fun commitStagedMovies(targetId: Long, stagingId: Long) {
+        deleteMoviesForSubscription(targetId)
+        moveStagedMovies(targetId, stagingId)
+    }
+
+    @Transaction
+    suspend fun commitStagedSeries(targetId: Long, stagingId: Long) {
+        deleteSeriesForSubscription(targetId)
+        moveStagedSeries(targetId, stagingId)
     }
 
     @Query("DELETE FROM channels")

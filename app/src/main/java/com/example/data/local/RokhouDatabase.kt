@@ -108,6 +108,7 @@ abstract class RokhouDatabase : RoomDatabase() {
                     RokhouDatabase::class.java,
                     "rokhou_digital_pro_v3.db"
                 )
+                    .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }

@@ -1,5 +1,7 @@
 package com.example.data.iptv
 
+import android.util.JsonReader
+import android.util.JsonToken
 import com.example.data.local.ChannelEntity
 import com.example.data.local.EpisodeEntity
 import com.example.data.local.ExpiryStatus
@@ -16,11 +18,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
+import java.io.InputStreamReader
+import java.io.PushbackReader
 import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 data class StalkerTestResult(
     val ok: Boolean,
@@ -30,25 +34,30 @@ data class StalkerTestResult(
     val token: String,
     val message: String,
     val trace: IptvHttpTrace? = null,
-    val sessionCookies: Map<String, String> = emptyMap()
+    val sessionCookies: Map<String, String> = emptyMap(),
+    val resolvedPortalUrl: String = ""
+)
+
+private data class CachedStalkerSession(
+    val resolvedPortalUrl: String,
+    val token: String,
+    val cookies: Map<String, String>,
+    val cachedAtMs: Long
 )
 
 class StalkerClient(
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(240, TimeUnit.SECONDS)
-        .callTimeout(600, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val http: OkHttpClient = IptvNetworkPool.sharedClient
 ) {
-    private fun clientFor(timeoutSec: Int?): OkHttpClient {
-        val sec = timeoutSec?.coerceIn(15, 120)?.toLong() ?: return http
-        return http.newBuilder()
-            .connectTimeout(maxOf(sec, 30L), TimeUnit.SECONDS)
-            .readTimeout(maxOf(sec * 4L, 240L), TimeUnit.SECONDS)
-            .callTimeout(maxOf(sec * 10L, 600L), TimeUnit.SECONDS)
-            .build()
+    private val sessionCache = ConcurrentHashMap<String, CachedStalkerSession>()
+
+    private fun clientFor(timeoutSec: Int?): OkHttpClient = IptvNetworkPool.clientFor(http, timeoutSec)
+
+    fun clearSessionCache() {
+        sessionCache.clear()
     }
+
+    private fun cacheKey(portalUrl: String, mac: String): String =
+        "${portalUrl.trim().lowercase(Locale.ROOT)}|${normalizeMacAddress(mac)}"
 
     fun normalizePortalUrl(raw: String): String {
         val trimmed = raw.trim().substringBefore('?').substringBefore('#').trimEnd('/')
@@ -69,8 +78,32 @@ class StalkerClient(
         }
     }
 
+    private fun buildCandidatePortalUrls(raw: String): List<String> {
+        val primary = normalizePortalUrl(raw)
+        val trimmed = raw.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+        val withScheme = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+        val origin = runCatching {
+            val u = withScheme.toHttpUrlOrNull() ?: return@runCatching ""
+            "${u.scheme}://${u.host}" + if ((u.scheme == "http" && u.port != 80) || (u.scheme == "https" && u.port != 443)) ":${u.port}" else ""
+        }.getOrDefault("")
+        val list = LinkedHashSet<String>()
+        list.add(primary)
+        if (origin.isNotBlank() && !withScheme.endsWith(".php", true)) {
+            list.add("$origin/portal.php")
+            list.add("$origin/stalker_portal/server/load.php")
+            list.add("$origin/server/load.php")
+        }
+        return list.toList()
+    }
+
     fun normalizeMacAddress(rawMac: String): String {
-        val cleaned = rawMac.trim().uppercase(Locale.ROOT)
+        val cleaned = sanitizeIptvCredential(rawMac)
+            .replace(" ", "")
+            .uppercase(Locale.ROOT)
         if (cleaned.matches(Regex("^[0-9A-F]{12}$"))) {
             return cleaned.chunked(2).joinToString(":")
         }
@@ -78,7 +111,7 @@ class StalkerClient(
     }
 
     fun isValidMacAddress(rawMac: String): Boolean {
-        val cleaned = rawMac.trim()
+        val cleaned = sanitizeIptvCredential(rawMac).replace(" ", "")
         if (cleaned.isEmpty()) return false
         return cleaned.matches(Regex("^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")) ||
             cleaned.matches(Regex("^[0-9A-Fa-f]{12}$"))
@@ -165,7 +198,7 @@ class StalkerClient(
             val res = try {
                 executeWithTransientRetry(client, req) { resp ->
                     extractSetCookies(resp, cookies)
-                    if (!isLast && !resp.isSuccessful && (resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
+                    if (!isLast && !resp.isSuccessful && (resp.code == 401 || resp.code == 403 || resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
                         retryNext = true
                         null
                     } else {
@@ -208,92 +241,129 @@ class StalkerClient(
                 )
             }
             val normalizedMac = normalizeMacAddress(mac)
-            val base = normalizePortalUrl(portalUrl)
-            val handshakeUrl = "$base?type=stb&action=handshake&token=&JsHttpRequest=1-xml"
-            val parsedHandshake = handshakeUrl.toHttpUrlOrNull()
-                ?: return@withContext StalkerTestResult(false, SubscriptionStatus.UNREACHABLE, ExpiryStatus.UNKNOWN, null, "", "URL portail Stalker invalide")
-
+            val candidates = buildCandidatePortalUrls(portalUrl)
+            var base = candidates.first()
             val sessionCookies = LinkedHashMap<String, String>()
             var token = ""
             var lastTrace: IptvHttpTrace? = null
             val client = clientFor(timeoutSec)
-            val t0 = System.currentTimeMillis()
-            val handshakeEarlyFailure: StalkerTestResult? = executeStalkerCall(
-                client = client,
-                url = parsedHandshake.toString(),
-                normalizedMac = normalizedMac,
-                base = base,
-                cookies = sessionCookies
-            ) { resp ->
-                val latency = System.currentTimeMillis() - t0
-                if (isAuthHttpFailure(resp.code)) {
-                    val msg = "Adresse MAC non autorisée ou accès bloqué (HTTP ${resp.code})"
-                    return@executeStalkerCall StalkerTestResult(
-                        ok = false,
-                        status = SubscriptionStatus.AUTH_FAILED,
-                        expiryStatus = ExpiryStatus.REJECTED,
-                        expiryEpochSeconds = null,
-                        token = "",
-                        message = msg,
-                        trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg)
-                    )
+            var lastFailure: StalkerTestResult? = null
+
+            for (candIdx in candidates.indices) {
+                currentCoroutineContext().ensureActive()
+                val candidate = candidates[candIdx]
+                val handshakeUrl = "$candidate?type=stb&action=handshake&token=&JsHttpRequest=1-xml"
+                val parsedHandshake = handshakeUrl.toHttpUrlOrNull() ?: continue
+                val t0 = System.currentTimeMillis()
+                var retryNextEndpoint = false
+                val failure: StalkerTestResult? = executeStalkerCall(
+                    client = client,
+                    url = parsedHandshake.toString(),
+                    normalizedMac = normalizedMac,
+                    base = candidate,
+                    cookies = sessionCookies
+                ) { resp ->
+                    val latency = System.currentTimeMillis() - t0
+                    if (isAuthHttpFailure(resp.code)) {
+                        val msg = "Adresse MAC non autorisée ou accès bloqué (HTTP ${resp.code})"
+                        return@executeStalkerCall StalkerTestResult(
+                            ok = false,
+                            status = SubscriptionStatus.AUTH_FAILED,
+                            expiryStatus = ExpiryStatus.REJECTED,
+                            expiryEpochSeconds = null,
+                            token = "",
+                            message = msg,
+                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg),
+                            resolvedPortalUrl = candidate
+                        )
+                    }
+                    if (!resp.isSuccessful) {
+                        if (candIdx < candidates.lastIndex && (resp.code == 404 || resp.code == 400 || resp.code == 501)) {
+                            retryNextEndpoint = true
+                            return@executeStalkerCall null
+                        }
+                        val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker", resp.code, resp.message)
+                        return@executeStalkerCall StalkerTestResult(
+                            ok = false,
+                            status = errStatus,
+                            expiryStatus = ExpiryStatus.UNKNOWN,
+                            expiryEpochSeconds = null,
+                            token = "",
+                            message = errMsg,
+                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, errMsg),
+                            resolvedPortalUrl = candidate
+                        )
+                    }
+                    if (resp.code == 204) {
+                        val msg = "Réponse Stalker vide (HTTP 204)"
+                        return@executeStalkerCall StalkerTestResult(
+                            ok = false,
+                            status = SubscriptionStatus.ERROR,
+                            expiryStatus = ExpiryStatus.UNKNOWN,
+                            expiryEpochSeconds = null,
+                            token = "",
+                            message = msg,
+                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg),
+                            resolvedPortalUrl = candidate
+                        )
+                    }
+                    val rawBody = resp.body?.string().orEmpty().trim()
+                    if (rawBody.isBlank()) {
+                        val msg = "Réponse handshake Stalker vide"
+                        return@executeStalkerCall StalkerTestResult(
+                            ok = false,
+                            status = SubscriptionStatus.ERROR,
+                            expiryStatus = ExpiryStatus.UNKNOWN,
+                            expiryEpochSeconds = null,
+                            token = "",
+                            message = msg,
+                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg),
+                            resolvedPortalUrl = candidate
+                        )
+                    }
+                    val root = runCatching { extractJsonObject(rawBody) }.getOrNull()
+                    if (root == null) {
+                        if (candIdx < candidates.lastIndex) {
+                            retryNextEndpoint = true
+                            return@executeStalkerCall null
+                        }
+                        val msg = "Réponse Stalker JSON invalide"
+                        return@executeStalkerCall StalkerTestResult(
+                            ok = false,
+                            status = SubscriptionStatus.ERROR,
+                            expiryStatus = ExpiryStatus.UNKNOWN,
+                            expiryEpochSeconds = null,
+                            token = "",
+                            message = msg,
+                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg),
+                            resolvedPortalUrl = candidate
+                        )
+                    }
+                    token = root.optJSONObject("js")?.optString("token").orEmpty()
+                    base = candidate
+                    lastTrace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, "Token=${token.isNotBlank()}")
+                    null
                 }
-                if (!resp.isSuccessful) {
-                    val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker", resp.code, resp.message)
-                    return@executeStalkerCall StalkerTestResult(
-                        ok = false,
-                        status = errStatus,
-                        expiryStatus = ExpiryStatus.UNKNOWN,
-                        expiryEpochSeconds = null,
-                        token = "",
-                        message = errMsg,
-                        trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, errMsg)
-                    )
+                if (failure != null) {
+                    lastFailure = failure
+                    if (!retryNextEndpoint) {
+                        return@withContext failure
+                    }
+                } else if (!retryNextEndpoint) {
+                    break
                 }
-                if (resp.code == 204) {
-                    val msg = "Réponse Stalker vide (HTTP 204)"
-                    return@executeStalkerCall StalkerTestResult(
-                        ok = false,
-                        status = SubscriptionStatus.ERROR,
-                        expiryStatus = ExpiryStatus.UNKNOWN,
-                        expiryEpochSeconds = null,
-                        token = "",
-                        message = msg,
-                        trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg)
-                    )
-                }
-                val rawBody = resp.body?.string().orEmpty().trim()
-                if (rawBody.isBlank()) {
-                    val msg = "Réponse handshake Stalker vide"
-                    return@executeStalkerCall StalkerTestResult(
-                        ok = false,
-                        status = SubscriptionStatus.ERROR,
-                        expiryStatus = ExpiryStatus.UNKNOWN,
-                        expiryEpochSeconds = null,
-                        token = "",
-                        message = msg,
-                        trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg)
-                    )
-                }
-                val root = extractJsonObject(rawBody)
-                token = root.optJSONObject("js")?.optString("token").orEmpty()
-                lastTrace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, "Token=${token.isNotBlank()}")
-                null
-            }
-            if (handshakeEarlyFailure != null) {
-                return@withContext handshakeEarlyFailure
             }
 
             if (token.isBlank()) {
-                val msg = "Jeton Stalker non reçu (MAC refusée)"
-                return@withContext StalkerTestResult(
+                return@withContext lastFailure ?: StalkerTestResult(
                     ok = false,
                     status = SubscriptionStatus.AUTH_FAILED,
                     expiryStatus = ExpiryStatus.REJECTED,
                     expiryEpochSeconds = null,
                     token = "",
-                    message = msg,
-                    trace = lastTrace?.copy(detailMessage = msg)
+                    message = "Jeton Stalker non reçu (MAC refusée)",
+                    trace = lastTrace?.copy(detailMessage = "Jeton Stalker non reçu (MAC refusée)"),
+                    resolvedPortalUrl = base
                 )
             }
 
@@ -374,6 +444,14 @@ class StalkerClient(
                 SubscriptionStatus.ACTIVE -> "Portail Stalker connecté"
                 else -> "Portail Stalker connecté (validité non précisée)"
             }
+            val savedCookies = sessionCookies.toMap()
+            if (sessionCache.size > 16) sessionCache.clear()
+            sessionCache[cacheKey(portalUrl, normalizedMac)] = CachedStalkerSession(
+                resolvedPortalUrl = base,
+                token = token,
+                cookies = savedCookies,
+                cachedAtMs = System.currentTimeMillis()
+            )
             StalkerTestResult(
                 ok = true,
                 status = status,
@@ -382,7 +460,8 @@ class StalkerClient(
                 token = token,
                 message = msg,
                 trace = lastTrace,
-                sessionCookies = sessionCookies.toMap()
+                sessionCookies = savedCookies,
+                resolvedPortalUrl = base
             )
         } catch (e: CancellationException) {
             throw e
@@ -443,120 +522,231 @@ class StalkerClient(
         portalUrl: String,
         mac: String,
         token: String,
-        timeoutSec: Int? = null
+        timeoutSec: Int? = null,
+        initialCookies: Map<String, String> = emptyMap()
     ): Triple<Map<String, String>, Map<String, String>, Map<String, String>> = withContext(Dispatchers.IO) {
         val normalizedMac = normalizeMacAddress(mac)
         val base = normalizePortalUrl(portalUrl)
         val client = clientFor(timeoutSec)
-        val liveGenres = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "itv", "get_genres")
-        val vodCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "vod", "get_categories")
-        val seriesCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "series", "get_categories")
+        val cookies = LinkedHashMap<String, String>(initialCookies)
+        val liveGenres = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "itv", "get_genres", cookies)
+        val vodCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "vod", "get_categories", cookies)
+        val seriesCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "series", "get_categories", cookies)
         Triple(liveGenres, vodCats, seriesCats)
     }
 
-    suspend fun fetchItvChannels(subId: Long, portalUrl: String, mac: String, token: String, limit: Int? = null, timeoutSec: Int? = null): List<ChannelEntity> =
-        withContext(Dispatchers.IO) {
-            val normalizedMac = normalizeMacAddress(mac)
-            val base = normalizePortalUrl(portalUrl)
-            val client = clientFor(timeoutSec)
-            val cookies = LinkedHashMap<String, String>()
-            val genres = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "itv", "get_genres", cookies)
-            val channels = mutableListOf<ChannelEntity>()
-            val seenIds = mutableSetOf<String>()
+    suspend fun fetchItvChannelsBatched(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        limit: Int? = null,
+        timeoutSec: Int? = null,
+        preloadedGenres: Map<String, String>? = null,
+        initialCookies: Map<String, String> = emptyMap(),
+        batchSize: Int = 250,
+        onBatch: suspend (List<ChannelEntity>) -> Unit
+    ): Int = withContext(Dispatchers.IO) {
+        val normalizedMac = normalizeMacAddress(mac)
+        val base = normalizePortalUrl(portalUrl)
+        val client = clientFor(timeoutSec)
+        val cookies = LinkedHashMap<String, String>(initialCookies)
+        val genres = preloadedGenres ?: fetchCategoryOrGenresMap(base, normalizedMac, token, client, "itv", "get_genres", cookies)
+        val seenIds = HashSet<String>(1024)
+        val buffer = ArrayList<ChannelEntity>(batchSize.coerceIn(50, 500))
+        var total = 0
 
-            fun parseItvArray(data: org.json.JSONArray, maxCount: Int?): Int {
-                var added = 0
-                for (i in 0 until data.length()) {
-                    if (maxCount != null && channels.size >= maxCount) break
-                    val obj = data.optJSONObject(i) ?: continue
-                    val id = obj.optString("id")
-                    if (id.isBlank() || !seenIds.add(id)) continue
-                    val name = obj.optString("name", "TV $id")
-                    val cmd = cleanStreamCmd(obj.optString("cmd", ""), base)
-                    if (cmd.isBlank()) continue
-                    val genreId = obj.optString("tv_genre_id", "")
-                    val category = genres[genreId] ?: "Stalker Live"
-                    channels.add(
-                        ChannelEntity(
-                            id = "${subId}_live_$id",
-                            subscriptionId = subId,
-                            streamId = id,
-                            name = name,
-                            streamUrl = cmd,
-                            logoUrl = obj.optString("logo", ""),
-                            category = category,
-                            bouquet = category,
-                            country = extractCountryHint(name, category),
-                            isSport = isSportCategoryOrName(category, name),
-                            isKids = isKidsCategoryOrName(category, name),
-                            isAdult = isAdultCategoryOrName(category, name)
-                        )
-                    )
-                    added++
-                }
-                return added
-            }
-
-            val allUrl = "$base?type=itv&action=get_all_channels&JsHttpRequest=1-xml"
-            var tryOrderedListFallback = false
-            executeStalkerCall(client, allUrl, normalizedMac, base, token, cookies) { resp ->
-                if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
-                if (!resp.isSuccessful) {
-                    if (resp.code == 404 || resp.code == 400 || resp.code == 501) {
-                        tryOrderedListFallback = true
-                        return@executeStalkerCall
-                    }
-                    throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
-                }
-                val data = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js")?.optJSONArray("data")
-                if (data == null || data.length() == 0) {
-                    tryOrderedListFallback = true
-                } else {
-                    parseItvArray(data, limit)
-                }
-            }
-
-            if (tryOrderedListFallback && channels.isEmpty()) {
-                var page = 1
-                val seenPageFingerprints = HashSet<String>()
-                while (limit == null || channels.size < limit) {
-                    currentCoroutineContext().ensureActive()
-                    val pageUrl = "$base?type=itv&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
-                    var shouldContinue = false
-                    try {
-                        executeStalkerCall(client, pageUrl, normalizedMac, base, token, cookies) { resp ->
-                            if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
-                            if (!resp.isSuccessful) {
-                                if (page == 1) {
-                                    throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
-                                }
-                                return@executeStalkerCall
-                            }
-                            val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
-                            val totalItems = js.optInt("total_items", -1)
-                            val data = js.optJSONArray("data") ?: return@executeStalkerCall
-                            if (data.length() == 0) return@executeStalkerCall
-                            val fingerprint = buildPageFingerprint(data)
-                            if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
-                            val added = parseItvArray(data, limit)
-                            shouldContinue = added > 0 &&
-                                (limit == null || channels.size < limit) &&
-                                (totalItems <= 0 || seenIds.size < totalItems)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: IptvAuthException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (page == 1 || channels.isEmpty()) throw e
-                        shouldContinue = false
-                    }
-                    if (!shouldContinue) break
-                    page++
-                }
-            }
-            channels
+        suspend fun flush(force: Boolean) {
+            if (buffer.isEmpty()) return
+            if (!force && buffer.size < batchSize) return
+            val chunk = buffer.toList()
+            buffer.clear()
+            onBatch(chunk)
         }
+
+        fun addChannelObj(id: String, name: String, rawCmd: String, logo: String, genreId: String): Boolean {
+            if (limit != null && total >= limit) return false
+            if (id.isBlank() || !seenIds.add(id)) return false
+            val cmd = cleanStreamCmd(rawCmd, base)
+            if (cmd.isBlank()) return false
+            val category = genres[genreId] ?: "Stalker Live"
+            buffer.add(
+                ChannelEntity(
+                    id = "${subId}_live_$id",
+                    subscriptionId = subId,
+                    streamId = id,
+                    name = name.ifBlank { "TV $id" },
+                    streamUrl = cmd,
+                    logoUrl = logo,
+                    category = category,
+                    bouquet = category,
+                    country = extractCountryHint(name, category),
+                    isSport = isSportCategoryOrName(category, name),
+                    isKids = isKidsCategoryOrName(category, name),
+                    isAdult = isAdultCategoryOrName(category, name)
+                )
+            )
+            total++
+            return true
+        }
+
+        suspend fun streamAllChannelsFromResponse(resp: Response): Boolean {
+            val body = resp.body ?: return false
+            val pushback = PushbackReader(InputStreamReader(body.byteStream(), Charsets.UTF_8), 16)
+            var foundAny = false
+            return runCatching {
+                JsonReader(pushback).use { jr ->
+                    jr.isLenient = true
+                    if (jr.peek() != JsonToken.BEGIN_OBJECT) return@runCatching false
+                    jr.beginObject()
+                    while (jr.hasNext()) {
+                        if (jr.nextName() == "js" && jr.peek() == JsonToken.BEGIN_OBJECT) {
+                            jr.beginObject()
+                            while (jr.hasNext()) {
+                                if (jr.nextName() == "data" && jr.peek() == JsonToken.BEGIN_ARRAY) {
+                                    jr.beginArray()
+                                    while (jr.hasNext()) {
+                                        if (total % 200 == 0) currentCoroutineContext().ensureActive()
+                                        if (limit != null && total >= limit) {
+                                            jr.skipValue()
+                                            continue
+                                        }
+                                        if (jr.peek() != JsonToken.BEGIN_OBJECT) {
+                                            jr.skipValue()
+                                            continue
+                                        }
+                                        var id = ""
+                                        var name = ""
+                                        var cmd = ""
+                                        var logo = ""
+                                        var genreId = ""
+                                        jr.beginObject()
+                                        while (jr.hasNext()) {
+                                            when (jr.nextName()) {
+                                                "id" -> id = if (jr.peek() == JsonToken.NULL) { jr.nextNull(); "" } else jr.nextString()
+                                                "name" -> name = if (jr.peek() == JsonToken.NULL) { jr.nextNull(); "" } else jr.nextString()
+                                                "cmd" -> cmd = if (jr.peek() == JsonToken.NULL) { jr.nextNull(); "" } else jr.nextString()
+                                                "logo" -> logo = if (jr.peek() == JsonToken.NULL) { jr.nextNull(); "" } else jr.nextString()
+                                                "tv_genre_id" -> genreId = if (jr.peek() == JsonToken.NULL) { jr.nextNull(); "" } else jr.nextString()
+                                                else -> jr.skipValue()
+                                            }
+                                        }
+                                        jr.endObject()
+                                        if (addChannelObj(id, name, cmd, logo, genreId)) {
+                                            foundAny = true
+                                            flush(force = false)
+                                        }
+                                    }
+                                    jr.endArray()
+                                } else {
+                                    jr.skipValue()
+                                }
+                            }
+                            jr.endObject()
+                        } else {
+                            jr.skipValue()
+                        }
+                    }
+                    jr.endObject()
+                }
+                foundAny
+            }.getOrDefault(false)
+        }
+
+        val allUrl = "$base?type=itv&action=get_all_channels&JsHttpRequest=1-xml"
+        var tryOrderedListFallback = false
+        executeStalkerCall(client, allUrl, normalizedMac, base, token, cookies) { resp ->
+            if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
+            if (!resp.isSuccessful) {
+                if (resp.code == 404 || resp.code == 400 || resp.code == 501) {
+                    tryOrderedListFallback = true
+                    return@executeStalkerCall
+                }
+                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
+            }
+            val parsedOk = streamAllChannelsFromResponse(resp)
+            if (!parsedOk && total == 0) {
+                tryOrderedListFallback = true
+            }
+        }
+        flush(force = true)
+
+        if (tryOrderedListFallback && total == 0) {
+            var page = 1
+            val seenPageFingerprints = HashSet<String>()
+            while (limit == null || total < limit) {
+                currentCoroutineContext().ensureActive()
+                val pageUrl = "$base?type=itv&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
+                var shouldContinue = false
+                try {
+                    executeStalkerCall(client, pageUrl, normalizedMac, base, token, cookies) { resp ->
+                        if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
+                        if (!resp.isSuccessful) {
+                            if (page == 1) {
+                                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
+                            }
+                            return@executeStalkerCall
+                        }
+                        val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
+                        val totalItems = js.optInt("total_items", -1)
+                        val data = js.optJSONArray("data") ?: return@executeStalkerCall
+                        if (data.length() == 0) return@executeStalkerCall
+                        val fingerprint = buildPageFingerprint(data)
+                        if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
+                        var added = 0
+                        for (i in 0 until data.length()) {
+                            val obj = data.optJSONObject(i) ?: continue
+                            if (addChannelObj(
+                                    id = obj.optString("id"),
+                                    name = obj.optString("name", "TV"),
+                                    rawCmd = obj.optString("cmd", ""),
+                                    logo = obj.optString("logo", ""),
+                                    genreId = obj.optString("tv_genre_id", "")
+                                )
+                            ) added++
+                        }
+                        shouldContinue = added > 0 &&
+                            (limit == null || total < limit) &&
+                            (totalItems <= 0 || seenIds.size < totalItems)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IptvAuthException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (page == 1 || total == 0) throw e
+                    shouldContinue = false
+                }
+                flush(force = true)
+                if (!shouldContinue) break
+                page++
+            }
+        }
+        flush(force = true)
+        total
+    }
+
+    suspend fun fetchItvChannels(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        limit: Int? = null,
+        timeoutSec: Int? = null,
+        initialCookies: Map<String, String> = emptyMap()
+    ): List<ChannelEntity> {
+        val channels = mutableListOf<ChannelEntity>()
+        fetchItvChannelsBatched(
+            subId = subId,
+            portalUrl = portalUrl,
+            mac = mac,
+            token = token,
+            limit = limit,
+            timeoutSec = timeoutSec,
+            initialCookies = initialCookies
+        ) { chunk -> channels.addAll(chunk) }
+        return channels
+    }
 
     private fun buildPageFingerprint(data: org.json.JSONArray): String {
         val len = data.length()
@@ -565,152 +755,264 @@ class StalkerClient(
         return "$len:$firstId:$lastId"
     }
 
-    suspend fun fetchVod(subId: Long, portalUrl: String, mac: String, token: String, timeoutSec: Int? = null): List<VodEntity> =
-        withContext(Dispatchers.IO) {
-            val normalizedMac = normalizeMacAddress(mac)
-            val base = normalizePortalUrl(portalUrl)
-            val client = clientFor(timeoutSec)
-            val cookies = LinkedHashMap<String, String>()
-            val vodCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "vod", "get_categories", cookies)
-            val movies = mutableListOf<VodEntity>()
-            val seenIds = mutableSetOf<String>()
-            val seenPageFingerprints = HashSet<String>()
-            var page = 1
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val url = "$base?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
-                var shouldContinue = false
-                try {
-                    executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
-                        if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker VOD refusé (HTTP ${resp.code})")
-                        if (!resp.isSuccessful) {
-                            if (page == 1 || movies.isEmpty()) {
-                                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker VOD", resp.code, resp.message).second)
-                            }
-                            return@executeStalkerCall
-                        }
-                        val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
-                        val totalItems = js.optInt("total_items", -1)
-                        val data = js.optJSONArray("data") ?: return@executeStalkerCall
-                        if (data.length() == 0) return@executeStalkerCall
-                        val fingerprint = buildPageFingerprint(data)
-                        if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
-                        var addedOnPage = 0
-                        for (i in 0 until data.length()) {
-                            val obj = data.optJSONObject(i) ?: continue
-                            val id = obj.optString("id")
-                            if (id.isBlank() || !seenIds.add(id)) continue
-                            val title = obj.optString("name", "Film $id")
-                            val cmd = cleanStreamCmd(obj.optString("cmd", ""), base)
-                            if (cmd.isBlank()) continue
-                            val catId = obj.optString("category_id", "").trim()
-                            val genre = vodCats[catId]
-                                ?: obj.optString("genres_str", "").trim().ifBlank { "Cinéma" }
-                            movies.add(
-                                VodEntity(
-                                    id = "${subId}_vod_$id",
-                                    subscriptionId = subId,
-                                    streamId = id,
-                                    title = title,
-                                    description = obj.optString("description", ""),
-                                    genre = genre,
-                                    year = obj.optString("year", ""),
-                                    posterUrl = obj.optString("screenshot_uri", ""),
-                                    streamUrl = cmd,
-                                    isRecent = movies.size < 20,
-                                    isKids = isKidsCategoryOrName(genre, title),
-                                    isAdult = isAdultCategoryOrName(genre, title)
-                                )
-                            )
-                            addedOnPage++
-                        }
-                        shouldContinue = addedOnPage > 0 && (totalItems <= 0 || seenIds.size < totalItems)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IptvAuthException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (page == 1 || movies.isEmpty()) throw e
-                    shouldContinue = false
-                }
-                if (!shouldContinue) break
-                page++
-            }
-            movies
+    private fun resolveStalkerAssetUrl(raw: String, portalBaseUrl: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank() || trimmed.equals("null", ignoreCase = true)) return ""
+        if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+            return trimmed
         }
+        val origin = runCatching {
+            val uri = java.net.URI(portalBaseUrl)
+            if (uri.scheme != null && uri.host != null) {
+                val portPart = if (uri.port > 0) ":${uri.port}" else ""
+                "${uri.scheme}://${uri.host}$portPart"
+            } else ""
+        }.getOrDefault("")
+        if (origin.isBlank()) return trimmed
+        return when {
+            trimmed.startsWith("//") -> "${origin.substringBefore("://")}:$trimmed"
+            trimmed.startsWith("/") -> "$origin$trimmed"
+            else -> "$origin/$trimmed"
+        }
+    }
 
-    suspend fun fetchSeries(subId: Long, portalUrl: String, mac: String, token: String, timeoutSec: Int? = null): List<SeriesEntity> =
-        withContext(Dispatchers.IO) {
-            val normalizedMac = normalizeMacAddress(mac)
-            val base = normalizePortalUrl(portalUrl)
-            val client = clientFor(timeoutSec)
-            val cookies = LinkedHashMap<String, String>()
-            val seriesCats = fetchCategoryOrGenresMap(base, normalizedMac, token, client, "series", "get_categories", cookies)
-            val series = mutableListOf<SeriesEntity>()
-            val seenIds = mutableSetOf<String>()
-            val seenPageFingerprints = HashSet<String>()
-            var page = 1
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val url = "$base?type=series&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
-                var shouldContinue = false
-                try {
-                    executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
-                        if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Séries refusé (HTTP ${resp.code})")
-                        if (!resp.isSuccessful) {
-                            if (page == 1 || series.isEmpty()) {
-                                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Séries", resp.code, resp.message).second)
-                            }
-                            return@executeStalkerCall
+    private fun readBoundedBody(body: okhttp3.ResponseBody?, maxBytes: Long = 12L * 1024L * 1024L): String {
+        if (body == null) return ""
+        val declared = body.contentLength()
+        if (declared > maxBytes) {
+            throw IllegalStateException("Réponse Stalker trop volumineuse (${declared / (1024 * 1024)} Mo)")
+        }
+        val src = body.source()
+        src.request(maxBytes + 1)
+        val available = src.buffer.size
+        val toRead = available.coerceAtMost(maxBytes)
+        return src.buffer.readUtf8(toRead)
+    }
+
+    suspend fun fetchVodBatched(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        timeoutSec: Int? = null,
+        preloadedCategories: Map<String, String>? = null,
+        initialCookies: Map<String, String> = emptyMap(),
+        onBatch: suspend (List<VodEntity>) -> Unit
+    ): Int = withContext(Dispatchers.IO) {
+        val normalizedMac = normalizeMacAddress(mac)
+        val base = normalizePortalUrl(portalUrl)
+        val client = clientFor(timeoutSec)
+        val cookies = LinkedHashMap<String, String>(initialCookies)
+        val vodCats = preloadedCategories ?: fetchCategoryOrGenresMap(base, normalizedMac, token, client, "vod", "get_categories", cookies)
+        val seenIds = HashSet<String>(512)
+        val seenPageFingerprints = HashSet<String>()
+        var total = 0
+        var page = 1
+        var retriedPage = -1
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val url = "$base?type=vod&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
+            var shouldContinue = false
+            var retrySamePage = false
+            val pageItems = mutableListOf<VodEntity>()
+            try {
+                executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
+                    if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker VOD refusé (HTTP ${resp.code})")
+                    if (!resp.isSuccessful) {
+                        if (page == 1 || total == 0) {
+                            throw IllegalStateException(formatHttpErrorDiagnostic("Stalker VOD", resp.code, resp.message).second)
                         }
-                        val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
-                        val totalItems = js.optInt("total_items", -1)
-                        val data = js.optJSONArray("data") ?: return@executeStalkerCall
-                        if (data.length() == 0) return@executeStalkerCall
-                        val fingerprint = buildPageFingerprint(data)
-                        if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
-                        var addedOnPage = 0
-                        for (i in 0 until data.length()) {
-                            val obj = data.optJSONObject(i) ?: continue
-                            val id = obj.optString("id")
-                            if (id.isBlank() || !seenIds.add(id)) continue
-                            val title = obj.optString("name", "Série $id")
-                            val catId = obj.optString("category_id", "").trim()
-                            val genre = seriesCats[catId]
-                                ?: obj.optString("genres_str", "").trim().ifBlank { "Séries" }
-                            series.add(
-                                SeriesEntity(
-                                    id = "${subId}_series_$id",
-                                    subscriptionId = subId,
-                                    seriesId = id,
-                                    title = title,
-                                    summary = obj.optString("description", ""),
-                                    genre = genre,
-                                    year = obj.optString("year", ""),
-                                    posterUrl = obj.optString("screenshot_uri", ""),
-                                    isRecent = series.size < 20,
-                                    isKids = isKidsCategoryOrName(genre, title),
-                                    isAdult = isAdultCategoryOrName(genre, title)
-                                )
-                            )
-                            addedOnPage++
+                        if (retriedPage != page) {
+                            retriedPage = page
+                            retrySamePage = true
                         }
-                        shouldContinue = addedOnPage > 0 && (totalItems <= 0 || seenIds.size < totalItems)
+                        return@executeStalkerCall
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IptvAuthException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (page == 1 || series.isEmpty()) throw e
+                    val js = extractJsonObject(readBoundedBody(resp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                    val totalItems = js.optString("total_items", "").trim().toIntOrNull() ?: js.optInt("total_items", -1)
+                    val data = js.optJSONArray("data") ?: return@executeStalkerCall
+                    if (data.length() == 0) return@executeStalkerCall
+                    val fingerprint = buildPageFingerprint(data)
+                    if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
+                    for (i in 0 until data.length()) {
+                        val obj = data.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        if (id.isBlank() || !seenIds.add(id)) continue
+                        val title = obj.optString("name", "Film $id")
+                        val cmd = cleanStreamCmd(obj.optString("cmd", ""), base)
+                        if (cmd.isBlank()) continue
+                        val catId = obj.optString("category_id", "").trim()
+                        val genre = vodCats[catId]
+                            ?: obj.optString("genres_str", "").trim().ifBlank { "Cinéma" }
+                        val parsedYear = Regex("""(19\d{2}|20\d{2})""").find(obj.optString("year", ""))?.value.orEmpty()
+                        pageItems.add(
+                            VodEntity(
+                                id = "${subId}_vod_$id",
+                                subscriptionId = subId,
+                                streamId = id,
+                                title = title,
+                                description = obj.optString("description", ""),
+                                genre = genre,
+                                year = parsedYear,
+                                posterUrl = resolveStalkerAssetUrl(obj.optString("screenshot_uri", ""), base),
+                                streamUrl = cmd,
+                                isRecent = total < 20,
+                                isKids = isKidsCategoryOrName(genre, title),
+                                isAdult = isAdultCategoryOrName(genre, title)
+                            )
+                        )
+                        total++
+                    }
+                    shouldContinue = pageItems.isNotEmpty() && (totalItems <= 0 || seenIds.size < totalItems)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IptvAuthException) {
+                throw e
+            } catch (e: Exception) {
+                if (page == 1 || total == 0) throw e
+                if (retriedPage != page) {
+                    retriedPage = page
+                    retrySamePage = true
+                } else {
                     shouldContinue = false
                 }
-                if (!shouldContinue) break
-                page++
             }
-            series
+            if (retrySamePage) {
+                continue
+            }
+            if (pageItems.isNotEmpty()) {
+                onBatch(pageItems)
+            }
+            if (!shouldContinue) break
+            page++
         }
+        total
+    }
+
+    suspend fun fetchVod(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        timeoutSec: Int? = null,
+        initialCookies: Map<String, String> = emptyMap()
+    ): List<VodEntity> {
+        val movies = mutableListOf<VodEntity>()
+        fetchVodBatched(subId, portalUrl, mac, token, timeoutSec, initialCookies = initialCookies) { movies.addAll(it) }
+        return movies
+    }
+
+    suspend fun fetchSeriesBatched(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        timeoutSec: Int? = null,
+        preloadedCategories: Map<String, String>? = null,
+        initialCookies: Map<String, String> = emptyMap(),
+        onBatch: suspend (List<SeriesEntity>) -> Unit
+    ): Int = withContext(Dispatchers.IO) {
+        val normalizedMac = normalizeMacAddress(mac)
+        val base = normalizePortalUrl(portalUrl)
+        val client = clientFor(timeoutSec)
+        val cookies = LinkedHashMap<String, String>(initialCookies)
+        val seriesCats = preloadedCategories ?: fetchCategoryOrGenresMap(base, normalizedMac, token, client, "series", "get_categories", cookies)
+        val seenIds = HashSet<String>(512)
+        val seenPageFingerprints = HashSet<String>()
+        var total = 0
+        var page = 1
+        var retriedPage = -1
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val url = "$base?type=series&action=get_ordered_list&p=$page&JsHttpRequest=1-xml"
+            var shouldContinue = false
+            var retrySamePage = false
+            val pageItems = mutableListOf<SeriesEntity>()
+            try {
+                executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
+                    if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Séries refusé (HTTP ${resp.code})")
+                    if (!resp.isSuccessful) {
+                        if (page == 1 || total == 0) {
+                            throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Séries", resp.code, resp.message).second)
+                        }
+                        if (retriedPage != page) {
+                            retriedPage = page
+                            retrySamePage = true
+                        }
+                        return@executeStalkerCall
+                    }
+                    val js = extractJsonObject(readBoundedBody(resp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                    val totalItems = js.optString("total_items", "").trim().toIntOrNull() ?: js.optInt("total_items", -1)
+                    val data = js.optJSONArray("data") ?: return@executeStalkerCall
+                    if (data.length() == 0) return@executeStalkerCall
+                    val fingerprint = buildPageFingerprint(data)
+                    if (!seenPageFingerprints.add(fingerprint)) return@executeStalkerCall
+                    for (i in 0 until data.length()) {
+                        val obj = data.optJSONObject(i) ?: continue
+                        val id = obj.optString("id")
+                        if (id.isBlank() || !seenIds.add(id)) continue
+                        val title = obj.optString("name", "Série $id")
+                        val catId = obj.optString("category_id", "").trim()
+                        val genre = seriesCats[catId]
+                            ?: obj.optString("genres_str", "").trim().ifBlank { "Séries" }
+                        val parsedYear = Regex("""(19\d{2}|20\d{2})""").find(obj.optString("year", ""))?.value.orEmpty()
+                        pageItems.add(
+                            SeriesEntity(
+                                id = "${subId}_series_$id",
+                                subscriptionId = subId,
+                                seriesId = id,
+                                title = title,
+                                summary = obj.optString("description", ""),
+                                genre = genre,
+                                year = parsedYear,
+                                posterUrl = resolveStalkerAssetUrl(obj.optString("screenshot_uri", ""), base),
+                                isRecent = total < 20,
+                                isKids = isKidsCategoryOrName(genre, title),
+                                isAdult = isAdultCategoryOrName(genre, title)
+                            )
+                        )
+                        total++
+                    }
+                    shouldContinue = pageItems.isNotEmpty() && (totalItems <= 0 || seenIds.size < totalItems)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IptvAuthException) {
+                throw e
+            } catch (e: Exception) {
+                if (page == 1 || total == 0) throw e
+                if (retriedPage != page) {
+                    retriedPage = page
+                    retrySamePage = true
+                } else {
+                    shouldContinue = false
+                }
+            }
+            if (retrySamePage) {
+                continue
+            }
+            if (pageItems.isNotEmpty()) {
+                onBatch(pageItems)
+            }
+            if (!shouldContinue) break
+            page++
+        }
+        total
+    }
+
+    suspend fun fetchSeries(
+        subId: Long,
+        portalUrl: String,
+        mac: String,
+        token: String,
+        timeoutSec: Int? = null,
+        initialCookies: Map<String, String> = emptyMap()
+    ): List<SeriesEntity> {
+        val series = mutableListOf<SeriesEntity>()
+        fetchSeriesBatched(subId, portalUrl, mac, token, timeoutSec, initialCookies = initialCookies) { series.addAll(it) }
+        return series
+    }
 
     suspend fun fetchSeriesEpisodes(
         subId: Long,
@@ -719,30 +1021,40 @@ class StalkerClient(
         portalUrl: String,
         mac: String,
         token: String,
-        timeoutSec: Int? = null
+        timeoutSec: Int? = null,
+        initialCookies: Map<String, String> = emptyMap()
     ): List<EpisodeEntity> = withContext(Dispatchers.IO) {
         val base = normalizePortalUrl(portalUrl)
         val normalizedMac = normalizeMacAddress(mac)
         val client = clientFor(timeoutSec)
-        val cookies = LinkedHashMap<String, String>()
+        val cachedSession = sessionCache[cacheKey(portalUrl, normalizedMac)]
+        val cookies = LinkedHashMap<String, String>(
+            if (initialCookies.isNotEmpty()) initialCookies else cachedSession?.cookies.orEmpty()
+        )
         val episodes = mutableListOf<EpisodeEntity>()
         val seenEpisodeIds = HashSet<String>()
         val seenRootFingerprints = HashSet<String>()
         var rootPage = 1
+        var retriedRootPage = -1
         while (true) {
             currentCoroutineContext().ensureActive()
             val url = "$base?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesId, "UTF-8")}&p=$rootPage&JsHttpRequest=1-xml"
             var shouldContinueRoot = false
+            var retrySameRoot = false
             executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
                 if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Épisodes refusé (HTTP ${resp.code})")
                 if (!resp.isSuccessful) {
                     if (rootPage == 1 && episodes.isEmpty()) {
                         throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Épisodes", resp.code, resp.message).second)
                     }
+                    if (retriedRootPage != rootPage) {
+                        retriedRootPage = rootPage
+                        retrySameRoot = true
+                    }
                     return@executeStalkerCall
                 }
-                val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
-                val totalRootItems = js.optInt("total_items", -1)
+                val js = extractJsonObject(readBoundedBody(resp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                val totalRootItems = js.optString("total_items", "").trim().toIntOrNull() ?: js.optInt("total_items", -1)
                 val data = js.optJSONArray("data") ?: return@executeStalkerCall
                 if (data.length() == 0) return@executeStalkerCall
                 if (!seenRootFingerprints.add(buildPageFingerprint(data))) return@executeStalkerCall
@@ -758,15 +1070,23 @@ class StalkerClient(
                         val seasonEps = mutableListOf<EpisodeEntity>()
                         val seenSeasonFingerprints = HashSet<String>()
                         var seasonPage = 1
+                        var retriedSeasonPage = -1
                         while (true) {
                             currentCoroutineContext().ensureActive()
                             val seasonReqUrl = "$base?type=series&action=get_ordered_list&movie_id=${URLEncoder.encode(seriesId, "UTF-8")}&season_id=${URLEncoder.encode(seasonId, "UTF-8")}&p=$seasonPage&JsHttpRequest=1-xml"
                             var shouldContinueSeason = false
+                            var retrySameSeason = false
                             val okSeasonCall = runCatching {
                                 executeStalkerCall(client, seasonReqUrl, normalizedMac, base, token, cookies) { sResp ->
-                                    if (!sResp.isSuccessful) return@executeStalkerCall
-                                    val sJs = extractJsonObject(sResp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
-                                    val sTotal = sJs.optInt("total_items", -1)
+                                    if (!sResp.isSuccessful) {
+                                        if (seasonPage > 1 && retriedSeasonPage != seasonPage) {
+                                            retriedSeasonPage = seasonPage
+                                            retrySameSeason = true
+                                        }
+                                        return@executeStalkerCall
+                                    }
+                                    val sJs = extractJsonObject(readBoundedBody(sResp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                                    val sTotal = sJs.optString("total_items", "").trim().toIntOrNull() ?: sJs.optInt("total_items", -1)
                                     val sData = sJs.optJSONArray("data") ?: return@executeStalkerCall
                                     if (sData.length() == 0) return@executeStalkerCall
                                     if (!seenSeasonFingerprints.add(buildPageFingerprint(sData))) return@executeStalkerCall
@@ -786,7 +1106,7 @@ class StalkerClient(
                                                     episodeNumber = epObj.optInt("series_number", seasonEps.size + 1),
                                                     title = epObj.optString("name", "Épisode ${seasonEps.size + 1}"),
                                                     streamUrl = cmd,
-                                                    posterUrl = epObj.optString("screenshot_uri", "")
+                                                    posterUrl = resolveStalkerAssetUrl(epObj.optString("screenshot_uri", ""), base)
                                                 )
                                             )
                                             addedInSeasonPage++
@@ -795,6 +1115,7 @@ class StalkerClient(
                                     shouldContinueSeason = addedInSeasonPage > 0 && (sTotal <= 0 || seasonEps.size < sTotal)
                                 }
                             }.isSuccess
+                            if (retrySameSeason) continue
                             if (!okSeasonCall || !shouldContinueSeason) break
                             seasonPage++
                         }
@@ -815,7 +1136,7 @@ class StalkerClient(
                                             episodeNumber = epNum,
                                             title = "S$seasonNum • Épisode $epNum",
                                             streamUrl = baseCmd,
-                                            posterUrl = obj.optString("screenshot_uri", "")
+                                            posterUrl = resolveStalkerAssetUrl(obj.optString("screenshot_uri", ""), base)
                                         )
                                     )
                                 }
@@ -835,7 +1156,7 @@ class StalkerClient(
                                     episodeNumber = obj.optInt("series_number", episodes.size + 1).coerceAtLeast(1),
                                     title = obj.optString("name", "Épisode ${episodes.size + 1}"),
                                     streamUrl = cmd,
-                                    posterUrl = obj.optString("screenshot_uri", "")
+                                    posterUrl = resolveStalkerAssetUrl(obj.optString("screenshot_uri", ""), base)
                                 )
                             )
                         }
@@ -844,6 +1165,7 @@ class StalkerClient(
                 val addedRoot = episodes.size - beforeCount
                 shouldContinueRoot = addedRoot > 0 && (totalRootItems <= 0 || episodes.size < totalRootItems)
             }
+            if (retrySameRoot) continue
             if (!shouldContinueRoot) break
             rootPage++
         }
@@ -867,8 +1189,22 @@ class StalkerClient(
     ): Pair<String, Map<String, String>> = withContext(Dispatchers.IO) {
         val trimmed = rawCmd.trim()
         val normalizedMac = normalizeMacAddress(mac)
-        val base = normalizePortalUrl(portalUrl)
-        val auth = handshakeAndProfile(portalUrl, mac, timeoutSec)
+        val key = cacheKey(portalUrl, normalizedMac)
+        val cached = sessionCache[key]?.takeIf { System.currentTimeMillis() - it.cachedAtMs < 600_000L }
+        val auth = if (cached != null) {
+            StalkerTestResult(
+                ok = true,
+                status = SubscriptionStatus.UNKNOWN_EXPIRY,
+                expiryEpochSeconds = null,
+                token = cached.token,
+                message = "cached",
+                sessionCookies = cached.cookies,
+                resolvedPortalUrl = cached.resolvedPortalUrl
+            )
+        } else {
+            handshakeAndProfile(portalUrl, mac, timeoutSec)
+        }
+        val base = auth.resolvedPortalUrl.ifBlank { normalizePortalUrl(portalUrl) }
         val sessionCookies = auth.sessionCookies.toMutableMap()
         val lower = trimmed.lowercase(Locale.ROOT)
         val needsCreateLink = lower.contains("localhost") ||
@@ -876,35 +1212,55 @@ class StalkerClient(
             lower.contains("/ch/") ||
             (!lower.startsWith("http://") && !lower.startsWith("https://"))
 
-        val resolvedUrl = if (needsCreateLink && auth.ok && auth.token.isNotBlank()) {
+        var activeAuth = auth
+        var resolvedBase = base
+        var activeCookies = sessionCookies
+        val resolvedUrl = if (needsCreateLink && activeAuth.ok && activeAuth.token.isNotBlank()) {
             val client = clientFor(timeoutSec)
             val stalkerType = when (mediaType.uppercase(Locale.ROOT)) {
                 "VOD", "SERIES", "EPISODE" -> "vod"
                 else -> "itv"
             }
             val cmdParam = URLEncoder.encode(trimmed, "UTF-8")
-            val linkUrl = "$base?type=$stalkerType&action=create_link&cmd=$cmdParam&JsHttpRequest=1-xml"
-            runCatching {
-                executeStalkerCall(client, linkUrl, normalizedMac, base, auth.token, sessionCookies) { resp ->
+            suspend fun requestLink(tok: String, basePortal: String): String {
+                val linkUrl = "$basePortal?type=$stalkerType&action=create_link&cmd=$cmdParam&JsHttpRequest=1-xml"
+                return executeStalkerCall(client, linkUrl, normalizedMac, basePortal, tok, activeCookies) { resp ->
+                    if (isAuthHttpFailure(resp.code)) {
+                        throw IptvAuthException("Token Stalker expiré (HTTP ${resp.code})")
+                    }
                     if (!resp.isSuccessful) return@executeStalkerCall trimmed
-                    val cmd = extractJsonObject(resp.body?.string().orEmpty())
+                    val cmd = extractJsonObject(readBoundedBody(resp.body))
                         .optJSONObject("js")
                         ?.optString("cmd")
                         .orEmpty()
-                    val cleaned = cleanStreamCmd(cmd, base)
+                    val cleaned = cleanStreamCmd(cmd, basePortal)
                     if (cleaned.startsWith("http://", true) || cleaned.startsWith("https://", true)) cleaned else trimmed
                 }
+            }
+            runCatching {
+                requestLink(activeAuth.token, resolvedBase)
+            }.recoverCatching { err ->
+                if (err is IptvAuthException && cached != null) {
+                    val refreshed = handshakeAndProfile(portalUrl, mac, timeoutSec)
+                    if (refreshed.ok && refreshed.token.isNotBlank()) {
+                        activeAuth = refreshed
+                        resolvedBase = refreshed.resolvedPortalUrl.ifBlank { resolvedBase }
+                        activeCookies = refreshed.sessionCookies.toMutableMap()
+                        return@recoverCatching requestLink(refreshed.token, resolvedBase)
+                    }
+                }
+                trimmed
             }.getOrDefault(trimmed)
         } else {
             trimmed
         }
 
         val headers = buildMap {
-            put("Referer", base)
-            put("Cookie", cookieHeader(normalizedMac, sessionCookies))
+            put("Referer", resolvedBase)
+            put("Cookie", cookieHeader(normalizedMac, activeCookies))
             put("X-User-Agent", "Model: MAG250; Link: WiFi")
-            if (auth.token.isNotBlank()) {
-                put("Authorization", "Bearer ${auth.token}")
+            if (activeAuth.token.isNotBlank()) {
+                put("Authorization", "Bearer ${activeAuth.token}")
             }
         }
         resolvedUrl to headers

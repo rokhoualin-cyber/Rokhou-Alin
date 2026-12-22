@@ -83,15 +83,15 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import com.example.ui.components.resolveBackdropDrawable
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurface
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.StatusEmerald
 import com.example.ui.viewmodel.DiagnosticsReport
 import kotlinx.coroutines.launch
@@ -135,11 +135,57 @@ fun SettingsScreen(
     onOpenSubscriptions: () -> Unit,
     onOpenQrTransfer: () -> Unit,
     onOpenSupport: () -> Unit,
-    onOpenAdmin: () -> Unit
+    onOpenAdmin: () -> Unit,
+    isDefaultLauncher: Boolean = false,
+    onAddUserProfile: (String) -> Unit = {},
+    onRemoveUserProfile: (String) -> Unit = {},
+    onUpdateEconomyMode: (Boolean) -> Unit = {},
+    onOpenHomeSettings: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
+    onReplayIntro: () -> Unit = {},
+    onUpdateIntroDurationSec: (Int) -> Unit = {},
+    onUpdateScreensaver: (Boolean, Int?) -> Unit = { _, _ -> },
+    onUpdateFontScale: (Float) -> Unit = {},
+    onUpdateReduceEffects: (Boolean) -> Unit = {},
+    onUpdateWeatherCity: (String) -> Unit = {},
+    onUpdateSmartSuggestions: (Boolean) -> Unit = {},
+    onUpdateNewEpisodeReminders: (Boolean) -> Unit = {},
+    onExportLauncherConfigJson: (suspend () -> String)? = null,
+    onImportLauncherConfigJson: ((String) -> Unit)? = null,
+    onResetSafeSettings: (() -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val exportLauncherJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null && onExportLauncherConfigJson != null) {
+            scope.launch {
+                runCatching {
+                    val json = onExportLauncherConfigJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+        }
+    }
+    val importLauncherJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && onImportLauncherConfigJson != null) {
+            scope.launch {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    if (!raw.isNullOrBlank()) {
+                        onImportLauncherConfigJson(raw)
+                    }
+                }
+            }
+        }
+    }
 
     var profileDraft by remember(settings.profileName) { mutableStateOf(settings.profileName) }
     var manifestDraft by remember(settings.updateManifestUrl) { mutableStateOf(settings.updateManifestUrl) }
@@ -189,7 +235,7 @@ fun SettingsScreen(
 
         if (isSensitiveLocked) {
             item {
-                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -202,7 +248,7 @@ fun SettingsScreen(
                         Button(
                             onClick = { showUnlockDialog = true },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.testTag("settings_unlock_button")
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
@@ -223,14 +269,46 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = profileDraft,
                         onValueChange = { profileDraft = it },
-                        label = { Text("Nom du profil") },
+                        label = {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "اسم الملف الشخصي (أو إضافة ملف جديد)"
+                                    AppLanguage.EN -> "Profile name (or add new profile)"
+                                    AppLanguage.FR -> "Nom du profil (ou ajouter)"
+                                }
+                            )
+                        },
                         trailingIcon = {
-                            TextButton(onClick = { onUpdateProfileName(profileDraft) }) { Text("OK", color = CrimsonGlow) }
+                            TextButton(
+                                onClick = {
+                                    val clean = profileDraft.trim()
+                                    if (clean.isNotEmpty()) {
+                                        onAddUserProfile(clean)
+                                        onUpdateProfileName(clean)
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_profile_save_btn")
+                            ) { Text("OK", color = SkyBlueGlow) }
                         },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("settings_profile_input")
                     )
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(settings.userProfiles) { prof ->
+                            FilterChip(
+                                selected = settings.profileName.equals(prof, ignoreCase = true),
+                                onClick = {
+                                    profileDraft = prof
+                                    onUpdateProfileName(prof)
+                                },
+                                label = { Text(prof) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_profile_chip_${prof.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
 
                     Text("Langue (FR / AR RTL / EN)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -263,6 +341,71 @@ fun SettingsScreen(
                         )
                     }
 
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "وضع الاقتصاد (إيقاف الخلفيات المتحركة)"
+                                    AppLanguage.EN -> "Economy Mode (pause live animations)"
+                                    AppLanguage.FR -> "Mode Économie (pause animations)"
+                                },
+                                color = SilverCrisp
+                            )
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "موصى به لأجهزة TV والهواتف الاقتصادية"
+                                    AppLanguage.EN -> "Recommended for low-RAM TV boxes & phones"
+                                    AppLanguage.FR -> "Recommandé pour TV Box et téléphones légers"
+                                },
+                                color = SilverText,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = settings.economyMode,
+                            onCheckedChange = onUpdateEconomyMode,
+                            modifier = Modifier.testTag("settings_economy_mode_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenHomeSettings,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                            modifier = Modifier.weight(1f).testTag("settings_default_launcher_btn")
+                        ) {
+                            Text(
+                                text = when {
+                                    isDefaultLauncher && settings.language == AppLanguage.AR -> "الشاشة الرئيسية ✓"
+                                    isDefaultLauncher && settings.language == AppLanguage.EN -> "Default Home ✓"
+                                    isDefaultLauncher -> "Launcher actif ✓"
+                                    settings.language == AppLanguage.AR -> "تعيين كشاشة رئيسية"
+                                    settings.language == AppLanguage.EN -> "Set as Home"
+                                    else -> "Définir comme Accueil"
+                                },
+                                maxLines = 1
+                            )
+                        }
+                        Button(
+                            onClick = onOpenDiagnostics,
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalSurfaceElevated, contentColor = SilverCrisp),
+                            modifier = Modifier.testTag("settings_open_diagnostics_btn")
+                        ) {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "التشخيص"
+                                    AppLanguage.EN -> "Diagnostics"
+                                    AppLanguage.FR -> "Diagnostic"
+                                }
+                            )
+                        }
+                    }
+
                     Text("Présentation (Auto / Tactile / Android TV)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(InterfaceMode.entries) { mode ->
@@ -285,7 +428,7 @@ fun SettingsScreen(
             RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Wallpaper, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Wallpaper, contentDescription = null, tint = SkyBlueGlow)
                         Text("Fonds d'écran & Bibliothèque", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     }
                     Box(
@@ -314,7 +457,7 @@ fun SettingsScreen(
                         Button(
                             onClick = onOpenWallpaperLibrary,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.weight(1f).testTag("settings_open_wallpapers")
                         ) {
                             Icon(Icons.Default.Wallpaper, contentDescription = null)
@@ -343,6 +486,187 @@ fun SettingsScreen(
                             modifier = Modifier.testTag("settings_autorotate_switch")
                         )
                     }
+                }
+            }
+        }
+
+        // Luxury Intro, Screensaver, Weather, Font Scale & Effects
+        item {
+            var cityDraft by remember(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
+            RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        when (settings.language) {
+                            AppLanguage.AR -> "الهوية والمقدمة وشاشة التوقف"
+                            AppLanguage.EN -> "Intro, Screensaver & Luxury UI"
+                            AppLanguage.FR -> "Intro, Veille & Personnalisation"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SilverCrisp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "مدة المقدمة السينمائية: ${settings.introDurationSec}ث"
+                                AppLanguage.EN -> "Intro duration: ${settings.introDurationSec}s"
+                                AppLanguage.FR -> "Durée de l'intro : ${settings.introDurationSec}s"
+                            },
+                            color = SilverCrisp
+                        )
+                        TextButton(
+                            onClick = onReplayIntro,
+                            modifier = Modifier.testTag("settings_replay_intro_button")
+                        ) {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "إعادة عرض المقدمة"
+                                    AppLanguage.EN -> "Replay Intro"
+                                    AppLanguage.FR -> "Rejouer l'intro"
+                                },
+                                color = com.example.ui.theme.SoftGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf(5, 8, 10, 12, 15)) { sec ->
+                            FilterChip(
+                                selected = settings.introDurationSec == sec,
+                                onClick = { onUpdateIntroDurationSec(sec) },
+                                label = { Text("${sec}s") },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("settings_intro_sec_$sec")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "شاشة التوقف الفاخرة (${settings.screensaverTimeoutMin} د)"
+                                AppLanguage.EN -> "Luxury Screensaver (${settings.screensaverTimeoutMin}m)"
+                                AppLanguage.FR -> "Écran de veille (${settings.screensaverTimeoutMin}m)"
+                            },
+                            color = SilverCrisp
+                        )
+                        Switch(
+                            checked = settings.screensaverEnabled,
+                            onCheckedChange = { onUpdateScreensaver(it, null) },
+                            modifier = Modifier.testTag("settings_screensaver_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "تقليل المؤثرات والحركة"
+                                AppLanguage.EN -> "Reduce Visual Effects"
+                                AppLanguage.FR -> "Réduire les animations"
+                            },
+                            color = SilverCrisp
+                        )
+                        Switch(
+                            checked = settings.reduceEffects,
+                            onCheckedChange = onUpdateReduceEffects,
+                            modifier = Modifier.testTag("settings_reduce_effects_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "اقتراحات محلية ذكية"
+                                AppLanguage.EN -> "Local Smart Suggestions"
+                                AppLanguage.FR -> "Suggestions locales intelligentes"
+                            },
+                            color = SilverCrisp
+                        )
+                        Switch(
+                            checked = settings.smartSuggestionsEnabled,
+                            onCheckedChange = onUpdateSmartSuggestions,
+                            modifier = Modifier.testTag("settings_smart_suggestions_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "تنبيه عند اكتشاف حلقات جديدة"
+                                AppLanguage.EN -> "New Episode Alerts"
+                                AppLanguage.FR -> "Alertes nouveaux épisodes"
+                            },
+                            color = SilverCrisp
+                        )
+                        Switch(
+                            checked = settings.newEpisodeRemindersEnabled,
+                            onCheckedChange = onUpdateNewEpisodeReminders,
+                            modifier = Modifier.testTag("settings_episode_alerts_switch")
+                        )
+                    }
+                    Text(
+                        when (settings.language) {
+                            AppLanguage.AR -> "حجم الخط: ${(settings.fontScaleFactor * 100).toInt()}%"
+                            AppLanguage.EN -> "Font Scale: ${(settings.fontScaleFactor * 100).toInt()}%"
+                            AppLanguage.FR -> "Taille du texte : ${(settings.fontScaleFactor * 100).toInt()}%"
+                        },
+                        color = SilverText
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf(0.9f to "90%", 1.0f to "100%", 1.1f to "110%", 1.2f to "120%")) { (scale, label) ->
+                            FilterChip(
+                                selected = kotlin.math.abs(settings.fontScaleFactor - scale) < 0.03f,
+                                onClick = { onUpdateFontScale(scale) },
+                                label = { Text(label) },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = cityDraft,
+                        onValueChange = { cityDraft = it },
+                        singleLine = true,
+                        label = {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "المدينة للطقس (اختياري، يدوي)"
+                                    AppLanguage.EN -> "Weather City (optional, manual)"
+                                    AppLanguage.FR -> "Ville météo (manuel)"
+                                }
+                            )
+                        },
+                        trailingIcon = {
+                            TextButton(
+                                onClick = { onUpdateWeatherCity(cityDraft.trim()) },
+                                modifier = Modifier.testTag("settings_weather_save_btn")
+                            ) {
+                                Text(
+                                    when (settings.language) {
+                                        AppLanguage.AR -> "حفظ"
+                                        AppLanguage.EN -> "Save"
+                                        AppLanguage.FR -> "OK"
+                                    },
+                                    color = com.example.ui.theme.SoftGold
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_weather_city_input")
+                    )
                 }
             }
         }
@@ -476,7 +800,7 @@ fun SettingsScreen(
             RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.Security, contentDescription = null, tint = SkyBlueGlow)
                         Text(strings.settingsSecurity, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -502,7 +826,7 @@ fun SettingsScreen(
                             enabled = !isSensitiveLocked,
                             onClick = { showCreatePinDialog = true },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.weight(1f).testTag("settings_pin_button")
                         ) {
                             Text(if (settings.parentalPinConfigured) strings.changePin else strings.createPin)
@@ -512,7 +836,7 @@ fun SettingsScreen(
                                 Text("Verrouiller", color = SilverCrisp)
                             }
                             OutlinedButton(onClick = onRemovePin, shape = RoundedCornerShape(50)) {
-                                Text("Effacer PIN", color = CrimsonGlow)
+                                Text("Effacer PIN", color = SkyBlueGlow)
                             }
                         }
                     }
@@ -535,7 +859,7 @@ fun SettingsScreen(
                             enabled = !isSensitiveLocked,
                             onClick = { showBackupExportDialog = true },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Backup, contentDescription = null)
@@ -553,6 +877,49 @@ fun SettingsScreen(
                             Text("Restaurer", color = SilverCrisp)
                         }
                     }
+                    if (onExportLauncherConfigJson != null && onImportLauncherConfigJson != null) {
+                        Text(
+                            when (settings.language) {
+                                AppLanguage.AR -> "نسخة إعدادات المشغّل فقط (بدون كلمات مرور أو اشتراكات)"
+                                AppLanguage.EN -> "Launcher layout config only (no passwords/secrets)"
+                                AppLanguage.FR -> "Config du launcher uniquement (sans mots de passe)"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SilverMuted
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { exportLauncherJsonLauncher.launch("rokhou_launcher_config.json") },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f).testTag("settings_export_launcher_json_btn")
+                            ) {
+                                Text("تصدير JSON", color = SilverCrisp)
+                            }
+                            OutlinedButton(
+                                onClick = { importLauncherJsonLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f).testTag("settings_import_launcher_json_btn")
+                            ) {
+                                Text("استيراد JSON", color = SilverCrisp)
+                            }
+                        }
+                    }
+                    if (onResetSafeSettings != null) {
+                        TextButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = onResetSafeSettings,
+                            modifier = Modifier.testTag("settings_reset_safe_btn")
+                        ) {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "استعادة الإعدادات الافتراضية (مع حفظ الاشتراكات)"
+                                    AppLanguage.EN -> "Reset UI Defaults (Keep Subscriptions)"
+                                    AppLanguage.FR -> "Réinitialiser l'interface (garder abonnements)"
+                                },
+                                color = SkyBlueGlow
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -562,7 +929,7 @@ fun SettingsScreen(
             RoyalGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = SkyBlueGlow)
                         Text(strings.settingsUpdates, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     }
                     Text("Version installée : ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", color = SilverCrisp)
@@ -585,14 +952,14 @@ fun SettingsScreen(
                                 onCheckUpdates()
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                         ) {
                             Text(strings.checkUpdates)
                         }
                     }
                     when (updateResult) {
                         UpdateCheckResult.UpToDate -> Text(strings.upToDate, color = StatusEmerald)
-                        is UpdateCheckResult.Error -> Text(updateResult.message, color = CrimsonGlow)
+                        is UpdateCheckResult.Error -> Text(updateResult.message, color = SkyBlueGlow)
                         is UpdateCheckResult.Available -> {
                             Text("${strings.updateAvailable}: v${updateResult.info.versionName}", color = SilverCrisp, fontWeight = FontWeight.Bold)
                             if (updateResult.info.releaseNotes.isNotBlank()) {
@@ -610,7 +977,7 @@ fun SettingsScreen(
                                         }
                                     },
                                     shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                                 ) {
                                     Text("Télécharger", fontWeight = FontWeight.Bold)
                                 }
@@ -652,7 +1019,7 @@ fun SettingsScreen(
                     Button(
                         onClick = onOpenAdmin,
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.fillMaxWidth().testTag("settings_open_admin")
                     ) {
                         Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
@@ -704,7 +1071,7 @@ fun SettingsScreen(
     if (showBackupExportDialog) {
         AlertDialog(
             onDismissRequest = { showBackupExportDialog = false },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             shape = RoundedCornerShape(26.dp),
             title = { Text(strings.exportBackup, color = SilverCrisp) },
             text = {
@@ -732,7 +1099,7 @@ fun SettingsScreen(
                         createDocLauncher.launch("rokhou_backup.rokhoubackup")
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                 ) { Text("Exporter") }
             },
             dismissButton = {
@@ -745,7 +1112,7 @@ fun SettingsScreen(
         var restorePass by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showBackupImportDialog = false },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             shape = RoundedCornerShape(26.dp),
             title = { Text("Confirmer la restauration", color = SilverCrisp) },
             text = {
@@ -771,7 +1138,7 @@ fun SettingsScreen(
                         onImportBackup(uri, restorePass)
                     },
                     shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
                 ) { Text("Restaurer") }
             },
             dismissButton = {
@@ -812,13 +1179,13 @@ fun SupportScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("État système & télémétrie réelle", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     Text("Réseau : ${if (diagnostics.isOnline) "En ligne" else "Hors ligne"} (${diagnostics.transportLabel})", color = SilverText)
-                    Text("Sonde serveur : ${diagnostics.httpProbeStatus}", color = CrimsonGlow)
+                    Text("Sonde serveur : ${diagnostics.httpProbeStatus}", color = SkyBlueGlow)
                     Text("Cache disque : ${diagnostics.cacheSizeKb} Ko • RAM JVM : ${diagnostics.memoryUsedMb}/${diagnostics.memoryMaxMb} Mo", color = SilverText)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onRunDiagnostics,
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                             modifier = Modifier.testTag("support_run_diagnostics")
                         ) {
                             Text(strings.runDiagnostics, fontWeight = FontWeight.Bold)
@@ -849,9 +1216,9 @@ fun SupportScreen(
                 )
                 if (logs.isNotEmpty()) {
                     TextButton(onClick = onClearLogs) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = CrimsonGlow)
+                        Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = SkyBlueGlow)
                         Spacer(Modifier.width(4.dp))
-                        Text("Vider journal", color = CrimsonGlow)
+                        Text("Vider journal", color = SkyBlueGlow)
                     }
                 }
             }
@@ -859,7 +1226,7 @@ fun SupportScreen(
         items(logs.take(40), key = { it.id }) { log ->
             RoyalGlassCard(contentPadding = PaddingValues(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("[${log.level}] ${log.source}", style = MaterialTheme.typography.labelSmall, color = CrimsonGlow)
+                    Text("[${log.level}] ${log.source}", style = MaterialTheme.typography.labelSmall, color = SkyBlueGlow)
                     Text(log.message, style = MaterialTheme.typography.bodyMedium, color = SilverCrisp)
                 }
             }
@@ -913,7 +1280,7 @@ fun AdminScreen(
                     Button(
                         onClick = { onConnect(adminUrl, bearerToken) },
                         shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonDeep, contentColor = SilverCrisp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Authentifier la session Admin")
@@ -924,7 +1291,7 @@ fun AdminScreen(
 
         if (snapshot != null && snapshot.connected) {
             item {
-                RoyalGlassCard(highlightCrimson = true, modifier = Modifier.fillMaxWidth()) {
+                RoyalGlassCard(highlightAccent = true, modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Vue d'ensemble serveur", style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                         Text("Utilisateurs : ${snapshot.totalUsers}", color = SilverText)

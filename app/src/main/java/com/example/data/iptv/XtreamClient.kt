@@ -85,11 +85,12 @@ internal class IptvAuthException(message: String) : IllegalStateException(messag
 internal val IPTV_FALLBACK_USER_AGENTS = listOf(
     "RokhouDigitalPro/3.0",
     "VLC/3.0.20 LibVLC/3.0.20",
+    "IPTVSmartersPro/3.1.5",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"
 )
 
 internal fun isUserAgentRetryableHttpCode(code: Int): Boolean =
-    code == 403 || code == 406 || code == 518 || (code >= 600 && code != 884)
+    code == 401 || code == 403 || code == 406 || code == 518 || (code >= 600 && code != 884)
 
 internal fun redactSensitiveCredentials(raw: String): String {
     if (raw.isBlank()) return raw
@@ -97,6 +98,35 @@ internal fun redactSensitiveCredentials(raw: String): String {
         .replace(Regex("""([?&](?:password|pass|pwd|token)=)[^&\s]+""", RegexOption.IGNORE_CASE), "$1***")
         .replace(Regex("""(://[^:/\s]+:)[^@/\s]+@"""), "$1***@")
         .replace(Regex("""(/(?:live|movie|series|timeshift)/[^/\s]+/)[^/\s]+(/[^\s]*)"""), "$1***$2")
+}
+
+fun sanitizeIptvCredential(raw: String): String {
+    if (raw.isEmpty()) return ""
+    return raw
+        .replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\u00A0]"), "")
+        .replace(Regex("[\\r\\n\\t]+"), "")
+        .trim()
+}
+
+fun extractXtreamCredentialsFromUrl(rawUrl: String): Pair<String, String>? {
+    val cleaned = sanitizeIptvCredential(rawUrl)
+    if (cleaned.isBlank()) return null
+    val httpUrl = cleaned.toHttpUrlOrNull() ?: return null
+    val queryUser = httpUrl.queryParameter("username")?.let(::sanitizeIptvCredential).orEmpty()
+    val queryPass = httpUrl.queryParameter("password")?.let(::sanitizeIptvCredential).orEmpty()
+    if (queryUser.isNotBlank() && queryPass.isNotBlank()) {
+        return queryUser to queryPass
+    }
+    val segs = httpUrl.pathSegments
+    val markerIdx = segs.indexOfFirst { it.equals("live", true) || it.equals("movie", true) || it.equals("series", true) }
+    if (markerIdx >= 0 && segs.size > markerIdx + 2) {
+        val segUser = sanitizeIptvCredential(segs[markerIdx + 1])
+        val segPass = sanitizeIptvCredential(segs[markerIdx + 2])
+        if (segUser.isNotBlank() && segPass.isNotBlank()) {
+            return segUser to segPass
+        }
+    }
+    return null
 }
 
 internal fun buildResponseTrace(
@@ -209,24 +239,32 @@ internal inline fun <T> executeWithTransientRetry(
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
-    for (attempt in 0..2) {
+    val maxAttempts = 2
+    for (attempt in 0 until maxAttempts) {
+        if (Thread.currentThread().isInterrupted) {
+            throw InterruptedIOException("Requête annulée")
+        }
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt < 2 && (resp.code == 429 || resp.code in 500..599)) {
-                    val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt)
+                if (attempt < maxAttempts - 1 && (resp.code == 429 || resp.code in 500..599)) {
+                    val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
                 }
                 return block(resp)
             }
+        } catch (e: InterruptedIOException) {
+            if (e !is SocketTimeoutException || attempt == maxAttempts - 1) throw e
+            lastRetryable = e
+            Thread.sleep(400L * (attempt + 1))
         } catch (e: UnknownHostException) {
             lastRetryable = e
-            if (attempt == 2) throw e
-            Thread.sleep(700L * (attempt + 1))
+            if (attempt == maxAttempts - 1) throw e
+            Thread.sleep(500L * (attempt + 1))
         } catch (e: SocketTimeoutException) {
             lastRetryable = e
-            if (attempt == 2) throw e
-            Thread.sleep(500L * (attempt + 1))
+            if (attempt == maxAttempts - 1) throw e
+            Thread.sleep(400L * (attempt + 1))
         }
     }
     throw lastRetryable ?: IOException("Échec réseau temporaire")
@@ -273,25 +311,24 @@ internal inline fun <T> executeWithUaAndTransientRetry(
 }
 
 class XtreamClient(
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(240, TimeUnit.SECONDS)
-        .callTimeout(600, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val http: OkHttpClient = IptvNetworkPool.sharedClient
 ) {
 
-    private fun clientFor(timeoutSec: Int?): OkHttpClient {
-        val sec = timeoutSec?.coerceIn(15, 120)?.toLong() ?: return http
-        return http.newBuilder()
-            .connectTimeout(maxOf(sec, 30L), TimeUnit.SECONDS)
-            .readTimeout(maxOf(sec * 4L, 240L), TimeUnit.SECONDS)
-            .callTimeout(maxOf(sec * 10L, 600L), TimeUnit.SECONDS)
-            .build()
+    private fun clientFor(timeoutSec: Int?): OkHttpClient = IptvNetworkPool.clientFor(http, timeoutSec)
+
+    fun buildM3uFallbackUrls(baseUrl: String, user: String, pass: String): List<String> {
+        val base = normalizeBaseUrl(baseUrl)
+        val u = URLEncoder.encode(sanitizeIptvCredential(user), "UTF-8")
+        val p = URLEncoder.encode(sanitizeIptvCredential(pass), "UTF-8")
+        return listOf(
+            "$base/get.php?username=$u&password=$p&type=m3u_plus&output=m3u8",
+            "$base/get.php?username=$u&password=$p&type=m3u_plus&output=ts",
+            "$base/get.php?username=$u&password=$p&type=m3u"
+        )
     }
 
     fun normalizeBaseUrl(raw: String): String {
-        var trimmed = raw.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+        var trimmed = sanitizeIptvCredential(raw).substringBefore('?').substringBefore('#').trimEnd('/')
         listOf("/player_api.php", "/get.php", "/xmltv.php").forEach { suffix ->
             if (trimmed.endsWith(suffix, ignoreCase = true)) {
                 trimmed = trimmed.dropLast(suffix.length).trimEnd('/')
@@ -312,16 +349,34 @@ class XtreamClient(
         extra: Map<String, String> = emptyMap()
     ): String {
         val base = normalizeBaseUrl(baseUrl)
-        val u = URLEncoder.encode(user, "UTF-8")
-        val p = URLEncoder.encode(pass, "UTF-8")
+        var effectiveUser = sanitizeIptvCredential(user)
+        var effectivePass = sanitizeIptvCredential(pass)
+        if (effectiveUser.isBlank() || effectivePass.isBlank()) {
+            extractXtreamCredentialsFromUrl(baseUrl)?.let { (embU, embP) ->
+                if (effectiveUser.isBlank()) effectiveUser = embU
+                if (effectivePass.isBlank()) effectivePass = embP
+            }
+        }
+        val u = URLEncoder.encode(effectiveUser, "UTF-8")
+        val p = URLEncoder.encode(effectivePass, "UTF-8")
         val sb = StringBuilder("$base/player_api.php?username=$u&password=$p")
         if (!action.isNullOrBlank()) sb.append("&action=").append(action)
         extra.forEach { (k, v) -> sb.append("&").append(k).append("=").append(URLEncoder.encode(v, "UTF-8")) }
         return sb.toString()
     }
 
-    private fun cleanJsonBody(raw: String): String =
-        raw.trimStart('\uFEFF', ' ', '\n', '\r', '\t').trim()
+    private fun cleanJsonBody(raw: String): String {
+        val trimmed = raw.trimStart('\uFEFF', ' ', '\n', '\r', '\t').trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed
+        if (trimmed.startsWith("<!doctype", ignoreCase = true) || trimmed.startsWith("<html", ignoreCase = true)) {
+            return trimmed
+        }
+        val objIdx = trimmed.indexOf('{')
+        if (objIdx in 1..8192) return trimmed.substring(objIdx)
+        val arrIdx = trimmed.indexOf('[')
+        if (arrIdx in 1..8192) return trimmed.substring(arrIdx)
+        return trimmed
+    }
 
     private fun parseXtreamExpiryEpoch(rawExp: String): Long? {
         val trimmed = rawExp.trim()
@@ -347,17 +402,19 @@ class XtreamClient(
     private fun openJsonArrayReader(body: okhttp3.ResponseBody?): JsonReader? {
         val stream = body?.byteStream() ?: return null
         val pushback = PushbackReader(InputStreamReader(stream, Charsets.UTF_8), 16)
-        var ch: Int
-        while (true) {
-            ch = pushback.read()
+        var scanned = 0
+        val maxPrefixScan = 8192
+        while (scanned < maxPrefixScan) {
+            val ch = pushback.read()
             if (ch == -1) return null
+            scanned++
             val c = ch.toChar()
-            if (c == '\uFEFF' || c.isWhitespace()) continue
-            if (c != '[') return null
-            pushback.unread(ch)
-            break
+            if (c == '[') {
+                pushback.unread(ch)
+                return JsonReader(pushback).apply { isLenient = true }
+            }
         }
-        return JsonReader(pushback).apply { isLenient = true }
+        return null
     }
 
     private fun JsonReader.readScalarAsString(): String {
@@ -467,11 +524,10 @@ class XtreamClient(
                         trace = trace
                     )
                 }
-                val contentType = resp.header("Content-Type").orEmpty()
-                if (contentType.contains("text/html", ignoreCase = true) ||
-                    body.startsWith("<!doctype", ignoreCase = true) ||
-                    body.startsWith("<html", ignoreCase = true)
-                ) {
+                val isHtmlDoc = body.startsWith("<!doctype", ignoreCase = true) ||
+                    body.startsWith("<html", ignoreCase = true) ||
+                    !body.startsWith("{")
+                if (isHtmlDoc) {
                     val trace = buildResponseTrace("XTREAM_AUTH", url, resp, latencyMs, "HTML returned")
                     return XtreamAuthResult(
                         ok = false,
@@ -491,9 +547,10 @@ class XtreamClient(
                         trace = buildResponseTrace("XTREAM_AUTH", url, resp, latencyMs, "Missing user_info")
                     )
                 val authInt = userInfo.optInt("auth", -1)
-                val authStr = userInfo.optString("auth", "")
+                val authStr = userInfo.optString("auth", "").trim()
+                val authOk = authInt == 1 || authStr == "1" || authStr.equals("true", ignoreCase = true)
                 val rawStatus = userInfo.optString("status", "").trim().lowercase(Locale.ROOT)
-                if ((authInt != 1 && authStr != "1") || rawStatus == "disabled" || rawStatus == "banned") {
+                if (!authOk || rawStatus == "disabled" || rawStatus == "banned") {
                     val msg = redactSensitiveCredentials(
                         userInfo.optString("message", "Identifiants Xtream incorrects ou compte refusé")
                             .ifBlank { "Identifiants Xtream incorrects ou compte refusé" }
@@ -637,7 +694,7 @@ class XtreamClient(
     private fun encodePathSegment(raw: String): String =
         URLEncoder.encode(raw, "UTF-8").replace("+", "%20")
 
-    suspend fun fetchLiveChannels(
+    suspend fun fetchLiveChannelsSmartBatched(
         subId: Long,
         baseUrl: String,
         user: String,
@@ -645,13 +702,32 @@ class XtreamClient(
         categories: Map<String, String>,
         limit: Int? = null,
         liveExtension: String = "m3u8",
-        timeoutSec: Int? = null
-    ): List<ChannelEntity> = withContext(Dispatchers.IO) {
+        timeoutSec: Int? = null,
+        batchSize: Int = 600,
+        firstBatchSize: Int = 150,
+        onBatch: suspend (List<ChannelEntity>) -> Unit
+    ): Pair<Int, List<String>> = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(baseUrl)
-        val url = apiUrl(base, user, pass, "get_live_streams")
-        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
+        val url = apiUrl(baseUrl, user, pass, "get_live_streams")
+        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext (0 to emptyList())
         val ext = liveExtension.trim().trimStart('.').ifBlank { "m3u8" }
-        val list = mutableListOf<ChannelEntity>()
+        val effectiveBatchSize = batchSize.coerceAtLeast(1)
+        val effectiveFirstBatch = firstBatchSize.coerceIn(1, effectiveBatchSize)
+        val buffer = ArrayList<ChannelEntity>(effectiveFirstBatch)
+        val seenCategories = LinkedHashSet<String>()
+        var total = 0
+        var flushedOnce = false
+
+        suspend fun flush(force: Boolean) {
+            if (buffer.isEmpty()) return
+            val threshold = if (!flushedOnce) effectiveFirstBatch else effectiveBatchSize
+            if (!force && buffer.size < threshold) return
+            flushedOnce = true
+            val chunk = buffer.toList()
+            buffer.clear()
+            onBatch(chunk)
+        }
+
         executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
             if (isAuthHttpFailure(resp.code)) {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
@@ -667,8 +743,8 @@ class XtreamClient(
             reader.use { jr ->
                 jr.beginArray()
                 while (jr.hasNext()) {
-                    if (list.size % 200 == 0) currentCoroutineContext().ensureActive()
-                    if (limit != null && list.size >= limit) break
+                    if (total % 200 == 0) currentCoroutineContext().ensureActive()
+                    if (limit != null && total >= limit) break
                     if (jr.peek() != JsonToken.BEGIN_OBJECT) {
                         jr.skipValue()
                         continue
@@ -702,10 +778,11 @@ class XtreamClient(
                     val effectiveCatId = catId.takeIf { it.isNotBlank() && it != "0" } ?: catIdsFirst
                     val resolvedName = name.ifBlank { "Channel $streamId" }
                     val category = categories[effectiveCatId] ?: "Live TV"
+                    seenCategories.add(category)
                     val streamUrl = directSource.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                         ?: "$base/live/$encUser/$encPass/$streamId.$ext"
                     val country = extractCountryHint(resolvedName, category)
-                    list.add(
+                    buffer.add(
                         ChannelEntity(
                             id = "${subId}_live_$streamId",
                             subscriptionId = subId,
@@ -724,24 +801,72 @@ class XtreamClient(
                             isAdult = isAdultCategoryOrName(category, resolvedName)
                         )
                     )
+                    total++
+                    flush(force = false)
                 }
             }
         }
-        list
+        flush(force = true)
+        total to seenCategories.toList()
     }
 
-    suspend fun fetchMovies(
+    suspend fun fetchLiveChannels(
         subId: Long,
         baseUrl: String,
         user: String,
         pass: String,
         categories: Map<String, String>,
+        limit: Int? = null,
+        liveExtension: String = "m3u8",
         timeoutSec: Int? = null
-    ): List<VodEntity> = withContext(Dispatchers.IO) {
+    ): List<ChannelEntity> {
+        val all = mutableListOf<ChannelEntity>()
+        fetchLiveChannelsSmartBatched(
+            subId = subId,
+            baseUrl = baseUrl,
+            user = user,
+            pass = pass,
+            categories = categories,
+            limit = limit,
+            liveExtension = liveExtension,
+            timeoutSec = timeoutSec,
+            batchSize = 800,
+            firstBatchSize = 800
+        ) { chunk -> all.addAll(chunk) }
+        return all
+    }
+
+    suspend fun fetchMoviesBatched(
+        subId: Long,
+        baseUrl: String,
+        user: String,
+        pass: String,
+        categories: Map<String, String>,
+        timeoutSec: Int? = null,
+        batchSize: Int = 600,
+        firstBatchSize: Int = 100,
+        onBatch: suspend (List<VodEntity>) -> Unit
+    ): Pair<Int, List<String>> = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(baseUrl)
-        val url = apiUrl(base, user, pass, "get_vod_streams")
-        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
-        val list = mutableListOf<VodEntity>()
+        val url = apiUrl(baseUrl, user, pass, "get_vod_streams")
+        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext (0 to emptyList())
+        val effectiveBatchSize = batchSize.coerceAtLeast(1)
+        val effectiveFirstBatch = firstBatchSize.coerceIn(1, effectiveBatchSize)
+        val buffer = ArrayList<VodEntity>(effectiveBatchSize.coerceAtMost(800))
+        val seenCategories = LinkedHashSet<String>()
+        var total = 0
+        var firstFlushed = false
+
+        suspend fun flush(force: Boolean) {
+            if (buffer.isEmpty()) return
+            val threshold = if (!firstFlushed) effectiveFirstBatch else effectiveBatchSize
+            if (!force && buffer.size < threshold) return
+            val chunk = buffer.toList()
+            buffer.clear()
+            firstFlushed = true
+            onBatch(chunk)
+        }
+
         executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
             if (isAuthHttpFailure(resp.code)) {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
@@ -772,6 +897,9 @@ class XtreamClient(
                     var added = 0L
                     var streamIcon = ""
                     var directSource = ""
+                    var plot = ""
+                    var yearStr = ""
+                    var rawGenre = ""
                     jr.beginObject()
                     while (jr.hasNext()) {
                         when (jr.nextName()) {
@@ -784,6 +912,9 @@ class XtreamClient(
                             "added" -> added = jr.readScalarAsString().toLongOrNull() ?: 0L
                             "stream_icon" -> streamIcon = jr.readScalarAsString()
                             "direct_source" -> directSource = jr.readScalarAsString().trim()
+                            "plot" -> plot = jr.readScalarAsString()
+                            "year", "releaseDate", "release_date" -> if (yearStr.isBlank()) yearStr = jr.readScalarAsString() else jr.skipValue()
+                            "genre" -> rawGenre = jr.readScalarAsString()
                             else -> jr.skipValue()
                         }
                     }
@@ -794,16 +925,22 @@ class XtreamClient(
                     }
                     val effectiveCatId = catId.takeIf { it.isNotBlank() && it != "0" } ?: catIdsFirst
                     val title = rawName.ifBlank { "Film $streamId" }
-                    val genre = categories[effectiveCatId] ?: "Cinéma"
+                    val genre = categories[effectiveCatId] ?: rawGenre.ifBlank { "Cinéma" }
+                    seenCategories.add(genre)
                     val streamUrl = directSource.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
                         ?: "$base/movie/$encUser/$encPass/$streamId.$ext"
-                    list.add(
+                    val parsedYear = Regex("""(19\d{2}|20\d{2})""").find(yearStr)?.value
+                        ?: Regex("""\((19\d{2}|20\d{2})\)""").find(title)?.groupValues?.getOrNull(1)
+                        ?: ""
+                    buffer.add(
                         VodEntity(
                             id = "${subId}_vod_$streamId",
                             subscriptionId = subId,
                             streamId = streamId,
                             title = title,
+                            description = plot,
                             genre = genre,
+                            year = parsedYear,
                             posterUrl = resolveAssetUrl(streamIcon, base),
                             streamUrl = streamUrl,
                             containerExtension = ext,
@@ -815,26 +952,61 @@ class XtreamClient(
                             isAdult = isAdultCategoryOrName(genre, title)
                         )
                     )
+                    total++
                     index++
+                    flush(force = false)
                 }
                 jr.endArray()
             }
         }
-        list
+        flush(force = true)
+        total to seenCategories.toList()
     }
 
-    suspend fun fetchSeries(
+    suspend fun fetchMovies(
         subId: Long,
         baseUrl: String,
         user: String,
         pass: String,
         categories: Map<String, String>,
         timeoutSec: Int? = null
-    ): List<SeriesEntity> = withContext(Dispatchers.IO) {
+    ): List<VodEntity> {
+        val all = mutableListOf<VodEntity>()
+        fetchMoviesBatched(subId, baseUrl, user, pass, categories, timeoutSec, batchSize = 800) { all.addAll(it) }
+        return all
+    }
+
+    suspend fun fetchSeriesBatched(
+        subId: Long,
+        baseUrl: String,
+        user: String,
+        pass: String,
+        categories: Map<String, String>,
+        timeoutSec: Int? = null,
+        batchSize: Int = 600,
+        firstBatchSize: Int = 100,
+        onBatch: suspend (List<SeriesEntity>) -> Unit
+    ): Pair<Int, List<String>> = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(baseUrl)
-        val url = apiUrl(base, user, pass, "get_series")
-        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
-        val list = mutableListOf<SeriesEntity>()
+        val url = apiUrl(baseUrl, user, pass, "get_series")
+        val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext (0 to emptyList())
+        val effectiveBatchSize = batchSize.coerceAtLeast(1)
+        val effectiveFirstBatch = firstBatchSize.coerceIn(1, effectiveBatchSize)
+        val buffer = ArrayList<SeriesEntity>(effectiveBatchSize.coerceAtMost(800))
+        val seenCategories = LinkedHashSet<String>()
+        var total = 0
+        var firstFlushed = false
+
+        suspend fun flush(force: Boolean) {
+            if (buffer.isEmpty()) return
+            val threshold = if (!firstFlushed) effectiveFirstBatch else effectiveBatchSize
+            if (!force && buffer.size < threshold) return
+            val chunk = buffer.toList()
+            buffer.clear()
+            firstFlushed = true
+            onBatch(chunk)
+        }
+
         executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
             if (isAuthHttpFailure(resp.code)) {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
@@ -875,7 +1047,7 @@ class XtreamClient(
                             "rating" -> ratingStr = jr.readScalarAsString()
                             "last_modified" -> lastMod = jr.readScalarAsString().toLongOrNull() ?: 0L
                             "plot" -> plot = jr.readScalarAsString()
-                            "releaseDate" -> releaseDate = jr.readScalarAsString()
+                            "releaseDate", "release_date", "year" -> if (releaseDate.isBlank()) releaseDate = jr.readScalarAsString() else jr.skipValue()
                             "cover" -> cover = jr.readScalarAsString()
                             else -> jr.skipValue()
                         }
@@ -889,7 +1061,11 @@ class XtreamClient(
                     val title = rawName.ifBlank { "Série $seriesId" }
                     val genre = categories[effectiveCatId]
                         ?: rawGenre.ifBlank { "Séries" }
-                    list.add(
+                    val parsedYear = Regex("""(19\d{2}|20\d{2})""").find(releaseDate)?.value
+                        ?: Regex("""\((19\d{2}|20\d{2})\)""").find(title)?.groupValues?.getOrNull(1)
+                        ?: ""
+                    seenCategories.add(genre)
+                    buffer.add(
                         SeriesEntity(
                             id = "${subId}_series_$seriesId",
                             subscriptionId = subId,
@@ -897,7 +1073,7 @@ class XtreamClient(
                             title = title,
                             summary = plot,
                             genre = genre,
-                            year = releaseDate.take(4),
+                            year = parsedYear,
                             posterUrl = resolveAssetUrl(cover, base),
                             rating = ratingStr,
                             lastModified = lastMod,
@@ -907,12 +1083,28 @@ class XtreamClient(
                             isAdult = isAdultCategoryOrName(genre, title)
                         )
                     )
+                    total++
                     index++
+                    flush(force = false)
                 }
                 jr.endArray()
             }
         }
-        list
+        flush(force = true)
+        total to seenCategories.toList()
+    }
+
+    suspend fun fetchSeries(
+        subId: Long,
+        baseUrl: String,
+        user: String,
+        pass: String,
+        categories: Map<String, String>,
+        timeoutSec: Int? = null
+    ): List<SeriesEntity> {
+        val all = mutableListOf<SeriesEntity>()
+        fetchSeriesBatched(subId, baseUrl, user, pass, categories, timeoutSec, batchSize = 800) { all.addAll(it) }
+        return all
     }
 
     suspend fun fetchSeriesEpisodes(
@@ -925,7 +1117,7 @@ class XtreamClient(
         timeoutSec: Int? = null
     ): List<EpisodeEntity> = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(baseUrl)
-        val url = apiUrl(base, user, pass, "get_series_info", mapOf("series_id" to seriesId))
+        val url = apiUrl(baseUrl, user, pass, "get_series_info", mapOf("series_id" to seriesId))
         val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
         val episodes = mutableListOf<EpisodeEntity>()
         executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
@@ -938,50 +1130,83 @@ class XtreamClient(
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
 
+            fun appendEpisodeObject(seasonKey: String, ep: JSONObject, fallbackIndex: Int) {
+                val epId = ep.optString("id").trim()
+                if (epId.isBlank()) return
+                val ext = ep.optString("container_extension", "mp4").trim().ifBlank { "mp4" }
+                val seasonNum = ep.optInt("season", seasonKey.toIntOrNull() ?: 1).coerceAtLeast(1)
+                val epNum = ep.optInt("episode_num", fallbackIndex + 1).coerceAtLeast(1)
+                val info = ep.optJSONObject("info")
+                val durationSec = info?.optInt("duration_secs", 0) ?: 0
+                val directSource = ep.optString("direct_source", "").trim()
+                val streamUrl = directSource.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                    ?: "$base/series/$encUser/$encPass/$epId.$ext"
+                val epCover = resolveAssetUrl(info?.optString("movie_image", "").orEmpty(), base)
+                    .ifBlank { seriesCover }
+                episodes.add(
+                    EpisodeEntity(
+                        id = "${subId}_ep_$epId",
+                        seriesDbId = seriesDbId,
+                        subscriptionId = subId,
+                        seasonNumber = seasonNum,
+                        episodeNumber = epNum,
+                        title = ep.optString("title", "Épisode $epNum").ifBlank { "Épisode $epNum" },
+                        summary = info?.optString("plot", "") ?: "",
+                        durationMinutes = (durationSec / 60).coerceAtLeast(0),
+                        streamUrl = streamUrl,
+                        posterUrl = epCover
+                    )
+                )
+            }
+
             fun appendSeasonArray(seasonKey: String, seasonArr: JSONArray) {
                 for (i in 0 until seasonArr.length()) {
                     val ep = seasonArr.optJSONObject(i) ?: continue
-                    val epId = ep.optString("id")
-                    if (epId.isBlank()) continue
-                    val ext = ep.optString("container_extension", "mp4").ifBlank { "mp4" }
-                    val seasonNum = ep.optInt("season", seasonKey.toIntOrNull() ?: 1)
-                    val epNum = ep.optInt("episode_num", i + 1)
-                    val info = ep.optJSONObject("info")
-                    val durationSec = info?.optInt("duration_secs", 0) ?: 0
-                    val directSource = ep.optString("direct_source", "").trim()
-                    val streamUrl = directSource.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-                        ?: "$base/series/$encUser/$encPass/$epId.$ext"
-                    val epCover = resolveAssetUrl(info?.optString("movie_image", "").orEmpty(), base)
-                        .ifBlank { seriesCover }
-                    episodes.add(
-                        EpisodeEntity(
-                            id = "${subId}_ep_$epId",
-                            seriesDbId = seriesDbId,
-                            subscriptionId = subId,
-                            seasonNumber = seasonNum,
-                            episodeNumber = epNum,
-                            title = ep.optString("title", "Épisode $epNum"),
-                            summary = info?.optString("plot", "") ?: "",
-                            durationMinutes = durationSec / 60,
-                            streamUrl = streamUrl,
-                            posterUrl = epCover
-                        )
-                    )
+                    appendEpisodeObject(seasonKey, ep, i)
                 }
             }
 
-            val epsObj = root.optJSONObject("episodes")
-            if (epsObj != null) {
-                val keys = epsObj.keys()
-                while (keys.hasNext()) {
-                    val seasonKey = keys.next()
-                    epsObj.optJSONArray(seasonKey)?.let { appendSeasonArray(seasonKey, it) }
+            fun parseEpisodesNode(node: Any?) {
+                when (node) {
+                    is JSONObject -> {
+                        val keys = node.keys()
+                        while (keys.hasNext()) {
+                            val seasonKey = keys.next()
+                            when (val seasonVal = node.opt(seasonKey)) {
+                                is JSONArray -> appendSeasonArray(seasonKey, seasonVal)
+                                is JSONObject -> {
+                                    val innerKeys = seasonVal.keys()
+                                    var idx = 0
+                                    while (innerKeys.hasNext()) {
+                                        val epKey = innerKeys.next()
+                                        seasonVal.optJSONObject(epKey)?.let { epObj ->
+                                            appendEpisodeObject(seasonKey, epObj, idx++)
+                                        }
+                                    }
+                                }
+                                is String -> {
+                                    val trimmedStr = seasonVal.trim()
+                                    if (trimmedStr.startsWith("[")) {
+                                        runCatching { appendSeasonArray(seasonKey, JSONArray(trimmedStr)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is JSONArray -> appendSeasonArray("1", node)
+                    is String -> {
+                        val trimmedStr = node.trim()
+                        when {
+                            trimmedStr.startsWith("{") -> runCatching { parseEpisodesNode(JSONObject(trimmedStr)) }
+                            trimmedStr.startsWith("[") -> runCatching { parseEpisodesNode(JSONArray(trimmedStr)) }
+                        }
+                    }
                 }
-            } else {
-                root.optJSONArray("episodes")?.let { appendSeasonArray("1", it) }
             }
+
+            parseEpisodesNode(root.opt("episodes"))
         }
-        episodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        episodes.distinctBy { it.id }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     }
 
     suspend fun fetchShortEpgForChannel(
@@ -993,11 +1218,11 @@ class XtreamClient(
         timeoutSec: Int? = null
     ): List<EpgProgramEntity> = withContext(Dispatchers.IO) {
         val base = normalizeBaseUrl(baseUrl)
-        val url = apiUrl(base, user, pass, "get_simple_data_table", mapOf("stream_id" to channel.streamId))
+        val url = apiUrl(baseUrl, user, pass, "get_simple_data_table", mapOf("stream_id" to channel.streamId))
         val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
         val programs = mutableListOf<EpgProgramEntity>()
         try {
-            executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
+            executeWithUaAndTransientRetry(IptvNetworkPool.fastProbeClient(clientFor(timeoutSec)), parsedUrl) { resp ->
                 if (!resp.isSuccessful) return@executeWithUaAndTransientRetry
                 val root = JSONObject(cleanJsonBody(resp.body?.string().orEmpty()))
                 val arr = root.optJSONArray("epg_listings") ?: return@executeWithUaAndTransientRetry

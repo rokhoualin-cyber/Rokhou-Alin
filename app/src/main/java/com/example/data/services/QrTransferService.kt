@@ -3,6 +3,7 @@ package com.example.data.services
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.example.data.iptv.StalkerClient
+import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionType
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -30,8 +31,10 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class QrTransferPayload(
@@ -62,8 +65,8 @@ object QrCodeGenerator {
             )
             val bitMatrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val darkColor = Color.rgb(13, 15, 22)   // CinemaObsidian
-            val lightColor = Color.rgb(244, 241, 233) // IvoryWhite
+            val darkColor = Color.rgb(15, 43, 118)   // RoyalCanvas
+            val lightColor = Color.rgb(238, 244, 255) // SkyPearlCanvas
             for (x in 0 until sizePx) {
                 for (y in 0 until sizePx) {
                     bmp.setPixel(x, y, if (bitMatrix.get(x, y)) darkColor else lightColor)
@@ -174,7 +177,7 @@ class QrTransferServer(
 
             if (method == "GET" && fullPath.startsWith("/transfer")) {
                 val queryToken = fullPath.substringAfter("token=", "").substringBefore("&")
-                if (queryToken != expectedToken) {
+                if (!tokensEqualConstantTime(queryToken, expectedToken)) {
                     writeHttpResponse(sock, 403, "text/plain; charset=utf-8", "Jeton invalide")
                     return
                 }
@@ -240,21 +243,21 @@ class QrTransferServer(
                 }
                 JSONObject(map)
             }
-            if (json.optString("token") != expectedToken) return null
+            if (!tokensEqualConstantTime(json.optString("token"), expectedToken)) return null
             val typeStr = json.optString("type", "XTREAM").uppercase()
             val type = SubscriptionType.fromStringOrNull(typeStr) ?: return null
-            val serverUrl = json.optString("serverUrl").trim()
+            val serverUrl = sanitizeIptvCredential(json.optString("serverUrl"))
             val parsedUrl = serverUrl.toHttpUrlOrNull()
-            if (parsedUrl == null || parsedUrl.host.isBlank()) return null
-            val rawMac = json.optString("macAddress").trim()
+            if (parsedUrl == null || parsedUrl.host.isBlank() || (parsedUrl.scheme != "http" && parsedUrl.scheme != "https")) return null
+            val rawMac = sanitizeIptvCredential(json.optString("macAddress"))
             val stalker = StalkerClient()
             if (type == SubscriptionType.STALKER && !stalker.isValidMacAddress(rawMac)) return null
             QrTransferPayload(
                 name = json.optString("name").trim().ifBlank { "Abonnement QR" },
                 type = type,
                 serverUrl = serverUrl,
-                username = json.optString("username").trim(),
-                password = json.optString("password"),
+                username = sanitizeIptvCredential(json.optString("username")),
+                password = sanitizeIptvCredential(json.optString("password")),
                 macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac
             )
         } catch (_: Exception) {
@@ -291,29 +294,34 @@ class QrTransferServer(
         }
     }
 
+    private fun tokensEqualConstantTime(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        return MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+    }
+
     private fun buildMobileTransferHtml(token: String): String = """
         <!doctype html>
         <html lang="fr">
         <head>
           <meta charset="utf-8"/>
           <meta name="viewport" content="width=device-width,initial-scale=1"/>
-          <title>ROKHOU DIGITAL PRO — Transfert Sécurisé</title>
+          <title>ROKHOU WORLD LAUNCHER — Transfert Sécurisé</title>
           <style>
-            body{margin:0;font-family:system-ui,sans-serif;background:radial-gradient(circle at top,#380714,#0D0F16 58%,#07080D);color:#EDF0F6;padding:20px;min-height:100vh}
-            .card{max-width:440px;margin:auto;background:rgba(20,24,34,.92);border:1px solid rgba(217,174,68,.35);border-radius:24px;padding:24px;box-shadow:0 18px 48px rgba(0,0,0,.6)}
-            h1{font-size:20px;margin:0 0 6px;color:#D9AE44;letter-spacing:.08em}
-            p{font-size:13px;color:#C6CEDC;margin:0 0 16px;line-height:1.45}
-            label{display:block;font-size:12px;color:#C6CEDC;margin:10px 0 4px}
-            input,select{width:100%;box-sizing:border-box;padding:12px;border-radius:14px;border:1px solid rgba(198,206,220,.28);background:#07080D;color:#EDF0F6;font-size:14px}
-            button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:999px;background:linear-gradient(90deg,#A50021,#C81336);color:#EDF0F6;font-weight:700;font-size:15px;cursor:pointer}
+            body{margin:0;font-family:system-ui,sans-serif;background:radial-gradient(circle at top,#38BDF8 0%,#1742AD 38%,#2E1E6B 100%);color:#F8FAFC;padding:20px;min-height:100vh}
+            .card{max-width:440px;margin:auto;background:rgba(20,53,138,.88);backdrop-filter:blur(16px);border:1px solid rgba(235,210,130,.45);border-radius:24px;padding:24px;box-shadow:0 18px 48px rgba(14,43,122,.45)}
+            h1{font-size:20px;margin:0 0 6px;color:#EBD282;letter-spacing:.08em}
+            p{font-size:13px;color:#E2E8F0;margin:0 0 16px;line-height:1.45}
+            label{display:block;font-size:12px;color:#E2E8F0;margin:10px 0 4px}
+            input,select{width:100%;box-sizing:border-box;padding:12px;border-radius:14px;border:1px solid rgba(125,211,252,.38);background:rgba(15,43,118,.88);color:#F8FAFC;font-size:14px}
+            button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:999px;background:linear-gradient(90deg,#2563EB,#38BDF8,#7C3AED);color:#F8FAFC;font-weight:700;font-size:15px;cursor:pointer}
             button:disabled{opacity:.6}
-            .ok{margin-top:14px;color:#2EC486;font-weight:600;font-size:14px}
-            .err{margin-top:14px;color:#FF6B81;font-weight:600;font-size:14px}
+            .ok{margin-top:14px;color:#7DD3FC;font-weight:600;font-size:14px}
+            .err{margin-top:14px;color:#EBD282;font-weight:600;font-size:14px}
           </style>
         </head>
         <body>
           <div class="card">
-            <h1>ROKHOU PRO • ROYAL BLOOD</h1>
+            <h1>ROKHOU WORLD LAUNCHER</h1>
             <p>Transfert sécurisé vers votre TV (jeton éphémère à usage unique • ajout d'abonnement uniquement).</p>
             <form id="f">
               <input type="hidden" name="token" value="$token"/>
@@ -363,7 +371,11 @@ class QrTransferServer(
 }
 
 class QrPhoneSender(
-    private val http: OkHttpClient = OkHttpClient()
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        .build()
 ) {
     suspend fun pushToTv(transferUrl: String, payload: QrTransferPayload): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -375,7 +387,7 @@ class QrPhoneSender(
                 return@withContext Result.failure(IllegalArgumentException("Jeton QR manquant dans l'URL"))
             }
             val parsedServer = payload.serverUrl.trim().toHttpUrlOrNull()
-            if (parsedServer == null || parsedServer.host.isBlank()) {
+            if (parsedServer == null || parsedServer.host.isBlank() || (parsedServer.scheme != "http" && parsedServer.scheme != "https")) {
                 return@withContext Result.failure(IllegalArgumentException("URL du serveur IPTV invalide"))
             }
             val stalker = StalkerClient()

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -390,23 +391,112 @@ class RokhouLiveTvSplitDesignTest {
         }
         composeRule.waitForIdle()
 
-        // Left & Right split panes visible simultaneously
-        composeRule.onNodeWithTag("livetv_left_pane").assertIsDisplayed()
-        composeRule.onNodeWithTag("livetv_right_tv_pane").assertIsDisplayed()
+        // Vertical channels column, preview screen, info/EPG panel, smart pick, translate, and bouquets strip are visible
+        composeRule.onNodeWithTag("livetv_preview_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_info_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_golden_ribbon").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_bouquets_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channels_column").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channel_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channel_102").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_smart_pick_btn").assertIsDisplayed()
 
-        // Country flags, EPG guide, prev/next, and fullscreen controls
-        composeRule.onNodeWithTag("livetv_country_FR").assertIsDisplayed()
-        composeRule.onNodeWithTag("livetv_country_MA").assertIsDisplayed()
-        composeRule.onNodeWithText("Guide des programmes (EPG)").assertIsDisplayed()
-        composeRule.onNodeWithText("Documentaire Royal").assertIsDisplayed()
-        composeRule.onNodeWithTag("livetv_next_channel").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("livetv_fullscreen_button").performClick()
-        assertEquals("1_live_102", fullscreenCalledFor)
-
-        // Quick search filters channels cleanly
-        composeRule.onNodeWithTag("livetv_search_input").performTextInput("TF1")
+        // Selecting a specific bouquet filters the vertical channels column immediately
+        composeRule.onNodeWithTag("livetv_bouquet_Général").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("livetv_channel_101").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("livetv_channel_102").fetchSemanticsNodes().size)
+
+        // Switching back to ALL restores both channels
+        composeRule.onNodeWithTag("livetv_bouquet_ALL").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("livetv_channel_101").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channel_102").assertIsDisplayed()
+
+        // Prev channel updates info panel to TF1 UHD and displays its EPG, then Play triggers fullscreen
+        composeRule.onNodeWithTag("livetv_prev_channel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Documentaire Royal").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_fullscreen_button").performClick()
+        assertEquals("1_live_101", fullscreenCalledFor)
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w390dp-h844dp-xxhdpi")
+class RokhouPhoneLiveTvAndWallpapersTest {
+
+    @get:Rule
+    val composeRule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    @Test
+    fun phone_live_tv_immediately_displays_channels_and_distinct_rubric_wallpapers() {
+        val sampleChannels = listOf(
+            ChannelEntity(
+                id = "1_live_201",
+                subscriptionId = 1L,
+                streamId = "201",
+                name = "beIN Sports 1 HD",
+                streamUrl = "https://stream.example.com/bein1.m3u8",
+                category = "Sport",
+                bouquet = "Sport"
+            ),
+            ChannelEntity(
+                id = "1_live_202",
+                subscriptionId = 1L,
+                streamId = "202",
+                name = "Al Jazeera News",
+                streamUrl = "https://stream.example.com/aljazeera.m3u8",
+                category = "News",
+                bouquet = "News"
+            )
+        )
+
+        composeRule.setContent {
+            com.example.ui.theme.RokhouProTheme {
+                com.example.ui.screens.LiveTvScreen(
+                    channels = sampleChannels,
+                    subscriptions = emptyList(),
+                    favorites = emptyList(),
+                    onPlayFullscreen = {},
+                    onToggleFavorite = {},
+                    onGoSubscriptions = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // On phone layout, channels are IMMEDIATELY visible without opening a hidden menu
+        composeRule.onNodeWithTag("livetv_phone_channels_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channel_201").assertIsDisplayed()
+        composeRule.onNodeWithTag("livetv_channel_202").assertIsDisplayed()
+
+        // Tapping a bouquet filters the visible phone channel list immediately
+        composeRule.onNodeWithTag("livetv_bouquet_News").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("livetv_channel_202").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("livetv_channel_201").fetchSemanticsNodes().size)
+
+        // Verify all rubrics resolve to distinct wallpaper specs
+        val rubricKeys = listOf(
+            "HOME", "AI_HUB", "LIVE_TV", "MOVIES", "SERIES", "SPORT", "KIDS",
+            "DOCUMENTARY", "REPLAY", "FAVORITES", "HISTORY", "SEARCH",
+            "SUBSCRIPTIONS", "STORE", "SETTINGS", "SUPPORT", "QR_TRANSFER",
+            "ADMIN", "WORLD", "DAILY_WORLD", "COUNTRIES", "RADIO", "QURAN",
+            "RAMADAN", "GAMES"
+        )
+        val resolvedIds = rubricKeys.map { key ->
+            com.example.ui.components.WallpaperCatalog.resolveForRubric(
+                style = com.example.data.prefs.BackdropStyle.AUTO_BY_RUBRIC,
+                selectedWallpaperId = "",
+                activeRubricKey = key
+            ).id
+        }
+        assertEquals(
+            "Every screen rubric must have its own unique wallpaper ID",
+            rubricKeys.size,
+            resolvedIds.distinct().size
+        )
+    }
+}
+

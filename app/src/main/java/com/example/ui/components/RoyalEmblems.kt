@@ -135,69 +135,96 @@ fun RokhouGoldenCrownIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun RokhouSapphireCrest(size: Dp = 34.dp, modifier: Modifier = Modifier) {
+    RokhouGoldenCrownIcon(size = size, modifier = modifier)
+}
+
+@Composable
 fun RokhouRoyalLogo(
     compact: Boolean = false,
     showSubtitle: Boolean = true,
     onClick: (() -> Unit)? = null,
+    onOpenAi: (() -> Unit)? = null,
+    hasAiAlert: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val emblemSize = if (compact) 36.dp else 44.dp
+    val emblemSize = if (compact) 38.dp else 46.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp),
-        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+        modifier = modifier
     ) {
-        Box(contentAlignment = Alignment.TopCenter) {
-            Box(
-                modifier = Modifier
-                    .padding(top = if (compact) 6.dp else 8.dp)
-                    .size(emblemSize)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color(0xFF1C4777), Color(0xFF071321))
-                        )
-                    )
-                    .border(
-                        width = 1.5.dp,
-                        brush = Brush.linearGradient(listOf(RoyalGold, RoyalGoldDeep, SilverText)),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                RokhouGoldenCrownIcon(size = if (compact) 25.dp else 31.dp)
-            }
-
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_rokhou_3d_r_mark),
+                contentDescription = "ROKHOU 3D Emblem",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(emblemSize)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = "ROKHOU",
                     style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.6.sp,
                     color = SubtleGold,
                     maxLines = 1
                 )
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(CrimsonGlow)
-                )
+                if (showSubtitle) {
+                    Text(
+                        text = "GOLDEN EDITION",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.6.sp,
+                        color = Color(0xFFDDC89A).copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            if (showSubtitle) {
-                Text(
-                    text = "GOLDEN EDITION",
-                    style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 1.1.sp,
-                    color = SilverText.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        }
+        if (onOpenAi != null) {
+            var aiFocused by remember { mutableStateOf(false) }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .onFocusChanged { aiFocused = it.isFocused }
+                    .focusable()
+                    .clickable(onClick = onOpenAi)
+                    .testTag("header_ai_icon_button")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xFF1A2235),
+                                    if (aiFocused) RoyalGold.copy(alpha = 0.45f) else Color(0xFF0E1626)
+                                )
+                            )
+                        )
+                        .border(
+                            width = if (aiFocused) 1.5.dp else 1.dp,
+                            color = if (hasAiAlert) Color(0xFFFFB74D) else RoyalGold.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                ) {
+                    Text(
+                        text = "AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp,
+                        color = if (aiFocused) Color(0xFFFFF3C4) else SubtleGold
+                    )
+                }
             }
         }
     }
@@ -383,18 +410,11 @@ fun StreamingPlatformShortcutsRow(
     onSelectPlatform: (StreamingPlatformEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyRow(
-        modifier = modifier.testTag("streaming_platforms_strip"),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        items(platforms, key = { it.id }) { platform ->
-            StreamingPlatformShortcutChip(
-                platform = platform,
-                onClick = { onSelectPlatform(platform) }
-            )
-        }
-    }
+    StreamingPlatformLogosRow(
+        platforms = platforms,
+        onSelectPlatform = onSelectPlatform,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -407,6 +427,10 @@ fun StreamingPlatformBadgeIcon(
         "netflix" -> Triple(Color(0xFF1A0709), Color(0xFFE50914), "N")
         "prime_video" -> Triple(Color(0xFF0A141E), Color(0xFF00A8E1), "PV")
         "disney_plus" -> Triple(Color(0xFF0D1422), Color(0xFF63D2FF), "D+")
+        "shahid" -> Triple(Color(0xFF042620), Color(0xFF00C896), "SH")
+        "starzplay" -> Triple(Color(0xFF281904), Color(0xFFF5A623), "SP")
+        "osn_plus" -> Triple(Color(0xFF1C0C3A), Color(0xFF8B5CF6), "O+")
+        "tod" -> Triple(Color(0xFF120A2D), Color(0xFF34F5D5), "TOD")
         "max" -> Triple(Color(0xFF0D111C), Color(0xFF8AA8FF), "MAX")
         "apple_tv" -> Triple(Color(0xFF141720), SilverCrisp, "TV+")
         "paramount_plus" -> Triple(Color(0xFF101824), SilverText, "P+")

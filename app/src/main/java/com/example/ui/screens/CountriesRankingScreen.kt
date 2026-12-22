@@ -57,15 +57,15 @@ import com.example.data.local.VodEntity
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
-import com.example.ui.theme.CinemaNoir
-import com.example.ui.theme.CinemaObsidian
-import com.example.ui.theme.CinemaSurfaceElevated
-import com.example.ui.theme.CrimsonDeep
-import com.example.ui.theme.CrimsonGlow
+import com.example.ui.theme.RoyalBlueDeep
+import com.example.ui.theme.RoyalBluePrimary
+import com.example.ui.theme.RoyalCanvas
+import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
+import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.SubtleGold
 import java.util.Locale
 
@@ -217,16 +217,16 @@ fun CountriesRankingScreen(
                         label = { Text(scope.label) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = CinemaSurfaceElevated,
+                            containerColor = RoyalSurfaceElevated,
                             labelColor = SilverText,
-                            selectedContainerColor = CrimsonDeep,
+                            selectedContainerColor = RoyalBluePrimary,
                             selectedLabelColor = SilverCrisp
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = scopeFilter == scope,
                             borderColor = SilverBorder,
-                            selectedBorderColor = CrimsonGlow
+                            selectedBorderColor = SkyBlueGlow
                         ),
                         modifier = Modifier.testTag("country_filter_${scope.name}")
                     )
@@ -249,7 +249,7 @@ fun CountriesRankingScreen(
                 val activeCount = entry.countFor(scopeFilter)
                 val ratio = activeCount.toFloat() / maxCount.toFloat()
                 RoyalGlassCard(
-                    highlightCrimson = idx < 3,
+                    highlightAccent = idx < 3,
                     onClick = { selectedCountry = entry },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -265,14 +265,14 @@ fun CountriesRankingScreen(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(if (idx == 0) SubtleGold else CinemaSurfaceElevated),
+                                    .background(if (idx == 0) SubtleGold else RoyalSurfaceElevated),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "#${idx + 1}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (idx == 0) CinemaNoir else SilverCrisp
+                                    color = if (idx == 0) RoyalBlueDeep else SilverCrisp
                                 )
                             }
                             Text(
@@ -293,7 +293,7 @@ fun CountriesRankingScreen(
                                 )
                             }
                             Surface(
-                                color = CinemaSurfaceElevated,
+                                color = RoyalSurfaceElevated,
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.border(1.dp, SilverBorder, RoundedCornerShape(50))
                             ) {
@@ -308,8 +308,8 @@ fun CountriesRankingScreen(
                         }
                         LinearProgressIndicator(
                             progress = { ratio.coerceIn(0.05f, 1f) },
-                            color = if (idx < 3) CrimsonGlow else SilverText,
-                            trackColor = CinemaObsidian,
+                            color = if (idx < 3) SkyBlueGlow else SilverText,
+                            trackColor = RoyalCanvas,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(5.dp)
@@ -324,7 +324,7 @@ fun CountriesRankingScreen(
     selectedCountry?.let { country ->
         ModalBottomSheet(
             onDismissRequest = { selectedCountry = null },
-            containerColor = CinemaObsidian,
+            containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
@@ -409,7 +409,7 @@ private fun CountryMediaRow(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     Surface(
-        color = if (isFocused) CinemaSurfaceElevated else CinemaSurfaceElevated.copy(alpha = 0.86f),
+        color = if (isFocused) RoyalSurfaceElevated else RoyalSurfaceElevated.copy(alpha = 0.86f),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -427,7 +427,7 @@ private fun CountryMediaRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = CrimsonGlow)
+            Icon(icon, contentDescription = null, tint = SkyBlueGlow)
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = SilverCrisp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
