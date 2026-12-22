@@ -28,6 +28,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class RokhouApplication : Application(), ImageLoaderFactory {
+    @Volatile
+    private var sharedImageLoader: ImageLoader? = null
+
     private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         Log.w("RokhouApplication", "Background task error", throwable)
     }
@@ -77,31 +80,43 @@ class RokhouApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
-        return ImageLoader.Builder(this)
-            .memoryCache {
-                MemoryCache.Builder(this)
-                    .maxSizePercent(0.15)
+        // Keep one process-wide loader and use a smaller memory budget on low-RAM devices.
+        return sharedImageLoader ?: synchronized(this) {
+            sharedImageLoader ?: run {
+                val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+                val cachePercent = if (activityManager.isLowRamDevice) 0.06 else 0.10
+                ImageLoader.Builder(this)
+                    .memoryCache {
+                        MemoryCache.Builder(this)
+                            .maxSizePercent(cachePercent)
+                            .build()
+                    }
+                    .diskCache {
+                        DiskCache.Builder()
+                            .directory(cacheDir.resolve("rokhou_image_cache"))
+                            .maxSizeBytes(48L * 1024L * 1024L)
+                            .build()
+                    }
+                    .allowRgb565(true)
+                    .crossfade(true)
                     .build()
+                    .also { sharedImageLoader = it }
             }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("rokhou_image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
-                    .build()
-            }
-            .allowRgb565(true)
-            .crossfade(true)
-            .build()
+        }
+    }
+
+    private fun trimAppCaches() {
+        SampledBackdropCache.clear()
+        com.example.data.launcher.InstalledAppsRepository.clearIconCache()
+        com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
+        sharedImageLoader?.memoryCache?.clear()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
-            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
-        ) {
-            SampledBackdropCache.clear()
-            com.example.data.launcher.InstalledAppsRepository.clearIconCache()
-            com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
+        // React to moderate/critical pressure as well as the app moving to background.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            trimAppCaches()
         }
     }
 
