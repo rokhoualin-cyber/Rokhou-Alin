@@ -466,30 +466,70 @@ class WorldStremioService(
         }
     }
 
+    /**
+     * Public, freely accessible IPTV-org directories.
+     * Only the selected playlist is fetched; parsing stays capped to keep TV/mobile memory use low.
+     */
     val openPublicPlaylists: List<OpenPublicPlaylistPreset> = listOf(
         OpenPublicPlaylistPreset(
-            id = "open_fr",
-            label = "France (Gratuit)",
-            description = "Annuaire public iptv-org (chaînes publiques francophones)",
-            m3uUrl = "https://iptv-org.github.io/iptv/languages/fra.m3u"
+            id = "open_world",
+            label = "العالم كله • Worldwide",
+            description = "القائمة العالمية المفتوحة من دليل iptv-org",
+            m3uUrl = "https://iptv-org.github.io/iptv/regions/ww.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_dz",
+            label = "الجزائر",
+            description = "القنوات المفتوحة المدرجة للجزائر في iptv-org",
+            m3uUrl = "https://iptv-org.github.io/iptv/countries/dz.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_maghreb",
+            label = "المغرب العربي",
+            description = "قنوات المنطقة المغاربية المفتوحة",
+            m3uUrl = "https://iptv-org.github.io/iptv/regions/maghreb.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_mena",
+            label = "الشرق الأوسط وشمال أفريقيا",
+            description = "قنوات MENA المفتوحة",
+            m3uUrl = "https://iptv-org.github.io/iptv/regions/mena.m3u"
         ),
         OpenPublicPlaylistPreset(
             id = "open_ar",
-            label = "Monde Arabe (Gratuit)",
-            description = "Annuaire public iptv-org (chaînes ouvertes arabophones)",
+            label = "قنوات عربية",
+            description = "دليل iptv-org • القنوات الناطقة بالعربية",
             m3uUrl = "https://iptv-org.github.io/iptv/languages/arb.m3u"
         ),
         OpenPublicPlaylistPreset(
-            id = "open_doc",
-            label = "Documentaires (Gratuit)",
-            description = "Annuaire public iptv-org • catégorie Documentaires ouverts",
-            m3uUrl = "https://iptv-org.github.io/iptv/categories/documentary.m3u"
+            id = "open_fr",
+            label = "قنوات فرنسية",
+            description = "دليل iptv-org • القنوات الناطقة بالفرنسية",
+            m3uUrl = "https://iptv-org.github.io/iptv/languages/fra.m3u"
         ),
         OpenPublicPlaylistPreset(
             id = "open_en",
-            label = "International EN",
-            description = "Annuaire public iptv-org • chaînes anglophones libres d'accès",
+            label = "قنوات إنجليزية",
+            description = "دليل iptv-org • القنوات الناطقة بالإنجليزية",
             m3uUrl = "https://iptv-org.github.io/iptv/languages/eng.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_news",
+            label = "أخبار العالم",
+            description = "القنوات الإخبارية المفتوحة",
+            m3uUrl = "https://iptv-org.github.io/iptv/categories/news.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_sports",
+            label = "رياضة مفتوحة",
+            description = "القنوات الرياضية المفتوحة",
+            m3uUrl = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+        ),
+        OpenPublicPlaylistPreset(
+            id = "open_doc",
+            label = "وثائقيات",
+            description = "قنوات وثائقية مفتوحة",
+            m3uUrl = "https://iptv-org.github.io/iptv/categories/documentary.m3u"
         )
     )
 
