@@ -640,10 +640,10 @@ class RokhouExpansionMainNavTest {
         composeRule.onNodeWithText("RADIOS & CORAN FM").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_quran")
-        composeRule.onNodeWithText("CORAN NUMÉRIQUE").assertIsDisplayed()
+        composeRule.onNodeWithText("القرآن الكريم والعبادات").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_ramadan")
-        composeRule.onNodeWithText("CALENDRIER RAMADAN").assertIsDisplayed()
+        composeRule.onNodeWithText("Ramadan, Prières & Adhkar").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_games")
         composeRule.onNodeWithText("DIVERTISSEMENTS").assertIsDisplayed()
