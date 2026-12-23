@@ -426,9 +426,6 @@ class M3uParser(
                 throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
             val rawStream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             val buffered = BufferedInputStream(rawStream, 32 * 1024)
             if (validateHeaderInline) {
