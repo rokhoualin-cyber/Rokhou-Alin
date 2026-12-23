@@ -465,19 +465,16 @@ class RokhouExpansionUiTests {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_quiz_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("quiz_option_0").performClick()
-        composeRule.onNodeWithTag("quiz_next_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("game_card_MILLIONAIRE").assertIsDisplayed()
+        composeRule.onNodeWithTag("game_card_MEMORY_MATCH").assertIsDisplayed()
+        composeRule.onNodeWithTag("game_card_SUDOKU").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("games_tab_MEMORY").performClick()
+        // The current games hub opens a preview, then enters the selected game explicitly.
+        composeRule.onNodeWithTag("game_card_MILLIONAIRE").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_memory_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("memory_card_0").performClick()
-
-        composeRule.onNodeWithTag("games_tab_MORPION").performClick()
+        composeRule.onNodeWithTag("game_preview_start_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_morpion_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("morpion_cell_4").performClick()
+        composeRule.onNodeWithTag("games_active_screen").assertIsDisplayed()
         composeRule.waitForIdle()
         assertEquals(false, recordedWin)
     }
