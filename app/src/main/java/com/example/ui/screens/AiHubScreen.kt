@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -195,6 +196,7 @@ fun AiHubScreen(
 
         // Sleek 3-Tab Switcher
         LazyRow(
+            modifier = Modifier.focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 2.dp)
         ) {
@@ -278,7 +280,8 @@ private fun AiConciergePane(
     )
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(quickPrompts) { prompt ->
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -464,7 +467,8 @@ private fun AiDiscoverPane(
             style = MaterialTheme.typography.bodyMedium,
             color = SilverText
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(moods) { mood ->
                 Button(
                     onClick = { onSelectMood(mood) },
@@ -633,7 +637,8 @@ private fun AiDoctorPane(
         item {
             Text("اختر الاشتراك لتشخيصه بذكاء:", style = MaterialTheme.typography.bodyMedium, color = SilverText)
             Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(subscriptions, key = { it.id }) { sub ->
                     val selected = sub.id == selectedSubId
                     FilterChip(
