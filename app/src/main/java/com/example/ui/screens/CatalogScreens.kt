@@ -307,6 +307,37 @@ fun MoviesScreen(
             }
         }
 
+        // Keep provider bouquets/categories directly reachable; advanced filters remain optional.
+        if (genres.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(
+                    modifier = Modifier.focusGroup().testTag("movies_category_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(genres) { genre ->
+                        FilterChip(
+                            selected = selectedGenre == genre,
+                            onClick = { selectedGenre = if (selectedGenre == genre) null else genre },
+                            label = { Text(genre) },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
+                                labelColor = SilverText,
+                                selectedContainerColor = RoyalBluePrimary,
+                                selectedLabelColor = SilverCrisp
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedGenre == genre,
+                                borderColor = SilverBorder,
+                                selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
         if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(
@@ -388,26 +419,6 @@ fun MoviesScreen(
                             )
                         )
                     }
-                }
-                items(genres) { g ->
-                    FilterChip(
-                        selected = selectedGenre == g,
-                        onClick = { selectedGenre = if (selectedGenre == g) null else g },
-                        label = { Text(g) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = RoyalSurface.copy(alpha = 0.85f),
-                            labelColor = SilverText,
-                            selectedContainerColor = RoyalBluePrimary,
-                            selectedLabelColor = SilverCrisp
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedGenre == g,
-                            borderColor = SilverBorder,
-                            selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
-                        )
-                    )
                 }
                 items(years) { yr ->
                     FilterChip(
