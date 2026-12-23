@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,7 +114,7 @@ fun StoreScreen(
                         label = { Text(strings.activationCodeHint) },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
+                        modifier = Modifier.dpadKeyboardOnOk()
                             .fillMaxWidth()
                             .testTag("license_code_input")
                     )
