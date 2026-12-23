@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -618,6 +619,7 @@ fun HomeScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeader(title = strings.continueWatching)
                         LazyRow(
+            modifier = Modifier.focusGroup(),
                             contentPadding = PaddingValues(horizontal = sidePad),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -660,6 +662,7 @@ fun HomeScreen(
                         onActionClick = { onNavigateRubricKey("MOVIES") }
                     )
                     LazyRow(
+            modifier = Modifier.focusGroup(),
                         contentPadding = PaddingValues(horizontal = sidePad),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -720,6 +723,7 @@ fun HomeScreen(
                         onActionClick = { onNavigateRubricKey("SPORT") }
                     )
                     LazyRow(
+            modifier = Modifier.focusGroup(),
                         contentPadding = PaddingValues(horizontal = sidePad),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -767,6 +771,7 @@ fun HomeScreen(
                             onActionClick = { onNavigateRubricKey("APPS") }
                         )
                         LazyRow(
+            modifier = Modifier.focusGroup(),
                             contentPadding = PaddingValues(horizontal = sidePad),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -787,6 +792,7 @@ fun HomeScreen(
                         onActionClick = onOpenAllMenu
                     )
                     LazyRow(
+            modifier = Modifier.focusGroup(),
                         contentPadding = PaddingValues(horizontal = sidePad),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
