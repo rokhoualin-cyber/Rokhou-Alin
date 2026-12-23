@@ -686,10 +686,10 @@ class SubscriptionRepository(
                         liveDone.set(true)
                     }
 
-                    // STAGE 2: Stream VOD and Series concurrently (bounded parallelism = 2) with immediate DB batch flushes.
+                    // STAGE 2: Process VOD then Series sequentially to reduce peak memory, CPU and Room write contention.
                     emitProgress("Chargement des films & séries...", 0.45f)
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -730,7 +730,7 @@ class SubscriptionRepository(
                             }
                         }
 
-                        val seriesJob = async {
+                        val seriesJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -770,7 +770,10 @@ class SubscriptionRepository(
                                 seriesDone.set(true)
                             }
                         }
-                        awaitAll(vodJob, seriesJob)
+                        vodJob.start()
+                        vodJob.await()
+                        seriesJob.start()
+                        seriesJob.await()
                     }
 
                     // STAGE 3: Lightweight targeted EPG (<=12 channels, bounded concurrency 3, targeted row UPDATE only).
