@@ -2,6 +2,7 @@ package com.example
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
 import android.content.ComponentCallbacks2
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -118,6 +119,19 @@ class RokhouApplication : Application(), ImageLoaderFactory {
         // React to moderate/critical pressure as well as the app moving to background.
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             trimAppCaches()
+        }
+    }
+
+
+    companion object {
+        /** Clears app caches after memory pressure or an import OutOfMemoryError. */
+        fun trimCoilMemoryCache(context: Context, fullClear: Boolean = false) {
+            val app = context.applicationContext as? RokhouApplication ?: return
+            if (fullClear) {
+                app.trimAppCaches()
+            } else {
+                app.sharedImageLoader?.memoryCache?.clear()
+            }
         }
     }
 
