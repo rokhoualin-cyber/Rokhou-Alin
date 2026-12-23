@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusGroup
@@ -660,7 +661,11 @@ fun MoviesScreen(
     selectedMovie?.let { movie ->
         val hist = historyMap[movie.id]
         val moviePlayFocusRequester = remember(movie.id) { FocusRequester() }
-        LaunchedEffect(movie.id) { moviePlayFocusRequester.requestFocus() }
+        LaunchedEffect(movie.id) {
+            // Wait until the dialog content and its focus target are attached before requesting focus.
+            withFrameNanos { }
+            runCatching { moviePlayFocusRequester.requestFocus() }
+        }
         Dialog(
             onDismissRequest = { selectedMovie = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1290,7 +1295,11 @@ fun SeriesScreen(
         val seasonEpisodes = remember(episodes, activeSeason) { episodes.filter { it.seasonNumber == activeSeason } }
         val historyByEpisode = remember(history) { history.filter { it.mediaType == "EPISODE" }.associateBy { it.itemId } }
         LaunchedEffect(s.id, seasonEpisodes.firstOrNull()?.id) {
-            if (seasonEpisodes.isNotEmpty()) firstEpisodeFocusRequester.requestFocus()
+            if (seasonEpisodes.isNotEmpty()) {
+                // LazyColumn items attach after the dialog frame; requesting focus earlier throws.
+                withFrameNanos { }
+                runCatching { firstEpisodeFocusRequester.requestFocus() }
+            }
         }
 
         Dialog(
