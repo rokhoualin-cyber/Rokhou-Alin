@@ -83,6 +83,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -588,7 +589,9 @@ fun StreamingPlatformInAppOverlay(
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyRow(
-                            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            modifier = Modifier.focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             items(match.movies, key = { it.id }) { m ->
                                 CinemaPosterCard(
                                     title = m.title,
