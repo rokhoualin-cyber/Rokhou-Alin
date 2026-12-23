@@ -330,7 +330,7 @@ class RokhouExpansionServicesAndDbTest {
 
         SampledBackdropCache.clear()
         val uniqueRes = WallpaperCatalog.wallpapers.mapNotNull { it.drawableRes }.distinct()
-        assertEquals(12, uniqueRes.size)
+        assertEquals(13, uniqueRes.size)
         uniqueRes.forEach { resId ->
             val bmp = SampledBackdropCache.getOrDecode(context, resId, 240, 140)
             assertNotNull("Failed sampled decode for drawable $resId", bmp)
