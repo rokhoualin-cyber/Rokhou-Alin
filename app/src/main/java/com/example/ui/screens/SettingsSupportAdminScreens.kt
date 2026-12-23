@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -295,7 +296,7 @@ fun SettingsScreen(
                                         onUpdateProfileName(clean)
                                     }
                                 },
-                                modifier = Modifier.testTag("settings_profile_save_btn")
+                                modifier = Modifier.dpadKeyboardOnOk().testTag("settings_profile_save_btn")
                             ) { Text("OK", color = SkyBlueGlow) }
                         },
                         shape = RoundedCornerShape(18.dp),
@@ -694,7 +695,7 @@ fun SettingsScreen(
                         trailingIcon = {
                             TextButton(
                                 onClick = { onUpdateWeatherCity(cityDraft.trim()) },
-                                modifier = Modifier.testTag("settings_weather_save_btn")
+                                modifier = Modifier.dpadKeyboardOnOk().testTag("settings_weather_save_btn")
                             ) {
                                 Text(
                                     when (settings.language) {
@@ -984,7 +985,7 @@ fun SettingsScreen(
                         label = { Text("URL Manifeste HTTPS officiel de mise à jour") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier
+                        modifier = Modifier.dpadKeyboardOnOk()
                             .fillMaxWidth()
                             .testTag("settings_update_manifest_input")
                     )
@@ -1190,6 +1191,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Définissez une phrase secrète (6 caractères min.) pour chiffrer la sauvegarde.", color = SilverText)
                     OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                         value = pendingBackupPass,
                         onValueChange = { pendingBackupPass = it },
                         label = { Text("Mot de passe de chiffrement") },
@@ -1231,6 +1233,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Attention : la restauration remplace vos abonnements et favoris actuels.", color = SilverText)
                     OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                         value = restorePass,
                         onValueChange = { restorePass = it },
                         label = { Text("Mot de passe de la sauvegarde") },
@@ -1378,7 +1381,7 @@ fun AdminScreen(
                         label = { Text("Endpoint API Admin (https://...)") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = bearerToken,
@@ -1387,7 +1390,7 @@ fun AdminScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                     )
                     Button(
                         onClick = { onConnect(adminUrl, bearerToken) },
