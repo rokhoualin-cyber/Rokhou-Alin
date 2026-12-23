@@ -92,9 +92,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1769,7 +1772,16 @@ private fun RokhouSideNavigationRail(
 
             (AppDestination.mainMenuRubrics + AppDestination.QR_TRANSFER).forEach { dest ->
                 val selected = current == dest
+                val itemFocusRequester = remember(dest) { FocusRequester() }
                 var isFocused by remember { mutableStateOf(false) }
+                LaunchedEffect(selected) {
+                    if (selected) {
+                        // Each destination starts from a live, predictable D-pad target.
+                        // This avoids retaining focus on a control removed by Crossfade.
+                        withFrameNanos { }
+                        runCatching { itemFocusRequester.requestFocus() }
+                    }
+                }
                 val itemShape = RoundedCornerShape(16.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1777,6 +1789,7 @@ private fun RokhouSideNavigationRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .focusRequester(itemFocusRequester)
                         .clip(itemShape)
                         .background(
                             when {
