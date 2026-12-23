@@ -64,6 +64,9 @@ class TvNavigationAndSimplificationTest {
         composeRule.onNodeWithTag("nav_live_tv").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_series").assertIsDisplayed()
+        // Settings is lower in the scrollable rail and must be brought into the viewport.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_settings"))
         composeRule.onNodeWithTag("nav_settings").assertIsDisplayed()
         // Later destinations remain reachable by scrolling the actual TV rail.
         composeRule.onNodeWithTag("tv_side_navigation_list")
