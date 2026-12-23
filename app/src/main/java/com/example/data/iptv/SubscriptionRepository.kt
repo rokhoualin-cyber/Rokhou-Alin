@@ -1239,7 +1239,7 @@ class SubscriptionRepository(
             when (type) {
                 SubscriptionType.XTREAM -> {
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val targetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1272,7 +1272,7 @@ class SubscriptionRepository(
                                 vodDone.set(true)
                             }
                         }
-                        val seriesJob = async {
+                        val seriesJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val targetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1305,7 +1305,12 @@ class SubscriptionRepository(
                                 seriesDone.set(true)
                             }
                         }
-                        awaitAll(vodJob, seriesJob)
+                        // Do not overlap two large Xtream catalog responses or their Room batches.
+                        // Sequential execution caps peak memory on Android TV devices.
+                        vodJob.start()
+                        vodJob.await()
+                        seriesJob.start()
+                        seriesJob.await()
                     }
                 }
                 SubscriptionType.STALKER -> {
