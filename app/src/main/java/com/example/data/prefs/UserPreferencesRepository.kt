@@ -120,7 +120,10 @@ data class UserSettings(
     val watchLaterKeysCsv: String = "",
     val smartSuggestionsEnabled: Boolean = true,
     val newEpisodeRemindersEnabled: Boolean = true,
-    val episodeCountsJson: String = ""
+    val episodeCountsJson: String = "",
+    val showChannelsSection: Boolean = true,
+    val showMoviesSection: Boolean = true,
+    val showSeriesSection: Boolean = true
 ) {
     val pinnedAppPackages: List<String>
         get() = pinnedAppPackagesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -201,6 +204,9 @@ class UserPreferencesRepository(private val context: Context) {
         val SMART_SUGGESTIONS_ENABLED = booleanPreferencesKey("smart_suggestions_enabled")
         val NEW_EPISODE_REMINDERS_ENABLED = booleanPreferencesKey("new_episode_reminders_enabled")
         val EPISODE_COUNTS_JSON = stringPreferencesKey("episode_counts_json")
+        val SHOW_CHANNELS_SECTION = booleanPreferencesKey("show_channels_section")
+        val SHOW_MOVIES_SECTION = booleanPreferencesKey("show_movies_section")
+        val SHOW_SERIES_SECTION = booleanPreferencesKey("show_series_section")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -264,8 +270,19 @@ class UserPreferencesRepository(private val context: Context) {
             watchLaterKeysCsv = prefs[Keys.WATCH_LATER_KEYS_CSV] ?: "",
             smartSuggestionsEnabled = prefs[Keys.SMART_SUGGESTIONS_ENABLED] ?: true,
             newEpisodeRemindersEnabled = prefs[Keys.NEW_EPISODE_REMINDERS_ENABLED] ?: true,
-            episodeCountsJson = prefs[Keys.EPISODE_COUNTS_JSON] ?: ""
+            episodeCountsJson = prefs[Keys.EPISODE_COUNTS_JSON] ?: "",
+            showChannelsSection = prefs[Keys.SHOW_CHANNELS_SECTION] ?: true,
+            showMoviesSection = prefs[Keys.SHOW_MOVIES_SECTION] ?: true,
+            showSeriesSection = prefs[Keys.SHOW_SERIES_SECTION] ?: true
         )
+    }
+
+    suspend fun updateCatalogSectionVisibility(channels: Boolean, movies: Boolean, series: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SHOW_CHANNELS_SECTION] = channels
+            prefs[Keys.SHOW_MOVIES_SECTION] = movies
+            prefs[Keys.SHOW_SERIES_SECTION] = series
+        }
     }
 
     suspend fun updateLanguage(lang: AppLanguage) {
@@ -422,6 +439,9 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.PROFILE_NAME] = settings.profileName
             it[Keys.NOTIFICATIONS_ENABLED] = settings.notificationsEnabled
             it[Keys.AUTO_CHECK_UPDATES] = settings.autoCheckUpdates
+            it[Keys.SHOW_CHANNELS_SECTION] = settings.showChannelsSection
+            it[Keys.SHOW_MOVIES_SECTION] = settings.showMoviesSection
+            it[Keys.SHOW_SERIES_SECTION] = settings.showSeriesSection
             it[Keys.BLOCK_ADULT] = settings.blockAdultContent
             it[Keys.PROTECT_SETTINGS] = settings.protectSensitiveSettings
             if (settings.qrRelayUrl.isNotBlank()) {
