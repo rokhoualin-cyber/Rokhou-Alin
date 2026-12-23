@@ -818,12 +818,13 @@ class IptvAndMissionAuditTests {
     }
 
     @Test
-    fun streaming_platform_shortcuts_expose_all_10_required_platforms_and_rss_parsers_work() {
+    fun streaming_platform_shortcuts_expose_all_14_required_platforms_and_rss_parsers_work() {
         val platforms = WorldStremioService().inspectStreamingPlatformShortcuts(context)
-        assertEquals(10, platforms.size)
+        assertEquals(14, platforms.size)
         val expectedIds = setOf(
-            "netflix", "prime_video", "disney_plus", "max", "apple_tv",
-            "paramount_plus", "hulu", "peacock", "crunchyroll", "youtube"
+            "netflix", "prime_video", "disney_plus", "shahid", "starzplay",
+            "osn_plus", "tod", "max", "apple_tv", "paramount_plus",
+            "hulu", "peacock", "crunchyroll", "youtube"
         )
         assertEquals(expectedIds, platforms.map { it.id }.toSet())
 
