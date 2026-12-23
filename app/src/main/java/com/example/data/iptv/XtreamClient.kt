@@ -423,11 +423,15 @@ class XtreamClient(
             // Providers sometimes prepend PHP notices/warnings (for example <br><b>Warning</b>)
             // before an otherwise valid JSON array. Recover that array, but never accept arrays
             // embedded in a JSON error object or an HTML login/challenge page.
-            val prefixLower = prefix.toString().lowercase(Locale.ROOT)
-            val isHtmlDocument = prefixLower.contains("<html") || prefixLower.contains("<!doctype")
-            if (c == '[' && firstMeaningful != '{' && !isHtmlDocument) {
-                pushback.unread(ch)
-                return JsonReader(pushback).apply { isLenient = true }
+            if (c == '[' && firstMeaningful != '{') {
+                // Inspect the prefix only once, at the candidate array; avoid per-character
+                // String allocations while scanning large warning-prefixed responses.
+                val prefixLower = prefix.toString().lowercase(Locale.ROOT)
+                val isHtmlDocument = prefixLower.contains("<html") || prefixLower.contains("<!doctype")
+                if (!isHtmlDocument) {
+                    pushback.unread(ch)
+                    return JsonReader(pushback).apply { isLenient = true }
+                }
             }
         }
 
