@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -252,7 +253,7 @@ fun GamesScreen(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("games_search_input")
+                    modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("games_search_input")
                 )
             }
 
