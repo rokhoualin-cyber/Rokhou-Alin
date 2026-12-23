@@ -587,7 +587,8 @@ fun StreamingPlatformInAppOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(match.movies, key = { it.id }) { m ->
                                 CinemaPosterCard(
                                     title = m.title,
@@ -613,7 +614,8 @@ fun StreamingPlatformInAppOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(match.series, key = { it.id }) { s ->
                                 CinemaPosterCard(
                                     title = s.title,
