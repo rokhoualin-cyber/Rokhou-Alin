@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
@@ -312,7 +313,7 @@ fun AppsScreen(
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.focusGroup().fillMaxWidth()
         ) {
             val modes = listOf(
                 AppsFilterMode.ALL to when (language) { AppLanguage.AR -> "الكل"; AppLanguage.EN -> "All"; AppLanguage.FR -> "Toutes" },
@@ -342,7 +343,7 @@ fun AppsScreen(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().testTag("apps_folders_row")
+            modifier = Modifier.focusGroup().fillMaxWidth().testTag("apps_folders_row")
         ) {
             items(folders, key = { it.id }) { folder ->
                 FilterChip(
@@ -373,7 +374,7 @@ fun AppsScreen(
         // Sort Modes row
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth().testTag("apps_sort_row")
+            modifier = Modifier.focusGroup().fillMaxWidth().testTag("apps_sort_row")
         ) {
             items(com.example.data.launcher.AppSortMode.entries) { mode ->
                 FilterChip(
