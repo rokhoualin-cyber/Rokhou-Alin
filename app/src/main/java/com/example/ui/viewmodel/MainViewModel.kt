@@ -1252,6 +1252,12 @@ class MainViewModel(
     }
 
     // Parental PIN & Settings
+    fun updateCatalogSectionVisibility(channels: Boolean, movies: Boolean, series: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateCatalogSectionVisibility(channels, movies, series)
+        }
+    }
+
     fun updateLanguage(lang: AppLanguage) {
         viewModelScope.launch { prefsRepo.updateLanguage(lang) }
     }
