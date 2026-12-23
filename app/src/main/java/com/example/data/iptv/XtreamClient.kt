@@ -786,7 +786,7 @@ class XtreamClient(
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Live TV", resp.code, resp.message).second)
             val reader = openJsonArrayReader(resp.body) ?: run {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
                     .take(180)
                 throw IllegalStateException(
                     "Réponse liste Live TV invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}"
@@ -932,7 +932,7 @@ class XtreamClient(
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("VOD", resp.code, resp.message).second)
             val reader = openJsonArrayReader(resp.body) ?: run {
                 val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
                     .take(180)
                 throw IllegalStateException(
                     "Réponse liste Films invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}"
