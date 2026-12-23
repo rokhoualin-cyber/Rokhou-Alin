@@ -245,22 +245,25 @@ class SubscriptionRepository(
             !explicitlyRejected
         }
 
+        // A confirmed auth rejection while editing must not overwrite a working source.
+        // Keep its URL/credentials/cache intact so the next sync can still use the last-good setup.
+        val preserveExistingSource = existing != null && explicitlyRejected
         val entity = SubscriptionEntity(
             id = targetId,
-            name = name.trim().ifBlank { "Abonnement ${type.name}" },
-            type = type.name,
-            serverUrl = trimmedUrl,
-            username = trimmedUser,
-            encryptedPassword = encryptedPass,
-            macAddress = normalizedMac,
-            extraParamsJson = extraParams.trim(),
+            name = name.trim().ifBlank { existing?.name ?: "Abonnement ${type.name}" },
+            type = if (preserveExistingSource) existing!!.type else type.name,
+            serverUrl = if (preserveExistingSource) existing!!.serverUrl else trimmedUrl,
+            username = if (preserveExistingSource) existing!!.username else trimmedUser,
+            encryptedPassword = if (preserveExistingSource) existing!!.encryptedPassword else encryptedPass,
+            macAddress = if (preserveExistingSource) existing!!.macAddress else normalizedMac,
+            extraParamsJson = if (preserveExistingSource) existing!!.extraParamsJson else extraParams.trim(),
             isActive = nextIsActive,
             isDefault = nextIsDefault,
-            status = test.status.name,
-            expiryStatus = test.expiryStatus.name,
-            expiryEpochSeconds = test.expiryEpochSeconds,
+            status = if (preserveExistingSource) existing!!.status else test.status.name,
+            expiryStatus = if (preserveExistingSource) existing!!.expiryStatus else test.expiryStatus.name,
+            expiryEpochSeconds = if (preserveExistingSource) existing!!.expiryEpochSeconds else test.expiryEpochSeconds,
             createdAt = existing?.createdAt ?: now,
-            lastValidatedAt = now,
+            lastValidatedAt = if (preserveExistingSource) existing!!.lastValidatedAt else now,
             lastConnectedAt = if (test.success) now else (existing?.lastConnectedAt ?: 0L),
             channelsCount = existing?.channelsCount ?: 0,
             moviesCount = existing?.moviesCount ?: 0,
