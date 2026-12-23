@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -304,7 +305,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().testTag("settings_profile_input")
                     )
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(settings.userProfiles) { prof ->
                             FilterChip(
                                 selected = settings.profileName.equals(prof, ignoreCase = true),
@@ -320,7 +322,8 @@ fun SettingsScreen(
                     }
 
                     Text("Langue (FR / AR RTL / EN)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AppLanguage.entries) { lang ->
                             FilterChip(
                                 selected = settings.language == lang,
@@ -416,7 +419,8 @@ fun SettingsScreen(
                     }
 
                     Text("Présentation (Auto / Tactile / Android TV)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(InterfaceMode.entries) { mode ->
                             FilterChip(
                                 selected = settings.interfaceMode == mode,
@@ -541,7 +545,8 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(5, 8, 10, 12, 15)) { sec ->
                             FilterChip(
                                 selected = settings.introDurationSec == sec,
@@ -578,7 +583,7 @@ fun SettingsScreen(
                     ) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.focusGroup().weight(1f)
                         ) {
                             items(listOf(1, 2, 5, 10, 15)) { min ->
                                 FilterChip(
@@ -669,7 +674,8 @@ fun SettingsScreen(
                         },
                         color = SilverText
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(0.9f to "90%", 1.0f to "100%", 1.1f to "110%", 1.2f to "120%")) { (scale, label) ->
                             FilterChip(
                                 selected = kotlin.math.abs(settings.fontScaleFactor - scale) < 0.03f,
@@ -720,7 +726,8 @@ fun SettingsScreen(
                     Text(strings.settingsPlayer, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
 
                     Text("Qualité vidéo préférée", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(VideoQualityPref.entries) { q ->
                             FilterChip(
                                 selected = settings.videoQuality == q,
@@ -733,7 +740,8 @@ fun SettingsScreen(
                     }
 
                     Text("Piste audio préférée", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AudioLangPref.entries) { a ->
                             FilterChip(
                                 selected = settings.audioLangPref == a,
@@ -746,7 +754,8 @@ fun SettingsScreen(
                     }
 
                     Text("Sous-titres par défaut", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(SubtitleLangPref.entries) { s ->
                             FilterChip(
                                 selected = settings.subtitleLangPref == s,
