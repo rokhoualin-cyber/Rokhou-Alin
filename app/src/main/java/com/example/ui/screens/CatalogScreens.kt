@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -280,7 +281,7 @@ fun MoviesScreen(
                     },
                     shape = RoundedCornerShape(50),
                     singleLine = true,
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .weight(1f)
                         .testTag("movies_search_input")
                 )
@@ -978,7 +979,7 @@ fun SeriesScreen(
                     },
                     shape = RoundedCornerShape(50),
                     singleLine = true,
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .weight(1f)
                         .testTag("series_search_input")
                 )
@@ -1637,7 +1638,7 @@ fun SportScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
             )
         }
 
@@ -2153,7 +2154,7 @@ fun ReplayScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
             )
         }
         if (channelNames.isNotEmpty()) {
