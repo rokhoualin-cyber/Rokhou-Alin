@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -668,7 +669,7 @@ fun QuranScreen(
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = IslamicGold) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth().testTag("quran_search_input")
+                                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("quran_search_input")
                             )
                         }
 
