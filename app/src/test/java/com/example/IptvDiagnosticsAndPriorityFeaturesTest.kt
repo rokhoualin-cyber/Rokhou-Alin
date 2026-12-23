@@ -247,7 +247,7 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
     }
 
     @Test
-    fun priority_2_documentary_sport_world_ramadan_and_24_destinations(): Unit = runBlocking {
+    fun priority_2_documentary_sport_world_ramadan_and_27_destinations(): Unit = runBlocking {
         // 1) Keep all 27 current AppDestinations, including the latest FREE_CHANNELS entry.
         assertEquals(27, AppDestination.entries.size)
         assertTrue(AppDestination.mainMenuRubrics.contains(AppDestination.DOCUMENTARY))
