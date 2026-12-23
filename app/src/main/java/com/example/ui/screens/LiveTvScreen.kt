@@ -68,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -676,7 +677,7 @@ private fun BouquetsHorizontalStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
             contentPadding = PaddingValues(horizontal = 6.dp),
-            modifier = Modifier
+            modifier = Modifier.focusGroup()
                 .fillMaxWidth()
                 .testTag("livetv_bouquets_row")
         ) {
