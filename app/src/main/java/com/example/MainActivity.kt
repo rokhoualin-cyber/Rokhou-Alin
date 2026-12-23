@@ -964,7 +964,8 @@ fun RokhouAppRoot(
                                             onVisibilityChanged = viewModel::updateCatalogSectionVisibility
                                         )
                                         Box(Modifier.weight(1f)) {
-                                            settings = settings,
+                                            SettingsScreen(
+                                                settings = settings,
                                         parentalUnlocked = parentalUnlocked,
                                         updateResult = updateResult,
                                         diagnostics = diagnostics,
