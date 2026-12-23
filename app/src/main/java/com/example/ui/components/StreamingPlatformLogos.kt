@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -266,7 +267,7 @@ fun StreamingPlatformLogosRow(
     modifier: Modifier = Modifier
 ) {
     LazyRow(
-        modifier = modifier.testTag("streaming_platforms_strip"),
+        modifier = modifier.focusGroup().testTag("streaming_platforms_strip"),
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
