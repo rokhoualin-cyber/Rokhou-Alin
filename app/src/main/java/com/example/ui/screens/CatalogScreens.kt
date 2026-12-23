@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -307,7 +308,8 @@ fun MoviesScreen(
 
         if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = favoritesOnly,
@@ -1007,7 +1009,8 @@ fun SeriesScreen(
 
         if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = favoritesOnly,
@@ -1650,7 +1653,8 @@ fun SportScreen(
 
         if (categories.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
                             selected = activeCat == null,
@@ -1699,7 +1703,8 @@ fun SportScreen(
             }
             if (displayed.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(displayed.take(6), key = { "arena_${it.id}" }) { ch ->
                             SportDirectArenaCard(
                                 title = ch.name,
@@ -1769,7 +1774,8 @@ fun SportScreen(
 
         if (sportLeagues.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(sportLeagues, key = { it.key }) { league ->
                         FilterChip(
                             selected = selectedLeagueKey == league.key,
@@ -2027,7 +2033,8 @@ fun KidsScreen(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Tout", "Chaînes TV", "Films & Animés", "Séries Kids").forEachIndexed { idx, label ->
                     item {
                         FilterChip(
@@ -2050,7 +2057,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 1) && kidsChannels.isNotEmpty()) {
             item {
                 SectionHeader("Chaînes Jeunesse")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsChannels, key = { it.id }) { ch ->
                         MediaPosterCard(
                             title = ch.name,
@@ -2071,7 +2079,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 2) && kidsMovies.isNotEmpty()) {
             item {
                 SectionHeader("Dessins animés & Films Kids")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsMovies, key = { it.id }) { m ->
                         MediaPosterCard(
                             title = m.title,
@@ -2092,7 +2101,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 3) && kidsSeries.isNotEmpty()) {
             item {
                 SectionHeader("Séries Jeunesse")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsSeries, key = { it.id }) { s ->
                         MediaPosterCard(
                             title = s.title,
@@ -2165,7 +2175,8 @@ fun ReplayScreen(
         }
         if (channelNames.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
                             selected = selectedChannel == null,
