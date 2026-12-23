@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ChannelEntity
@@ -365,7 +366,8 @@ fun SearchScreen(
                 color = com.example.ui.theme.SoftGold
             )
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("ALL" to "Tout", "APPS" to "Apps", "LIVE" to "TV", "VOD" to "Films", "SERIES" to "Séries", "EPG" to "EPG").forEach { (k, label) ->
                 item {
                     FilterChip(selected = typeFilter == k, onClick = { typeFilter = k }, label = { Text(label) }, shape = RoundedCornerShape(50))
