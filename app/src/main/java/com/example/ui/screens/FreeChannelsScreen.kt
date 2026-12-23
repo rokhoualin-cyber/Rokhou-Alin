@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,7 +220,7 @@ fun FreeChannelsScreen(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .fillMaxWidth()
                         .testTag("free_channels_search_input")
                 )
