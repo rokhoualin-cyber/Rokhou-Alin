@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -409,7 +410,7 @@ private fun AiConciergePane(
                         onSend(trimmed)
                     }
                 }),
-                modifier = Modifier
+                modifier = Modifier.dpadKeyboardOnOk()
                     .weight(1f)
                     .testTag("ai_chat_input")
             )
