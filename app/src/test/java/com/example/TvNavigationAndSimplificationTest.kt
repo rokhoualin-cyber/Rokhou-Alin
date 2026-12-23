@@ -70,6 +70,9 @@ class TvNavigationAndSimplificationTest {
             .performScrollToNode(hasTestTag("nav_games"))
         composeRule.onNodeWithTag("nav_games").assertIsDisplayed()
 
+        // Return to the primary rail entries before exercising their click actions.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_live_tv"))
         // One click switches directly between the primary media sections.
         composeRule.onNodeWithTag("nav_live_tv").performClick()
         composeRule.waitForIdle()
