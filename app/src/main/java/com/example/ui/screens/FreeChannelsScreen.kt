@@ -343,7 +343,6 @@ fun FreeChannelsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { isFocused = it.isFocused }
-                            .focusable()
                             .testTag("free_channel_${ch.id}")
                     ) {
                         Row(

@@ -62,20 +62,44 @@ object SmartPreferenceEngine {
     private val qualityFhdRegex = Regex("\\b(FHD|1080P|FULL\\s*HD)\\b", RegexOption.IGNORE_CASE)
     private val qualityHdRegex = Regex("\\b(HD|720P)\\b", RegexOption.IGNORE_CASE)
     private val qualityHevcRegex = Regex("\\b(HEVC|H\\.?265)\\b", RegexOption.IGNORE_CASE)
+    private val duplicateNoiseRegex = Regex("\\b(4k|uhd|fhd|hd|sd|hevc|h265|vip|raw|backup|multi|ar|fr|en)\\b")
+    private val duplicateNonAlphaNumRegex = Regex("[^a-z0-9\\u0600-\\u06FF]+")
 
-    fun detectQualityBadge(name: String): String? = when {
-        quality4kRegex.containsMatchIn(name) -> "4K"
-        qualityFhdRegex.containsMatchIn(name) -> "FHD"
-        qualityHevcRegex.containsMatchIn(name) -> "HEVC"
-        qualityHdRegex.containsMatchIn(name) -> "HD"
-        else -> null
+    fun detectQualityBadge(name: String): String? {
+        if (name.isEmpty()) return null
+        val upper = name.uppercase()
+        return when {
+            upper.contains("4K") || upper.contains("UHD") || upper.contains("2160") ->
+                if (quality4kRegex.containsMatchIn(name)) "4K" else null
+            upper.contains("FHD") || upper.contains("1080") || upper.contains("FULL HD") ->
+                if (qualityFhdRegex.containsMatchIn(name)) "FHD" else null
+            upper.contains("HEVC") || upper.contains("H265") || upper.contains("H.265") ->
+                if (qualityHevcRegex.containsMatchIn(name)) "HEVC" else null
+            upper.contains("HD") || upper.contains("720") ->
+                if (qualityHdRegex.containsMatchIn(name)) "HD" else null
+            else -> null
+        }
     }
 
-    fun normalizeDuplicateKey(name: String): String =
-        name.lowercase()
-            .replace(Regex("\\b(4k|uhd|fhd|hd|sd|hevc|h265|vip|raw|backup|multi|ar|fr|en)\\b"), " ")
-            .replace(Regex("[^a-z0-9\\u0600-\\u06FF]+"), "")
-            .trim()
+    fun normalizeDuplicateKey(name: String): String {
+        if (name.length < 3) return ""
+        return duplicateNonAlphaNumRegex.replace(
+            duplicateNoiseRegex.replace(name.lowercase(), " "),
+            ""
+        ).trim()
+    }
+
+    private fun fastQualityCheck(name: String): Boolean {
+        val len = name.length
+        if (len < 2) return false
+        return name.contains("HD", ignoreCase = true) ||
+            name.contains("4K", ignoreCase = true) ||
+            name.contains("UHD", ignoreCase = true) ||
+            name.contains("1080", ignoreCase = true) ||
+            name.contains("2160", ignoreCase = true) ||
+            name.contains("720", ignoreCase = true) ||
+            name.contains("HEVC", ignoreCase = true)
+    }
 
     fun buildProfile(
         subscriptions: List<SubscriptionEntity>,
@@ -95,10 +119,15 @@ object SmartPreferenceEngine {
             val cat = fav.subtitle.substringBefore("•").trim()
             if (cat.length >= 2) catScores[cat] = (catScores[cat] ?: 0) + 3
         }
-        if (catScores.isEmpty()) {
-            channels.groupingBy { it.category.trim() }.eachCount()
-                .filterKeys { it.isNotBlank() }
-                .entries.sortedByDescending { it.value }
+        if (catScores.isEmpty() && channels.isNotEmpty()) {
+            val catCounts = HashMap<String, Int>(64)
+            val limit = minOf(channels.size, 2500)
+            for (i in 0 until limit) {
+                val c = channels[i].category.trim()
+                if (c.isNotEmpty()) catCounts[c] = (catCounts[c] ?: 0) + 1
+            }
+            catCounts.entries
+                .sortedByDescending { it.value }
                 .take(3)
                 .forEach { catScores[it.key] = it.value }
         }
@@ -136,14 +165,22 @@ object SmartPreferenceEngine {
         }
 
         val activeSubs = subscriptions.count { it.isActive }
-        val issueSubs = subscriptions.count { it.lastError.isNotBlank() || (!it.isActive && it.lastError.isNotBlank()) }
+        val issueSubs = subscriptions.count { it.lastError.isNotBlank() }
 
-        val dupeKeys = channels.mapNotNull { ch ->
-            val key = normalizeDuplicateKey(ch.name)
-            key.takeIf { it.length >= 3 }
+        // Single allocation-light pass for HD/4K and duplicate estimate (precompiled regexes only when needed)
+        val seenKeys = HashSet<String>(minOf(channels.size, 2048))
+        var duplicateCount = 0
+        var ultraHdCount = 0
+        for (i in channels.indices) {
+            val chName = channels[i].name
+            if (fastQualityCheck(chName)) ultraHdCount++
+            if (i < 4000) {
+                val key = normalizeDuplicateKey(chName)
+                if (key.length >= 3 && !seenKeys.add(key)) {
+                    duplicateCount++
+                }
+            }
         }
-        val duplicateCount = (dupeKeys.size - dupeKeys.toSet().size).coerceAtLeast(0)
-        val ultraHdCount = channels.count { detectQualityBadge(it.name) != null }
 
         val (headline, detail) = when {
             subscriptions.isEmpty() ->

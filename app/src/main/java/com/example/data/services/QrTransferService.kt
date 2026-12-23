@@ -192,6 +192,10 @@ class QrTransferServer(
                 }
                 writeHttpResponse(sock, 200, "text/html; charset=utf-8", buildMobileTransferHtml(expectedToken))
             } else if (method == "POST" && fullPath.startsWith("/api/transfer")) {
+                if (contentLength > 16384) {
+                    writeHttpResponse(sock, 413, "application/json", """{"ok":false,"error":"Payload QR trop volumineux"}""")
+                    return
+                }
                 val bodyChars = CharArray(contentLength.coerceIn(0, 16384))
                 var read = 0
                 while (read < bodyChars.size) {
@@ -271,6 +275,7 @@ class QrTransferServer(
             200 -> "OK"
             400 -> "Bad Request"
             403 -> "Forbidden"
+            413 -> "Payload Too Large"
             else -> "Error"
         }
         val headers = "HTTP/1.1 $code $statusText\r\n" +
@@ -371,11 +376,12 @@ class QrTransferServer(
 }
 
 class QrPhoneSender(
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(25, TimeUnit.SECONDS)
-        .build()
+    private val http: OkHttpClient = com.example.data.iptv.IptvNetworkPool.deriveClient(
+        connectTimeoutSec = 10L,
+        readTimeoutSec = 15L,
+        writeTimeoutSec = 15L,
+        callTimeoutSec = 25L
+    )
 ) {
     suspend fun pushToTv(transferUrl: String, payload: QrTransferPayload): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -419,7 +425,7 @@ class QrPhoneSender(
                 .post(json.toString().toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(req).execute().use { resp ->
-                val rawBody = resp.body?.string().orEmpty()
+                val rawBody = runCatching { resp.peekBody(65_536).string() }.getOrDefault("")
                 val bodyJson = runCatching { JSONObject(rawBody) }.getOrNull()
                 val ok = resp.isSuccessful && (bodyJson?.optBoolean("ok", false) == true)
                 if (ok) {
@@ -427,7 +433,7 @@ class QrPhoneSender(
                 } else {
                     val err = bodyJson?.optString("error")?.takeIf { it.isNotBlank() }
                         ?: "Échec du transfert (${resp.code})"
-                    Result.failure(IllegalStateException(err))
+                    Result.failure(IllegalStateException(com.example.data.iptv.redactSensitiveCredentials(err)))
                 }
             }
         } catch (e: CancellationException) {

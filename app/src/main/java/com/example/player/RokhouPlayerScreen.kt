@@ -428,15 +428,30 @@ fun RokhouPlayerScreen(
         }
     }
 
+    val lastChannelSwitchMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val switchChannelThrottled: (() -> Unit) -> Boolean = { action ->
+        val now = android.os.SystemClock.elapsedRealtime()
+        val prev = lastChannelSwitchMs.get()
+        if (now - prev >= 320L && lastChannelSwitchMs.compareAndSet(prev, now)) {
+            action()
+        }
+        true
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(RoyalBlueDeep)
             .onPreviewKeyEvent { ev ->
-                if (ev.type == KeyEventType.KeyDown) {
-                    controlsVisible = true
-                    when (ev.key) {
-                        Key.Spacebar, Key.MediaPlayPause, Key.DirectionCenter, Key.Enter -> {
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val isRepeat = ev.nativeKeyEvent.repeatCount > 0
+                // Never hijack D-pad navigation when a bottom sheet is open
+                if (activeSheet != null) return@onPreviewKeyEvent false
+
+                when (ev.key) {
+                    Key.MediaPlayPause -> {
+                        controlsVisible = true
+                        if (!isRepeat) {
                             if (exoPlayer.isPlaying) {
                                 exoPlayer.pause()
                                 if (request.mediaType != "LIVE") {
@@ -445,38 +460,110 @@ fun RokhouPlayerScreen(
                             } else {
                                 exoPlayer.play()
                             }
+                        }
+                        true
+                    }
+                    Key.Spacebar, Key.DirectionCenter, Key.Enter -> {
+                        if (controlsVisible) {
+                            // Let focused player control buttons receive OK/Enter directly
+                            false
+                        } else {
+                            controlsVisible = true
+                            if (!isRepeat) {
+                                if (exoPlayer.isPlaying) {
+                                    exoPlayer.pause()
+                                    if (request.mediaType != "LIVE") {
+                                        onSaveProgress(exoPlayer.currentPosition.coerceAtLeast(0L), exoPlayer.duration.coerceAtLeast(0L))
+                                    }
+                                } else {
+                                    exoPlayer.play()
+                                }
+                            }
                             true
                         }
-                        Key.DirectionLeft, Key.MediaRewind -> {
-                            if (request.mediaType == "LIVE" && hasPreviousChannel) onPreviousChannel()
-                            else exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                            true
+                    }
+                    Key.MediaRewind -> {
+                        controlsVisible = true
+                        exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                        true
+                    }
+                    Key.MediaFastForward -> {
+                        controlsVisible = true
+                        exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
+                        true
+                    }
+                    Key.ChannelUp, Key.MediaNext -> {
+                        controlsVisible = true
+                        if (isRepeat) true
+                        else when {
+                            request.mediaType == "LIVE" && hasNextChannel -> switchChannelThrottled(onNextChannel)
+                            hasNextEpisode -> switchChannelThrottled(onNextEpisode)
+                            else -> false
                         }
-                        Key.DirectionRight, Key.MediaFastForward -> {
-                            if (request.mediaType == "LIVE" && hasNextChannel) onNextChannel()
-                            else exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
-                            true
+                    }
+                    Key.ChannelDown, Key.MediaPrevious -> {
+                        controlsVisible = true
+                        if (isRepeat) true
+                        else if (request.mediaType == "LIVE" && hasPreviousChannel) {
+                            switchChannelThrottled(onPreviousChannel)
+                        } else false
+                    }
+                    Key.DirectionLeft -> {
+                        if (controlsVisible) false
+                        else {
+                            controlsVisible = true
+                            if (request.mediaType == "LIVE" && hasPreviousChannel) {
+                                if (isRepeat) true else switchChannelThrottled(onPreviousChannel)
+                            } else {
+                                exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                true
+                            }
                         }
-                        Key.DirectionUp, Key.ChannelUp, Key.MediaNext -> {
+                    }
+                    Key.DirectionRight -> {
+                        if (controlsVisible) false
+                        else {
+                            controlsVisible = true
+                            if (request.mediaType == "LIVE" && hasNextChannel) {
+                                if (isRepeat) true else switchChannelThrottled(onNextChannel)
+                            } else {
+                                exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L)
+                                true
+                            }
+                        }
+                    }
+                    Key.DirectionUp -> {
+                        if (controlsVisible) false
+                        else {
+                            controlsVisible = true
                             when {
-                                request.mediaType == "LIVE" && hasNextChannel -> { onNextChannel(); true }
-                                hasNextEpisode -> { onNextEpisode(); true }
+                                request.mediaType == "LIVE" && hasNextChannel -> {
+                                    if (isRepeat) true else switchChannelThrottled(onNextChannel)
+                                }
+                                hasNextEpisode -> {
+                                    if (isRepeat) true else switchChannelThrottled(onNextEpisode)
+                                }
                                 else -> false
                             }
                         }
-                        Key.DirectionDown, Key.ChannelDown, Key.MediaPrevious -> {
+                    }
+                    Key.DirectionDown -> {
+                        if (controlsVisible) false
+                        else {
+                            controlsVisible = true
                             if (request.mediaType == "LIVE" && hasPreviousChannel) {
-                                onPreviousChannel(); true
+                                if (isRepeat) true else switchChannelThrottled(onPreviousChannel)
                             } else false
                         }
-                        Key.MediaStop -> {
-                            exoPlayer.stop()
-                            isPlaying = false
-                            true
-                        }
-                        else -> false
                     }
-                } else false
+                    Key.MediaStop -> {
+                        controlsVisible = true
+                        exoPlayer.stop()
+                        isPlaying = false
+                        true
+                    }
+                    else -> false
+                }
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -487,6 +574,8 @@ fun RokhouPlayerScreen(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
                     player = exoPlayer
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,

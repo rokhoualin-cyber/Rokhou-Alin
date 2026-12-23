@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -356,18 +357,8 @@ fun ProvideAnimatedSpectralPalette(
     activeRubricKey: String,
     content: @Composable () -> Unit
 ) {
-    val target = SpectralThemeRegistry.paletteFor(activeRubricKey)
-    val spec = tween<Color>(durationMillis = 700, easing = FastOutSlowInEasing)
-    val animated = SpectralPalette(
-        id = target.id,
-        canvasTop = animateColorAsState(target.canvasTop, spec, label = "spec_top").value,
-        canvasBottom = animateColorAsState(target.canvasBottom, spec, label = "spec_bot").value,
-        primaryGlow = animateColorAsState(target.primaryGlow, spec, label = "spec_pri").value,
-        secondaryGlow = animateColorAsState(target.secondaryGlow, spec, label = "spec_sec").value,
-        prismAccent = animateColorAsState(target.prismAccent, spec, label = "spec_acc").value,
-        ribbonAlpha = target.ribbonAlpha
-    )
-    CompositionLocalProvider(LocalSpectralPalette provides animated, content = content)
+    val palette = remember(activeRubricKey) { SpectralThemeRegistry.paletteFor(activeRubricKey) }
+    CompositionLocalProvider(LocalSpectralPalette provides palette, content = content)
 }
 
 /**
@@ -397,7 +388,8 @@ fun SpectralLiveAuroraLayer(
 
     val phase: Float
     val shimmer: Float
-    if (isLifecycleActive) {
+    val lowRamStatic = com.example.data.iptv.IptvNetworkPool.isLowRamMode()
+    if (isLifecycleActive && !lowRamStatic) {
         val transition = rememberInfiniteTransition(label = "spectral_live_aurora")
         phase = transition.animateFloat(
             initialValue = 0f,
@@ -802,16 +794,21 @@ fun SpectralLivePulseDot(
     color: Color = LocalSpectralPalette.current.primaryGlow,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "spectral_pulse_dot")
-    val pulseAlpha by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    val lowRamStatic = com.example.data.iptv.IptvNetworkPool.isLowRamMode()
+    val pulseAlpha = if (!lowRamStatic) {
+        val transition = rememberInfiniteTransition(label = "spectral_pulse_dot")
+        transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_alpha"
+        ).value
+    } else {
+        0.92f
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -821,10 +818,9 @@ fun SpectralLivePulseDot(
 }
 
 /**
- * Animated rotating glowing golden focus ring for remote/D-pad focused elements.
- * - Zero border and zero animation overhead when [focused] is false.
- * - When [focused] is true, draws a soft outer champagne aura plus a continuously
- *   orbiting SweepGradient golden highlight running around ONLY this item's perimeter.
+ * Crisp luminous golden focus ring for remote/D-pad focused elements.
+ * Uses zero-allocation drawWithContent (no per-focus InfiniteTransition churn) so rapid
+ * or held D-pad presses stay smooth at 60 fps on phones and low-RAM Android TV boxes.
  */
 fun Modifier.orbitingGoldenFocusGlow(
     focused: Boolean,
@@ -833,105 +829,28 @@ fun Modifier.orbitingGoldenFocusGlow(
 ): Modifier = if (!focused) {
     this
 } else {
-    composed {
-        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        val isActiveState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                isActiveState.value = event.targetState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
+    val goldDeep = Color(0xFFB8860B)
+    val goldBright = Color(0xFFFFF0A6)
+    this.drawWithContent {
+        drawContent()
+        val radiusPx = cornerRadius.toPx()
+        val strokePx = strokeWidth.toPx()
+        val corner = CornerRadius(radiusPx, radiusPx)
 
-        val angle: Float
-        val pulse: Float
-        if (isActiveState.value) {
-            val transition = rememberInfiniteTransition(label = "orbiting_gold_focus")
-            angle = transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1900, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "gold_orbit_angle"
-            ).value
-            pulse = transition.animateFloat(
-                initialValue = 0.65f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "gold_orbit_pulse"
-            ).value
-        } else {
-            angle = 45f
-            pulse = 0.85f
-        }
-
-        val goldDeep = Color(0xFFB8860B)
-        val goldBright = Color(0xFFFFF0A6)
-        val goldSpark = Color(0xFFFFFFFF)
-
-        this.drawWithContent {
-            drawContent()
-            val radiusPx = cornerRadius.toPx()
-            val strokePx = strokeWidth.toPx()
-            val haloPx = strokePx + 3.2.dp.toPx()
-            val corner = CornerRadius(radiusPx, radiusPx)
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            // Soft rotating outer glow halo
-            withTransform({ rotate(degrees = angle, pivot = center) }) {
-                val haloBrush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        goldDeep.copy(alpha = 0.16f * pulse),
-                        SoftGold.copy(alpha = 0.42f * pulse),
-                        goldBright.copy(alpha = 0.56f * pulse),
-                        SoftGold.copy(alpha = 0.24f * pulse),
-                        Color.Transparent
-                    ),
-                    center = center
-                )
-                drawRoundRect(
-                    brush = haloBrush,
-                    cornerRadius = corner,
-                    style = Stroke(width = haloPx)
-                )
-            }
-
-            // Base subtle gold rim so the full perimeter stays gently lit while comet orbits
-            drawRoundRect(
-                color = SoftGold.copy(alpha = 0.34f * pulse),
-                cornerRadius = corner,
-                style = Stroke(width = (strokePx * 0.65f).coerceAtLeast(1f))
-            )
-
-            // Bright orbiting golden comet ring
-            withTransform({ rotate(degrees = angle, pivot = center) }) {
-                val cometBrush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        goldDeep.copy(alpha = 0.45f),
-                        SoftGold.copy(alpha = 0.92f),
-                        goldBright,
-                        goldSpark.copy(alpha = 0.95f * pulse),
-                        goldBright,
-                        SoftGold.copy(alpha = 0.72f),
-                        Color.Transparent
-                    ),
-                    center = center
-                )
-                drawRoundRect(
-                    brush = cometBrush,
-                    cornerRadius = corner,
-                    style = Stroke(width = strokePx)
-                )
-            }
-        }
+        // Soft static outer champagne glow halo
+        drawRoundRect(
+            color = SoftGold.copy(alpha = 0.28f),
+            cornerRadius = corner,
+            style = Stroke(width = strokePx + 3.dp.toPx())
+        )
+        // Sharp luminous golden perimeter for unmistakable TV D-pad visibility
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(goldBright, SoftGold, goldDeep, goldBright)
+            ),
+            cornerRadius = corner,
+            style = Stroke(width = strokePx)
+        )
     }
 }
 

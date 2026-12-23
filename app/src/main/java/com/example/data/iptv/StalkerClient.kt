@@ -196,7 +196,7 @@ class StalkerClient(
             val isLast = idx == STALKER_USER_AGENTS.lastIndex
             var retryNext = false
             val res = try {
-                executeWithTransientRetry(client, req) { resp ->
+                executeWithTransientRetry(client, req, retryServer5xx = isLast) { resp ->
                     extractSetCookies(resp, cookies)
                     if (!isLast && !resp.isSuccessful && (resp.code == 401 || resp.code == 403 || resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
                         retryNext = true
@@ -212,7 +212,7 @@ class StalkerClient(
             if (!retryNext && res != null) return res
         }
         val finalReq = buildStalkerRequest(url, normalizedMac, base, token, cookies, STALKER_USER_AGENTS.last())
-        return executeWithTransientRetry(client, finalReq) { resp ->
+        return executeWithTransientRetry(client, finalReq, retryServer5xx = true) { resp ->
             extractSetCookies(resp, cookies)
             block(resp)
         }
@@ -264,29 +264,24 @@ class StalkerClient(
                     cookies = sessionCookies
                 ) { resp ->
                     val latency = System.currentTimeMillis() - t0
-                    if (isAuthHttpFailure(resp.code)) {
-                        val msg = "Adresse MAC non autorisée ou accès bloqué (HTTP ${resp.code})"
-                        return@executeStalkerCall StalkerTestResult(
-                            ok = false,
-                            status = SubscriptionStatus.AUTH_FAILED,
-                            expiryStatus = ExpiryStatus.REJECTED,
-                            expiryEpochSeconds = null,
-                            token = "",
-                            message = msg,
-                            trace = buildResponseTrace("STALKER_HANDSHAKE", handshakeUrl, resp, latency, msg),
-                            resolvedPortalUrl = candidate
-                        )
-                    }
                     if (!resp.isSuccessful) {
                         if (candIdx < candidates.lastIndex && (resp.code == 404 || resp.code == 400 || resp.code == 501)) {
                             retryNextEndpoint = true
                             return@executeStalkerCall null
                         }
-                        val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker", resp.code, resp.message)
+                        val contentType = resp.header("Content-Type").orEmpty()
+                        val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                        val (errStatus, errMsg) = if (isLikelyWafHtmlResponse(resp.code, contentType, sample)) {
+                            SubscriptionStatus.NETWORK_ERROR to "Stalker : accès filtré par pare-feu WAF/Cloudflare (HTTP ${resp.code})"
+                        } else if (isAuthHttpFailure(resp.code)) {
+                            SubscriptionStatus.AUTH_FAILED to "Adresse MAC non autorisée ou accès bloqué (HTTP ${resp.code})"
+                        } else {
+                            formatHttpErrorDiagnostic("Stalker", resp.code, resp.message, contentType, sample)
+                        }
                         return@executeStalkerCall StalkerTestResult(
                             ok = false,
                             status = errStatus,
-                            expiryStatus = ExpiryStatus.UNKNOWN,
+                            expiryStatus = if (errStatus == SubscriptionStatus.AUTH_FAILED) ExpiryStatus.REJECTED else ExpiryStatus.UNKNOWN,
                             expiryEpochSeconds = null,
                             token = "",
                             message = errMsg,
@@ -307,7 +302,7 @@ class StalkerClient(
                             resolvedPortalUrl = candidate
                         )
                     }
-                    val rawBody = resp.body?.string().orEmpty().trim()
+                    val rawBody = readBoundedBody(resp.body, maxBytes = 1024L * 1024L).trim()
                     if (rawBody.isBlank()) {
                         val msg = "Réponse handshake Stalker vide"
                         return@executeStalkerCall StalkerTestResult(
@@ -321,16 +316,23 @@ class StalkerClient(
                             resolvedPortalUrl = candidate
                         )
                     }
-                    val root = runCatching { extractJsonObject(rawBody) }.getOrNull()
+                    val lowerBody = rawBody.lowercase(Locale.ROOT)
+                    val isHtmlPayload = resp.header("Content-Type").orEmpty().contains("text/html", ignoreCase = true) ||
+                        lowerBody.startsWith("<!doctype") || lowerBody.startsWith("<html")
+                    val root = if (isHtmlPayload) null else runCatching { extractJsonObject(rawBody) }.getOrNull()
                     if (root == null) {
                         if (candIdx < candidates.lastIndex) {
                             retryNextEndpoint = true
                             return@executeStalkerCall null
                         }
-                        val msg = "Réponse Stalker JSON invalide"
+                        val msg = if (isHtmlPayload) {
+                            "Page HTML/WAF reçue au lieu d'une réponse Stalker JSON"
+                        } else {
+                            "Réponse Stalker JSON invalide"
+                        }
                         return@executeStalkerCall StalkerTestResult(
                             ok = false,
-                            status = SubscriptionStatus.ERROR,
+                            status = if (isHtmlPayload) SubscriptionStatus.NETWORK_ERROR else SubscriptionStatus.ERROR,
                             expiryStatus = ExpiryStatus.UNKNOWN,
                             expiryEpochSeconds = null,
                             token = "",
@@ -396,7 +398,7 @@ class StalkerClient(
                         )
                     }
                     if (resp.isSuccessful) {
-                        val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js")
+                        val js = extractJsonObject(readBoundedBody(resp.body, maxBytes = 1024L * 1024L)).optJSONObject("js")
                         val isBlocked = (js?.optInt("blocked", 0) == 1) ||
                             js?.optString("status", "").equals("blocked", ignoreCase = true) ||
                             js?.optString("status", "").equals("disabled", ignoreCase = true)
@@ -499,7 +501,7 @@ class StalkerClient(
             val url = "$base?type=$type&action=$action&JsHttpRequest=1-xml"
             executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
                 if (!resp.isSuccessful) return@executeStalkerCall
-                val rawBody = resp.body?.string().orEmpty().trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+                val rawBody = readBoundedBody(resp.body, maxBytes = 4L * 1024L * 1024L).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
                 val arr = if (rawBody.startsWith("[")) {
                     org.json.JSONArray(rawBody)
                 } else {
@@ -656,13 +658,16 @@ class StalkerClient(
         val allUrl = "$base?type=itv&action=get_all_channels&JsHttpRequest=1-xml"
         var tryOrderedListFallback = false
         executeStalkerCall(client, allUrl, normalizedMac, base, token, cookies) { resp ->
-            if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
             if (!resp.isSuccessful) {
+                val contentType = resp.header("Content-Type").orEmpty()
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
                 if (resp.code == 404 || resp.code == 400 || resp.code == 501) {
                     tryOrderedListFallback = true
                     return@executeStalkerCall
                 }
-                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
+                val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message, contentType, sample)
+                if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
+                throw IllegalStateException(errMsg)
             }
             val parsedOk = streamAllChannelsFromResponse(resp)
             if (!parsedOk && total == 0) {
@@ -680,14 +685,30 @@ class StalkerClient(
                 var shouldContinue = false
                 try {
                     executeStalkerCall(client, pageUrl, normalizedMac, base, token, cookies) { resp ->
-                        if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Live refusé (HTTP ${resp.code})")
                         if (!resp.isSuccessful) {
-                            if (page == 1) {
-                                throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message).second)
+                            val contentType = resp.header("Content-Type").orEmpty()
+                            val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                            val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker Live", resp.code, resp.message, contentType, sample)
+                            if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
+                            if (page == 1) throw IllegalStateException(errMsg)
+                            return@executeStalkerCall
+                        }
+                        val rawBody = readBoundedBody(resp.body)
+                        val lower = rawBody.trimStart().lowercase(Locale.ROOT)
+                        if (resp.header("Content-Type").orEmpty().contains("text/html", true) ||
+                            lower.startsWith("<!doctype") || lower.startsWith("<html")
+                        ) {
+                            if (page == 1) throw IllegalStateException("Stalker Live : page HTML/WAF reçue au lieu de JSON")
+                            return@executeStalkerCall
+                        }
+                        val rootObj = extractJsonObject(rawBody)
+                        val js = rootObj.optJSONObject("js") ?: run {
+                            if (page == 1 && rootObj.has("error")) {
+                                val snippet = extractSafeErrorSnippet(resp.header("Content-Type").orEmpty(), rawBody)
+                                throw IllegalStateException("Stalker Live : erreur serveur${if (snippet.isNotBlank()) " — $snippet" else ""}")
                             }
                             return@executeStalkerCall
                         }
-                        val js = extractJsonObject(resp.body?.string().orEmpty()).optJSONObject("js") ?: return@executeStalkerCall
                         val totalItems = js.optInt("total_items", -1)
                         val data = js.optJSONArray("data") ?: return@executeStalkerCall
                         if (data.length() == 0) return@executeStalkerCall
@@ -817,10 +838,13 @@ class StalkerClient(
             val pageItems = mutableListOf<VodEntity>()
             try {
                 executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
-                    if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker VOD refusé (HTTP ${resp.code})")
                     if (!resp.isSuccessful) {
+                        val contentType = resp.header("Content-Type").orEmpty()
+                        val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                        val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker VOD", resp.code, resp.message, contentType, sample)
+                        if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
                         if (page == 1 || total == 0) {
-                            throw IllegalStateException(formatHttpErrorDiagnostic("Stalker VOD", resp.code, resp.message).second)
+                            throw IllegalStateException(errMsg)
                         }
                         if (retriedPage != page) {
                             retriedPage = page
@@ -828,7 +852,22 @@ class StalkerClient(
                         }
                         return@executeStalkerCall
                     }
-                    val js = extractJsonObject(readBoundedBody(resp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                    val rawVodBody = readBoundedBody(resp.body)
+                    val lowerVod = rawVodBody.trimStart().lowercase(Locale.ROOT)
+                    if (resp.header("Content-Type").orEmpty().contains("text/html", true) ||
+                        lowerVod.startsWith("<!doctype") || lowerVod.startsWith("<html")
+                    ) {
+                        if (page == 1 || total == 0) throw IllegalStateException("Stalker VOD : page HTML/WAF reçue au lieu de JSON")
+                        return@executeStalkerCall
+                    }
+                    val rootVod = extractJsonObject(rawVodBody)
+                    val js = rootVod.optJSONObject("js") ?: run {
+                        if ((page == 1 || total == 0) && rootVod.has("error")) {
+                            val snippet = extractSafeErrorSnippet(resp.header("Content-Type").orEmpty(), rawVodBody)
+                            throw IllegalStateException("Stalker VOD : erreur serveur${if (snippet.isNotBlank()) " — $snippet" else ""}")
+                        }
+                        return@executeStalkerCall
+                    }
                     val totalItems = js.optString("total_items", "").trim().toIntOrNull() ?: js.optInt("total_items", -1)
                     val data = js.optJSONArray("data") ?: return@executeStalkerCall
                     if (data.length() == 0) return@executeStalkerCall
@@ -931,10 +970,13 @@ class StalkerClient(
             val pageItems = mutableListOf<SeriesEntity>()
             try {
                 executeStalkerCall(client, url, normalizedMac, base, token, cookies) { resp ->
-                    if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès Stalker Séries refusé (HTTP ${resp.code})")
                     if (!resp.isSuccessful) {
+                        val contentType = resp.header("Content-Type").orEmpty()
+                        val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                        val (errStatus, errMsg) = formatHttpErrorDiagnostic("Stalker Séries", resp.code, resp.message, contentType, sample)
+                        if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
                         if (page == 1 || total == 0) {
-                            throw IllegalStateException(formatHttpErrorDiagnostic("Stalker Séries", resp.code, resp.message).second)
+                            throw IllegalStateException(errMsg)
                         }
                         if (retriedPage != page) {
                             retriedPage = page
@@ -942,7 +984,22 @@ class StalkerClient(
                         }
                         return@executeStalkerCall
                     }
-                    val js = extractJsonObject(readBoundedBody(resp.body)).optJSONObject("js") ?: return@executeStalkerCall
+                    val rawSerBody = readBoundedBody(resp.body)
+                    val lowerSer = rawSerBody.trimStart().lowercase(Locale.ROOT)
+                    if (resp.header("Content-Type").orEmpty().contains("text/html", true) ||
+                        lowerSer.startsWith("<!doctype") || lowerSer.startsWith("<html")
+                    ) {
+                        if (page == 1 || total == 0) throw IllegalStateException("Stalker Séries : page HTML/WAF reçue au lieu de JSON")
+                        return@executeStalkerCall
+                    }
+                    val rootSer = extractJsonObject(rawSerBody)
+                    val js = rootSer.optJSONObject("js") ?: run {
+                        if ((page == 1 || total == 0) && rootSer.has("error")) {
+                            val snippet = extractSafeErrorSnippet(resp.header("Content-Type").orEmpty(), rawSerBody)
+                            throw IllegalStateException("Stalker Séries : erreur serveur${if (snippet.isNotBlank()) " — $snippet" else ""}")
+                        }
+                        return@executeStalkerCall
+                    }
                     val totalItems = js.optString("total_items", "").trim().toIntOrNull() ?: js.optInt("total_items", -1)
                     val data = js.optJSONArray("data") ?: return@executeStalkerCall
                     if (data.length() == 0) return@executeStalkerCall

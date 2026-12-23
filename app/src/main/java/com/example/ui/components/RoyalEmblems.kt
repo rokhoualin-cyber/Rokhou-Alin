@@ -194,7 +194,6 @@ fun RokhouRoyalLogo(
                 modifier = Modifier
                     .size(48.dp)
                     .onFocusChanged { aiFocused = it.isFocused }
-                    .focusable()
                     .clickable(onClick = onOpenAi)
                     .testTag("header_ai_icon_button")
             ) {
@@ -475,7 +474,6 @@ fun StreamingPlatformShortcutChip(
                 shape = RoundedCornerShape(50)
             )
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
             .testTag("platform_shortcut_${platform.id}")
     ) {

@@ -17,6 +17,9 @@ object IptvNetworkPool {
     private const val DEFAULT_READ_TIMEOUT_SEC = 45L
     private const val DEFAULT_CALL_TIMEOUT_SEC = 180L
 
+    @Volatile
+    private var lowRamConfigured: Boolean = false
+
     private val sharedDispatcher: Dispatcher = Dispatcher().apply {
         maxRequests = 12
         maxRequestsPerHost = 4
@@ -40,6 +43,23 @@ object IptvNetworkPool {
         .build()
 
     /**
+     * Scales concurrency bounds down on low-RAM Android TV boxes (1-2 GB RAM)
+     * to prevent socket/buffer spikes and background OOM kills.
+     */
+    fun configureForLowRam(isLowRam: Boolean) {
+        lowRamConfigured = isLowRam
+        if (isLowRam) {
+            sharedDispatcher.maxRequests = 8
+            sharedDispatcher.maxRequestsPerHost = 3
+        } else {
+            sharedDispatcher.maxRequests = 12
+            sharedDispatcher.maxRequestsPerHost = 4
+        }
+    }
+
+    fun isLowRamMode(): Boolean = lowRamConfigured
+
+    /**
      * Derives a lightweight client sharing the same pool and dispatcher with bounded timeouts.
      * Prevents multi-minute stalls (previously hardcoded to 240s read / 600s call).
      */
@@ -53,6 +73,36 @@ object IptvNetworkPool {
             .readTimeout(readSec, TimeUnit.SECONDS)
             .callTimeout(callSec, TimeUnit.SECONDS)
             .build()
+    }
+
+    /**
+     * Derives a client sharing this pool/dispatcher for auxiliary services (QR, diagnostics, updates).
+     * Avoids allocating extra thread pools and DNS caches per service.
+     */
+    fun deriveClient(
+        connectTimeoutSec: Long = 10L,
+        readTimeoutSec: Long = 15L,
+        writeTimeoutSec: Long = 15L,
+        callTimeoutSec: Long = 25L
+    ): OkHttpClient {
+        return sharedClient.newBuilder()
+            .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
+            .readTimeout(readTimeoutSec, TimeUnit.SECONDS)
+            .writeTimeout(writeTimeoutSec, TimeUnit.SECONDS)
+            .callTimeout(callTimeoutSec, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * Bounded image client sharing the common OkHttp pool so Coil does not spawn a second idle pool.
+     */
+    fun createSharedImageClient(): OkHttpClient {
+        return deriveClient(
+            connectTimeoutSec = 10L,
+            readTimeoutSec = 15L,
+            writeTimeoutSec = 10L,
+            callTimeoutSec = 25L
+        )
     }
 
     /**

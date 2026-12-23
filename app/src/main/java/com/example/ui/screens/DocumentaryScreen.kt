@@ -204,7 +204,6 @@ fun DocumentaryScreen(
                         ),
                         modifier = Modifier
                             .onFocusChanged { isFocused = it.isFocused }
-                            .focusable()
                             .testTag("doc_cat_${cat.name}")
                     )
                 }

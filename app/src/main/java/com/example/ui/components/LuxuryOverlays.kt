@@ -121,8 +121,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Luxury optional OLED-friendly Screensaver with calm ambient motion,
- * large digital clock/date, and immediate dismissal on any key press or touch.
+ * Luxury cinematic Screensaver with rotating curated 16:9 wallpapers every 60s,
+ * large readable clock/date, low-RAM bitmap handling, and instant key/touch dismissal.
  */
 @Composable
 fun LuxuryScreensaverOverlay(
@@ -133,108 +133,14 @@ fun LuxuryScreensaverOverlay(
     reduceEffects: Boolean,
     onDismiss: () -> Unit
 ) {
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(visible) {
-        while (visible) {
-            nowMillis = System.currentTimeMillis()
-            delay(15_000L)
-        }
-    }
-
-    val drift = if (!reduceEffects && visible) {
-        val inf = rememberInfiniteTransition(label = "ss_drift")
-        val valF by inf.animateFloat(
-            initialValue = -14f,
-            targetValue = 14f,
-            animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "ss_y"
-        )
-        valF
-    } else 0f
-
-    AnimatedVisibility(
+    CinematicScreensaverOverlay(
         visible = visible,
-        enter = fadeIn(tween(600)),
-        exit = fadeOut(tween(300))
-    ) {
-        val timeText = remember(nowMillis) {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
-        }
-        val dateText = remember(nowMillis, language) {
-            SimpleDateFormat("EEEE, d MMMM yyyy", Locale(language.code)).format(Date(nowMillis))
-        }
-        val interaction = remember { MutableInteractionSource() }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF030710))
-                .focusable()
-                .onPreviewKeyEvent {
-                    onDismiss()
-                    true
-                }
-                .clickable(interactionSource = interaction, indication = null) { onDismiss() }
-                .testTag("luxury_screensaver_overlay"),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_wall_gold_obsidian_1797931298647),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.55f)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x6602050B))
-            )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.graphicsLayer { translationY = drift }
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_rokhou_3d_r_mark),
-                    contentDescription = "ROKHOU",
-                    modifier = Modifier.size(64.dp).alpha(0.9f)
-                )
-                Text(
-                    text = timeText,
-                    fontSize = 84.sp,
-                    fontWeight = FontWeight.ExtraLight,
-                    letterSpacing = 6.sp,
-                    color = SilverCrisp.copy(alpha = 0.94f)
-                )
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = SubtleGold.copy(alpha = 0.85f),
-                    letterSpacing = 1.5.sp
-                )
-                if (cityLabel.isNotBlank() || !weatherSummary.isNullOrBlank()) {
-                    Text(
-                        text = listOfNotNull(cityLabel.takeIf { it.isNotBlank() }, weatherSummary).joinToString("  •  "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SilverText.copy(alpha = 0.72f)
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = when (language) {
-                        AppLanguage.AR -> "المس الشاشة أو اضغط أي زر للمتابعة"
-                        AppLanguage.EN -> "Touch or press any key to resume"
-                        AppLanguage.FR -> "Touchez ou appuyez sur une touche pour reprendre"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SilverMuted.copy(alpha = 0.65f)
-                )
-            }
-        }
-    }
+        language = language,
+        cityLabel = cityLabel,
+        weatherSummary = weatherSummary,
+        reduceEffects = reduceEffects,
+        onDismiss = onDismiss
+    )
 }
 
 /**
@@ -472,7 +378,6 @@ private fun ControlTile(
                 shape = RoundedCornerShape(16.dp)
             )
             .onFocusChanged { focused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 6.dp)
     ) {
@@ -519,7 +424,9 @@ fun StreamingPlatformInAppOverlay(
                 )
             )
             .onPreviewKeyEvent {
-                if (it.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                if (it.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
+                    it.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN
+                ) {
                     onDismiss()
                     true
                 } else false

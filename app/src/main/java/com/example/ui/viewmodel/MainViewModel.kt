@@ -152,7 +152,7 @@ class MainViewModel(
 
     private val includeAdultFlow = combine(settings, _parentalUnlocked) { s, unlocked ->
         !s.blockAdultContent || unlocked
-    }
+    }.distinctUntilChanged()
 
     val syncProgress: StateFlow<SyncProgress> = subRepo.syncProgress
 
@@ -249,6 +249,53 @@ class MainViewModel(
 
     private val _updateDialogDismissed = MutableStateFlow(false)
     val updateDialogDismissed: StateFlow<Boolean> = _updateDialogDismissed.asStateFlow()
+
+    val smartProfile: StateFlow<com.example.ai.SmartUserProfile> = combine(
+        subscriptions,
+        channels,
+        movies,
+        series,
+        favorites,
+        history
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val subs = values[0] as List<SubscriptionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val chs = values[1] as List<ChannelEntity>
+        @Suppress("UNCHECKED_CAST")
+        val mvs = values[2] as List<VodEntity>
+        @Suppress("UNCHECKED_CAST")
+        val srs = values[3] as List<SeriesEntity>
+        @Suppress("UNCHECKED_CAST")
+        val favs = values[4] as List<FavoriteEntity>
+        @Suppress("UNCHECKED_CAST")
+        val hist = values[5] as List<HistoryEntity>
+        com.example.ai.SmartPreferenceEngine.buildProfile(
+            subscriptions = subs,
+            channels = chs,
+            movies = mvs,
+            series = srs,
+            favorites = favs,
+            history = hist
+        )
+    }
+        .conflate()
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            com.example.ai.SmartPreferenceEngine.buildProfile(
+                subscriptions = emptyList(),
+                channels = emptyList(),
+                movies = emptyList(),
+                series = emptyList(),
+                favorites = emptyList(),
+                history = emptyList()
+            )
+        )
+
+    private val _streamingPlatforms = MutableStateFlow<List<StreamingPlatformEntry>>(emptyList())
+    val streamingPlatforms: StateFlow<List<StreamingPlatformEntry>> = _streamingPlatforms.asStateFlow()
 
     private val freeChannelsService = com.example.data.services.FreeChannelsService()
     val freeChannelPresets: List<com.example.data.services.FreeTvSourcePreset> = freeChannelsService.sourcePresets
@@ -379,7 +426,7 @@ class MainViewModel(
             } catch (t: Throwable) {
                 if (t is OutOfMemoryError) {
                     com.example.ui.components.SampledBackdropCache.clear()
-                    System.gc()
+                    RokhouApplication.trimCoilMemoryCache(appContext, fullClear = true)
                 }
                 val safeMsg = redactSensitiveCredentials(t.localizedMessage ?: "Erreur technique lors de la lecture")
                 onComplete?.invoke(Result.failure(IllegalStateException(safeMsg, t)))
@@ -446,10 +493,13 @@ class MainViewModel(
 
     init {
         registerConnectivityListener()
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            _streamingPlatforms.value = worldStremioService.inspectStreamingPlatformShortcuts(appContext)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
             val s = prefsRepo.settingsFlow.first()
-            if (s.autoCheckUpdates && s.updateManifestUrl.isNotBlank()) {
-                checkUpdates()
+            if (s.autoCheckUpdates && s.updateManifestUrl.isNotBlank() && checkCurrentConnectivity()) {
+                checkUpdates(manifestUrlOverride = s.updateManifestUrl, manual = false)
             }
         }
     }
@@ -822,7 +872,7 @@ class MainViewModel(
             } catch (t: Throwable) {
                 if (t is OutOfMemoryError) {
                     com.example.ui.components.SampledBackdropCache.clear()
-                    System.gc()
+                    RokhouApplication.trimCoilMemoryCache(appContext, fullClear = true)
                 }
                 _statusBanner.value = "Erreur enregistrement : ${redactSensitiveCredentials(t.localizedMessage ?: "")}"
             }
@@ -852,7 +902,7 @@ class MainViewModel(
             } catch (t: Throwable) {
                 if (t is OutOfMemoryError) {
                     com.example.ui.components.SampledBackdropCache.clear()
-                    System.gc()
+                    RokhouApplication.trimCoilMemoryCache(appContext, fullClear = true)
                 }
                 _statusBanner.value = "Erreur import M3U : ${redactSensitiveCredentials(t.localizedMessage ?: "")}"
             }
@@ -1542,29 +1592,87 @@ class MainViewModel(
         }
     }
 
-    fun checkUpdates() {
-        viewModelScope.launch {
-            val url = settings.value.updateManifestUrl
+    fun checkUpdates(manifestUrlOverride: String? = null, manual: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val latestSettings = prefsRepo.settingsFlow.first()
+            val url = (manifestUrlOverride ?: latestSettings.updateManifestUrl).trim()
+            if (url.isBlank()) {
+                _updateResult.value = UpdateCheckResult.NotConfigured
+                if (manual) {
+                    _statusBanner.value = when (latestSettings.language) {
+                        AppLanguage.AR -> "أضف رابط بيان التحديث الرسمي (HTTPS) أولاً."
+                        AppLanguage.EN -> "Enter an official HTTPS update manifest URL first."
+                        AppLanguage.FR -> "Renseignez d'abord l'URL HTTPS du manifeste officiel."
+                    }
+                }
+                return@launch
+            }
+            if (!manual && !checkCurrentConnectivity()) {
+                return@launch
+            }
+            if (manual) {
+                _updateDialogDismissed.value = false
+            }
             val res = updateManager.checkForUpdates(url)
             _updateResult.value = res
             prefsRepo.markUpdateCheck()
-            if (res is UpdateCheckResult.Available) {
-                dao.insertNotification(
-                    AppNotificationEntity(
-                        title = "Nouvelle mise à jour disponible",
-                        body = "Version ${res.info.versionName} prête au téléchargement.",
-                        category = "UPDATE"
-                    )
-                )
+            when (res) {
+                is UpdateCheckResult.Available -> {
+                    val cached = updateManager.findVerifiedCachedApk(res.info)
+                    if (cached != null && _updateInstallState.value.verifiedApk?.absolutePath != cached.absolutePath) {
+                        _updateInstallState.value = com.example.data.services.UpdateInstallState(
+                            isDownloading = false,
+                            progressPercent = 100,
+                            verifiedApk = cached,
+                            needsInstallPermission = !updateManager.canRequestPackageInstalls()
+                        )
+                    }
+                    val alreadyNotified = com.example.data.services.UpdateNotificationHelper
+                        .lastNotifiedVersionCode(appContext) == res.info.versionCode
+                    if (!alreadyNotified || manual) {
+                        dao.insertNotification(
+                            AppNotificationEntity(
+                                title = "Nouvelle mise à jour disponible",
+                                body = "Actuelle : ${BuildConfig.VERSION_NAME} → Nouvelle : ${res.info.versionName}",
+                                category = "UPDATE"
+                            )
+                        )
+                        com.example.data.services.UpdateNotificationHelper.showUpdateAvailableNotification(
+                            context = appContext,
+                            info = res.info,
+                            language = latestSettings.language,
+                            force = manual
+                        )
+                    }
+                }
+                UpdateCheckResult.UpToDate -> if (manual) {
+                    _statusBanner.value = when (latestSettings.language) {
+                        AppLanguage.AR -> "تطبيقك محدث على آخر إصدار (${BuildConfig.VERSION_NAME})."
+                        AppLanguage.EN -> "Your app is up to date (${BuildConfig.VERSION_NAME})."
+                        AppLanguage.FR -> "L'application est à jour (${BuildConfig.VERSION_NAME})."
+                    }
+                }
+                is UpdateCheckResult.Error -> if (manual) {
+                    _statusBanner.value = res.message
+                }
+                UpdateCheckResult.NotConfigured -> Unit
             }
         }
+    }
+
+    fun requestOpenUpdateDialog() {
+        _updateDialogDismissed.value = false
     }
 
     fun deferUpdate(versionCode: Int) {
         viewModelScope.launch {
             _updateDialogDismissed.value = true
             prefsRepo.markUpdateCheck(versionDeferred = versionCode)
-            _statusBanner.value = "تم تأجيل التحديث لوقت لاحق."
+            _statusBanner.value = when (settings.value.language) {
+                AppLanguage.AR -> "تم تأجيل التحديث لوقت لاحق."
+                AppLanguage.EN -> "Update postponed for later."
+                AppLanguage.FR -> "Mise à jour reportée à plus tard."
+            }
         }
     }
 
@@ -1573,6 +1681,7 @@ class MainViewModel(
     }
 
     fun downloadAndInstallUpdate(info: com.example.data.services.AppUpdateInfo) {
+        if (_updateInstallState.value.isDownloading) return
         viewModelScope.launch {
             _updateInstallState.value = com.example.data.services.UpdateInstallState(
                 isDownloading = true,
@@ -1594,7 +1703,7 @@ class MainViewModel(
                         val launched = updateManager.launchApkInstaller(file)
                         if (launched.isFailure) {
                             _updateInstallState.value = _updateInstallState.value.copy(
-                                errorMessage = "تم التحقق من الملف ولكن تعذر فتح مثبت النظام."
+                                errorMessage = "APK vérifié, mais impossible d'ouvrir l'installeur Android."
                             )
                         }
                     }
@@ -1602,7 +1711,7 @@ class MainViewModel(
                 onFailure = { err ->
                     _updateInstallState.value = com.example.data.services.UpdateInstallState(
                         isDownloading = false,
-                        errorMessage = err.localizedMessage ?: "فشل تحميل التحديث أو التحقق من الأمان."
+                        errorMessage = err.localizedMessage ?: "Échec du téléchargement ou de la vérification de sécurité."
                     )
                 }
             )
@@ -1711,7 +1820,12 @@ class MainViewModel(
                     val targetUrl = subUrl ?: "https://connectivitycheck.gstatic.com/generate_204"
                     try {
                         val t0 = System.currentTimeMillis()
-                        val client = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).build()
+                        val client = com.example.data.iptv.IptvNetworkPool.deriveClient(
+                            connectTimeoutSec = 5L,
+                            readTimeoutSec = 8L,
+                            writeTimeoutSec = 5L,
+                            callTimeoutSec = 10L
+                        )
                         client.newCall(Request.Builder().url(targetUrl).head().build()).execute().use { resp ->
                             latency = System.currentTimeMillis() - t0
                             probeStatus = if (subUrl != null) {

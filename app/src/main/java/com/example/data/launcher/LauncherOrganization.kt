@@ -198,6 +198,7 @@ object DeviceMonitorHelper {
         val beforeBytes = runCatching { dirSizeBytes(context.cacheDir) }.getOrDefault(0L)
         com.example.ui.components.SampledBackdropCache.clear()
         InstalledAppsRepository.clearIconCache()
+        com.example.RokhouApplication.trimCoilMemoryCache(context, fullClear = true)
         runCatching { IptvNetworkPool.evictIdleConnections() }
         runCatching {
             context.cacheDir?.listFiles()?.forEach { child ->

@@ -94,6 +94,36 @@ class UpdateManager(
         }
     }
 
+    fun findVerifiedCachedApk(info: AppUpdateInfo): File? {
+        val updatesDir = File(context.cacheDir, "updates")
+        val candidate = File(updatesDir, "rokhou_update_${info.versionCode}.apk")
+        if (!candidate.exists() || candidate.length() < 1024L) return null
+        if (info.sha256.isNotBlank()) {
+            val actualHex = runCatching { computeSha256(candidate) }.getOrNull() ?: return null
+            if (!actualHex.equals(info.sha256.trim(), ignoreCase = true)) {
+                candidate.delete()
+                return null
+            }
+        }
+        return if (verifyApkCompatibility(candidate, info.versionCode).isSuccess) {
+            candidate
+        } else {
+            candidate.delete()
+            null
+        }
+    }
+
+    fun cleanOldUpdateApks(keepVersionCode: Int) {
+        val updatesDir = File(context.cacheDir, "updates")
+        if (!updatesDir.exists()) return
+        val keepName = "rokhou_update_${keepVersionCode}.apk"
+        updatesDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".apk") && file.name != keepName) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
     suspend fun downloadAndVerifyPackage(
         info: AppUpdateInfo,
         onProgress: (Int) -> Unit = {}
@@ -101,18 +131,33 @@ class UpdateManager(
         if (!info.downloadUrl.startsWith("https://")) {
             return@withContext Result.failure(SecurityException("رابط التحميل يجب أن يكون HTTPS فقط."))
         }
+        val expectedSha = info.sha256.trim()
+        if (expectedSha.isNotBlank() && !Regex("^[a-fA-F0-9]{64}$").matches(expectedSha)) {
+            return@withContext Result.failure(SecurityException("بصمة الأمان SHA-256 في بيان التحديث غير صالحة."))
+        }
+
+        // Never re-download the same verified version twice
+        findVerifiedCachedApk(info)?.let { cached ->
+            onProgress(100)
+            return@withContext Result.success(cached)
+        }
+
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val outFile = File(updatesDir, "rokhou_update_${info.versionCode}.apk")
+        val tmpFile = File(updatesDir, "rokhou_update_${info.versionCode}.apk.part")
         try {
-            val req = Request.Builder().url(info.downloadUrl).build()
+            val req = Request.Builder()
+                .url(info.downloadUrl)
+                .header("User-Agent", "RokhouWorldLauncher/${BuildConfig.VERSION_NAME}")
+                .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    return@withContext Result.failure(IllegalStateException("فشل تحميل التحديث (HTTP ${resp.code})"))
+                    return@withContext Result.failure(IllegalStateException("Échec du téléchargement (HTTP ${resp.code})"))
                 }
-                val body = resp.body ?: return@withContext Result.failure(IllegalStateException("ملف التحديث فارغ"))
+                val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Fichier de mise à jour vide."))
                 val totalLength = body.contentLength()
                 body.byteStream().use { input ->
-                    outFile.outputStream().use { out ->
+                    tmpFile.outputStream().use { out ->
                         val buffer = ByteArray(16 * 1024)
                         var copied = 0L
                         var lastPct = -1
@@ -133,30 +178,36 @@ class UpdateManager(
                 }
             }
 
-            if (outFile.length() < 1024L) {
-                outFile.delete()
-                return@withContext Result.failure(IllegalStateException("ملف التحديث غير مكتمل أو تالف."))
+            if (tmpFile.length() < 1024L) {
+                tmpFile.delete()
+                return@withContext Result.failure(IllegalStateException("Fichier APK incomplet ou corrompu."))
             }
 
             // 1. SHA-256 verification when provided by manifest
-            if (info.sha256.isNotBlank()) {
-                val actualHex = computeSha256(outFile)
-                if (!actualHex.equals(info.sha256.trim(), ignoreCase = true)) {
-                    outFile.delete()
-                    return@withContext Result.failure(SecurityException("فشل التحقق من بصمة الأمان SHA-256."))
+            if (expectedSha.isNotBlank()) {
+                val actualHex = computeSha256(tmpFile)
+                if (!actualHex.equals(expectedSha, ignoreCase = true)) {
+                    tmpFile.delete()
+                    return@withContext Result.failure(SecurityException("Échec de la vérification d'intégrité SHA-256."))
                 }
             }
 
             // 2. Verify APK package name, newer versionCode, and signing compatibility
-            verifyApkCompatibility(outFile, info.versionCode).getOrElse { err ->
-                outFile.delete()
+            verifyApkCompatibility(tmpFile, info.versionCode).getOrElse { err ->
+                tmpFile.delete()
                 return@withContext Result.failure(err)
             }
 
+            if (outFile.exists()) outFile.delete()
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
+            }
+            cleanOldUpdateApks(keepVersionCode = info.versionCode)
             onProgress(100)
             Result.success(outFile)
         } catch (e: Exception) {
-            outFile.delete()
+            tmpFile.delete()
             Result.failure(e)
         }
     }
@@ -175,10 +226,10 @@ class UpdateManager(
             } else {
                 @Suppress("DEPRECATION")
                 pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
-            } ?: return Result.failure(SecurityException("ملف التحديث ليس حزمة APK صالحة."))
+            } ?: return Result.failure(SecurityException("Le fichier téléchargé n'est pas un APK Android valide."))
 
             if (archiveInfo.packageName != context.packageName) {
-                return Result.failure(SecurityException("اسم الحزمة لا يطابق هذا التطبيق."))
+                return Result.failure(SecurityException("Le package de l'APK ne correspond pas à ROKHOU WORLD LAUNCHER."))
             }
             val archiveVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 archiveInfo.longVersionCode.toInt()
@@ -187,10 +238,10 @@ class UpdateManager(
                 archiveInfo.versionCode
             }
             if (archiveVersionCode <= BuildConfig.VERSION_CODE || archiveVersionCode < expectedMinVersionCode) {
-                return Result.failure(SecurityException("رقم الإصدار في ملف التحديث غير أحدث من المثبت."))
+                return Result.failure(SecurityException("La version de l'APK n'est pas plus récente que la version installée."))
             }
 
-            // Compare signing digests if available from both installed app & archive
+            // Fail-closed signing verification: refuse APK if installed app has signing digests and archive doesn't match
             val installedDigests = getSigningDigests(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
@@ -200,8 +251,8 @@ class UpdateManager(
                 }
             )
             val archiveDigests = getSigningDigests(archiveInfo)
-            if (installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() && installedDigests.intersect(archiveDigests).isEmpty()) {
-                return Result.failure(SecurityException("توقيع ملف التحديث لا يطابق توقيع التطبيق الحالي."))
+            if (installedDigests.isNotEmpty() && (archiveDigests.isEmpty() || installedDigests.intersect(archiveDigests).isEmpty())) {
+                return Result.failure(SecurityException("La signature de l'APK ne correspond pas à la clé de l'application installée."))
             }
             Result.success(Unit)
         } catch (e: Exception) {

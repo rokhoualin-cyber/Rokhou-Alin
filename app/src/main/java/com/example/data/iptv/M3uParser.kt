@@ -129,7 +129,7 @@ class M3uParser(
             var retryNextUa = false
             val t0 = System.currentTimeMillis()
             val result = try {
-                executeWithTransientRetry(client, req) { resp ->
+                executeWithTransientRetry(client, req, retryServer5xx = isLast) { resp ->
                     val latency = System.currentTimeMillis() - t0
                     if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                         retryNextUa = true
@@ -152,7 +152,7 @@ class M3uParser(
             .header("Accept", "*/*")
             .build()
         val tLast = System.currentTimeMillis()
-        return executeWithTransientRetry(client, finalReq) { resp ->
+        return executeWithTransientRetry(client, finalReq, retryServer5xx = true) { resp ->
             block(resp, System.currentTimeMillis() - tLast)
         }
     }
@@ -368,11 +368,12 @@ class M3uParser(
             return@withContext parseStream(subId, local, limit, sourceUrl = cleanUrl)
         }
         executeM3uGetWithUaFallback(clientFor(timeoutSec), cleanUrl) { resp, _ ->
-            if (isAuthHttpFailure(resp.code)) {
-                throw IptvAuthException("Accès refusé M3U (HTTP ${resp.code})")
-            }
             if (!resp.isSuccessful) {
-                throw IllegalStateException(formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message).second)
+                val contentType = resp.header("Content-Type").orEmpty()
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                val (errStatus, errMsg) = formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message, contentType, sample)
+                if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
+                throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
             if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
@@ -420,17 +421,17 @@ class M3uParser(
         // True single-pass network streaming: validate header inline on the SAME HTTP response
         // and immediately parse + flush batches as bytes arrive (no double GET, no full temp file wait).
         executeM3uGetWithUaFallback(clientFor(timeoutSec), cleanUrl) { resp, _ ->
-            if (isAuthHttpFailure(resp.code)) {
-                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                if (isLikelyWafHtmlResponse(resp.code, resp.header("Content-Type").orEmpty(), sample)) {
-                    throw IllegalStateException("Blocage WAF/Cloudflare M3U (HTTP ${resp.code})")
-                }
-                throw IptvAuthException("Accès refusé M3U (HTTP ${resp.code})")
-            }
             if (!resp.isSuccessful) {
-                throw IllegalStateException(formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message).second)
+                val contentType = resp.header("Content-Type").orEmpty()
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                val (errStatus, errMsg) = formatHttpErrorDiagnostic("M3U/M3U8", resp.code, resp.message, contentType, sample)
+                if (errStatus == SubscriptionStatus.AUTH_FAILED) throw IptvAuthException(errMsg)
+                throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
+            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
+                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
+            }
             val rawStream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             val buffered = BufferedInputStream(rawStream, 32 * 1024)
             if (validateHeaderInline) {

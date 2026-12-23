@@ -199,8 +199,11 @@ class RokhouAuditTvAndRoomTest {
 
         // TV layout automatically shows Side Navigation Rail with real brand logo & redesigned Home sections
         composeRule.onNodeWithTag("rail_brand_logo").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_core_launcher_hub").assertIsDisplayed()
         composeRule.onNodeWithTag("home_hero_showcase").assertIsDisplayed()
         composeRule.onNodeWithTag("streaming_platforms_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_lazy_column")
+            .performScrollToNode(hasTestTag("home_direct_sport_section"))
         composeRule.onNodeWithTag("home_direct_sport_section").assertIsDisplayed()
         composeRule.onNodeWithTag("home_lazy_column")
             .performScrollToNode(hasTestTag("home_nouveautes_posters_section"))

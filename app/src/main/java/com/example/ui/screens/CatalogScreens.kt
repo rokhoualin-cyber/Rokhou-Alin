@@ -103,6 +103,7 @@ import com.example.ui.theme.RoyalBlueDeep
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalGradients
+import com.example.ui.theme.SoftGold
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.RoyalSurface
 import com.example.ui.theme.RoyalSurfaceElevated
@@ -146,6 +147,7 @@ fun MoviesScreen(
     var watchLaterOnly by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(CatalogSort.RECENT) }
     var selectedMovie by remember { mutableStateOf<VodEntity?>(null) }
+    var showFilters by remember { mutableStateOf(false) }
 
     val genres = remember(movies, persistedCategories, selectedSubId) {
         val itemGenres = movies
@@ -250,26 +252,50 @@ fun MoviesScreen(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text(strings.searchPlaceholder) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
-                trailingIcon = {
-                    if (search.isNotEmpty()) {
-                        IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Effacer", tint = SilverText)
+            val activeFilterCount = listOfNotNull(selectedGenre, selectedYear, selectedSubId).size +
+                (if (favoritesOnly) 1 else 0) + (if (watchLaterOnly) 1 else 0) + (if (sort != CatalogSort.RECENT) 1 else 0)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text(strings.searchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Effacer", tint = SilverText)
+                            }
                         }
-                    }
-                },
-                shape = RoundedCornerShape(50),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("movies_search_input")
-            )
+                    },
+                    shape = RoundedCornerShape(50),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("movies_search_input")
+                )
+                FilterChip(
+                    selected = showFilters || activeFilterCount > 0,
+                    onClick = { showFilters = !showFilters },
+                    label = {
+                        Text(if (activeFilterCount > 0) "Filtres ($activeFilterCount)" else "Filtres")
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = RoyalSurface.copy(alpha = 0.85f),
+                        labelColor = SilverCrisp,
+                        selectedContainerColor = RoyalBluePrimary,
+                        selectedLabelColor = SoftGold
+                    ),
+                    modifier = Modifier.testTag("movies_toggle_filters_chip")
+                )
+            }
         }
 
+        if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -385,6 +411,7 @@ fun MoviesScreen(
                     )
                 }
             }
+        }
         }
 
         if (spotlightMovie != null) {
@@ -814,6 +841,7 @@ fun SeriesScreen(
     var favoritesOnly by remember { mutableStateOf(false) }
     var watchLaterOnly by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(CatalogSort.RECENT) }
+    var showFilters by remember { mutableStateOf(false) }
 
     val genres = remember(series, persistedCategories, selectedSubId) {
         val itemGenres = series
@@ -916,26 +944,50 @@ fun SeriesScreen(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text(strings.searchPlaceholder) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
-                trailingIcon = {
-                    if (search.isNotEmpty()) {
-                        IconButton(onClick = { search = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Effacer", tint = SilverText)
+            val activeFilterCount = listOfNotNull(selectedGenre, selectedYear, selectedSubId).size +
+                (if (favoritesOnly) 1 else 0) + (if (watchLaterOnly) 1 else 0) + (if (sort != CatalogSort.RECENT) 1 else 0)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text(strings.searchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Effacer", tint = SilverText)
+                            }
                         }
-                    }
-                },
-                shape = RoundedCornerShape(50),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("series_search_input")
-            )
+                    },
+                    shape = RoundedCornerShape(50),
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("series_search_input")
+                )
+                FilterChip(
+                    selected = showFilters || activeFilterCount > 0,
+                    onClick = { showFilters = !showFilters },
+                    label = {
+                        Text(if (activeFilterCount > 0) "Filtres ($activeFilterCount)" else "Filtres")
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = RoyalSurface.copy(alpha = 0.85f),
+                        labelColor = SilverCrisp,
+                        selectedContainerColor = RoyalBluePrimary,
+                        selectedLabelColor = SoftGold
+                    ),
+                    modifier = Modifier.testTag("series_toggle_filters_chip")
+                )
+            }
         }
 
+        if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
@@ -1051,6 +1103,7 @@ fun SeriesScreen(
                     )
                 }
             }
+        }
         }
 
         if (spotlightSeries != null) {

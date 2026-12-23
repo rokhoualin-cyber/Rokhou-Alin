@@ -107,9 +107,13 @@ data class RoyalWallpaperSpec(
  * and fullscreen backdrops never exhaust device RAM or trigger OutOfMemoryError.
  */
 object SampledBackdropCache {
-    private const val MAX_CACHE_KB = 6 * 1024 // 6 MB cap
+    private const val MAX_CACHE_KB_NORMAL = 6 * 1024 // 6 MB cap
+    private const val MAX_CACHE_KB_LOW_RAM = 3 * 1024 // 3 MB cap on low-RAM TV boxes
 
-    private val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB) {
+    @Volatile
+    private var activeMaxKb: Int = MAX_CACHE_KB_NORMAL
+
+    private val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB_NORMAL) {
         override fun sizeOf(key: String, value: ImageBitmap): Int {
             // RGB_565 uses 2 bytes/pixel
             val kb = (value.width * value.height * 2) / 1024
@@ -117,14 +121,27 @@ object SampledBackdropCache {
         }
     }
 
+    fun configureForLowRam(isLowRam: Boolean) {
+        val targetKb = if (isLowRam) MAX_CACHE_KB_LOW_RAM else MAX_CACHE_KB_NORMAL
+        activeMaxKb = targetKb
+        cache.resize(targetKb)
+        if (isLowRam) {
+            cache.trimToSize(targetKb)
+        }
+    }
+
+    fun maxSizeKb(): Int = activeMaxKb
+
     fun getOrDecode(
         context: Context,
         @DrawableRes resId: Int,
         reqWidth: Int,
         reqHeight: Int
     ): ImageBitmap? {
-        val bucketW = reqWidth.coerceIn(120, 1080)
-        val bucketH = reqHeight.coerceIn(80, 720)
+        val maxW = if (activeMaxKb <= MAX_CACHE_KB_LOW_RAM) 720 else 1080
+        val maxH = if (activeMaxKb <= MAX_CACHE_KB_LOW_RAM) 480 else 720
+        val bucketW = reqWidth.coerceIn(120, maxW)
+        val bucketH = reqHeight.coerceIn(80, maxH)
         val key = "${resId}_${bucketW}x${bucketH}"
         cache.get(key)?.let { return it }
 

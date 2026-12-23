@@ -69,6 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -230,6 +232,22 @@ fun LiveTvScreen(
 
     val bouquetListState = rememberLazyListState()
     val verticalChannelListState = rememberLazyListState()
+    val firstChannelFocus = remember { FocusRequester() }
+    var pendingFocusedChannel by remember { mutableStateOf<ChannelEntity?>(null) }
+
+    val infoChannelIndex = remember(bouquetChannels, infoChannel?.id) {
+        val id = infoChannel?.id ?: return@remember -1
+        bouquetChannels.indexOfFirst { it.id == id }
+    }
+
+    // Short 45ms coalesce on rapid/held D-pad focus changes so EPG stays snappy without mid-scroll scans
+    LaunchedEffect(pendingFocusedChannel?.id) {
+        val target = pendingFocusedChannel ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(45L)
+        if (infoChannel?.id != target.id) {
+            infoChannel = target
+        }
+    }
 
     val triggerSmartPick = {
         val pick = SmartPreferenceEngine.pickBestNowChannel(
@@ -238,15 +256,18 @@ fun LiveTvScreen(
             favIds = favIds
         )
         if (pick != null) {
-            onClearEpgTranslation?.invoke()
+            if (epgTranslationState !is AiLoadState.Idle) onClearEpgTranslation?.invoke()
+            pendingFocusedChannel = pick
             infoChannel = pick
             previewChannel = pick
         }
     }
 
-    // Clear stale EPG translation when switching inspected channel
+    // Only clear stale EPG translation when one actually exists (avoids wasted root ViewModel recompositions)
     LaunchedEffect(infoChannel?.id) {
-        onClearEpgTranslation?.invoke()
+        if (epgTranslationState !is AiLoadState.Idle) {
+            onClearEpgTranslation?.invoke()
+        }
     }
 
     // Empty library state
@@ -385,15 +406,21 @@ fun LiveTvScreen(
                                 val ch = infoChannel ?: return@LiveIndependentChannelInfoPanel
                                 previewChannel = ch
                             },
-                            canPrev = bouquetChannels.indexOfFirst { it.id == infoChannel?.id } > 0,
-                            canNext = bouquetChannels.indexOfFirst { it.id == infoChannel?.id } in 0 until bouquetChannels.lastIndex,
+                            canPrev = infoChannelIndex > 0,
+                            canNext = infoChannelIndex in 0 until bouquetChannels.lastIndex,
                             onPrev = {
-                                val idx = bouquetChannels.indexOfFirst { it.id == infoChannel?.id }
-                                if (idx > 0) infoChannel = bouquetChannels[idx - 1]
+                                if (infoChannelIndex > 0) {
+                                    val prev = bouquetChannels[infoChannelIndex - 1]
+                                    pendingFocusedChannel = prev
+                                    infoChannel = prev
+                                }
                             },
                             onNext = {
-                                val idx = bouquetChannels.indexOfFirst { it.id == infoChannel?.id }
-                                if (idx >= 0 && idx + 1 < bouquetChannels.size) infoChannel = bouquetChannels[idx + 1]
+                                if (infoChannelIndex in 0 until bouquetChannels.lastIndex) {
+                                    val next = bouquetChannels[infoChannelIndex + 1]
+                                    pendingFocusedChannel = next
+                                    infoChannel = next
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -455,19 +482,23 @@ fun LiveTvScreen(
                                         channel = ch,
                                         isPlaying = previewChannel?.id == ch.id,
                                         isFavorite = favIds.contains(ch.id),
-                                        onFocus = { infoChannel = ch },
+                                        onFocus = { pendingFocusedChannel = ch },
                                         onClick = {
+                                            pendingFocusedChannel = ch
                                             infoChannel = ch
                                             previewChannel = ch
                                         },
                                         onPlayFullscreen = {
+                                            pendingFocusedChannel = ch
                                             infoChannel = ch
                                             previewChannel = ch
                                             onPlayFullscreen(ch)
                                         },
                                         onToggleFavorite = { onToggleFavorite(ch) },
                                         showDivider = idx < bouquetChannels.lastIndex,
-                                        modifier = Modifier.testTag("livetv_channel_${ch.streamId}")
+                                        modifier = Modifier
+                                            .then(if (idx == 0) Modifier.focusRequester(firstChannelFocus) else Modifier)
+                                            .testTag("livetv_channel_${ch.streamId}")
                                     )
                                 }
                             }
@@ -601,12 +632,14 @@ fun LiveTvScreen(
                                 channel = ch,
                                 isPlaying = previewChannel?.id == ch.id,
                                 isFavorite = favIds.contains(ch.id),
-                                onFocus = { infoChannel = ch },
+                                onFocus = { pendingFocusedChannel = ch },
                                 onClick = {
+                                    pendingFocusedChannel = ch
                                     infoChannel = ch
                                     previewChannel = ch
                                 },
                                 onPlayFullscreen = {
+                                    pendingFocusedChannel = ch
                                     infoChannel = ch
                                     previewChannel = ch
                                     onPlayFullscreen(ch)
@@ -650,15 +683,11 @@ private fun BouquetsHorizontalStrip(
             itemsIndexed(bouquets, key = { _, b -> "bq_$b" }) { _, bouquetName ->
                 var isFocused by remember { mutableStateOf(false) }
                 val isSelected = bouquetName == selectedBouquet
-                val textColor by animateColorAsState(
-                    targetValue = when {
-                        isSelected -> SkyBlueBright
-                        isFocused -> SoftGold
-                        else -> SilverCrisp.copy(alpha = 0.86f)
-                    },
-                    animationSpec = tween(150),
-                    label = "bq_col"
-                )
+                val textColor = when {
+                    isSelected -> SkyBlueBright
+                    isFocused -> SoftGold
+                    else -> SilverCrisp.copy(alpha = 0.86f)
+                }
                 val shape = RoundedCornerShape(12.dp)
                 Box(
                     contentAlignment = Alignment.Center,
@@ -668,7 +697,6 @@ private fun BouquetsHorizontalStrip(
                         .background(if (isSelected) SkyBlueBright.copy(alpha = 0.20f) else Color.Transparent)
                         .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 12.dp, strokeWidth = 2.4.dp)
                         .onFocusChanged { isFocused = it.isFocused }
-                        .focusable()
                         .clickable { onSelectBouquet(bouquetName) }
                         .padding(horizontal = if (compact) 12.dp else 15.dp, vertical = if (compact) 8.dp else 10.dp)
                         .testTag("livetv_bouquet_${bouquetName}")
@@ -722,7 +750,6 @@ private fun VerticalChannelRow(
                     isFocused = fs.isFocused
                     if (fs.isFocused) onFocus()
                 }
-                .focusable()
                 .clickable(onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {

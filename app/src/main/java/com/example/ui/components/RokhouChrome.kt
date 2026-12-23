@@ -70,11 +70,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.prefs.BackdropStyle
 import com.example.i18n.AppLanguage
@@ -156,24 +163,22 @@ fun RoyalBackdropLayer(
                     )
                 )
         ) {
-            Crossfade(targetState = activeSpec, animationSpec = tween(550), label = "backdrop_light_xfade") { spec ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (spec.drawableRes != null) {
-                        SampledBackdropImage(
-                            resId = spec.drawableRes,
-                            contentDescription = null,
-                            reqWidth = 960,
-                            reqHeight = 540,
-                            alpha = 0.14f,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    WallpaperPatternOverlay(
-                        pattern = spec.pattern,
-                        isLightTheme = true,
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (activeSpec.drawableRes != null) {
+                    SampledBackdropImage(
+                        resId = activeSpec.drawableRes,
+                        contentDescription = null,
+                        reqWidth = 960,
+                        reqHeight = 540,
+                        alpha = 0.14f,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                WallpaperPatternOverlay(
+                    pattern = activeSpec.pattern,
+                    isLightTheme = true,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
         return
@@ -188,24 +193,22 @@ fun RoyalBackdropLayer(
                 )
             )
     ) {
-        Crossfade(targetState = activeSpec, animationSpec = tween(550), label = "backdrop_dark_xfade") { spec ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (spec.drawableRes != null) {
-                    SampledBackdropImage(
-                        resId = spec.drawableRes,
-                        contentDescription = null,
-                        reqWidth = 960,
-                        reqHeight = 540,
-                        alpha = (spec.imageAlpha * 0.92f).coerceAtLeast(0.22f),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                WallpaperPatternOverlay(
-                    pattern = spec.pattern,
-                    isLightTheme = false,
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (activeSpec.drawableRes != null) {
+                SampledBackdropImage(
+                    resId = activeSpec.drawableRes,
+                    contentDescription = null,
+                    reqWidth = 960,
+                    reqHeight = 540,
+                    alpha = (activeSpec.imageAlpha * 0.92f).coerceAtLeast(0.22f),
                     modifier = Modifier.fillMaxSize()
                 )
             }
+            WallpaperPatternOverlay(
+                pattern = activeSpec.pattern,
+                isLightTheme = false,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         // Soft cinematic midnight-blue veil with restrained champagne-gold ambience
         Box(
@@ -568,11 +571,29 @@ fun RoyalIntroOverlay(
         exit = fadeOut(tween(480, easing = FastOutSlowInEasing))
     ) {
         val remainingSec = ((1f - progress.value) * (safeDurationMs / 1000f)).toInt().coerceAtLeast(0)
+        val skipFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            delay(120L)
+            runCatching { skipFocusRequester.requestFocus() }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF030710))
-                .clickable(onClick = {})
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown) {
+                        when (ev.nativeKeyEvent.keyCode) {
+                            android.view.KeyEvent.KEYCODE_BACK,
+                            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                            android.view.KeyEvent.KEYCODE_ENTER,
+                            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                                onFinish()
+                                true
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
                 .testTag("royal_intro_overlay"),
             contentAlignment = Alignment.Center
         ) {
@@ -691,6 +712,7 @@ fun RoyalIntroOverlay(
                     .padding(horizontal = 24.dp, vertical = 28.dp)
                     .border(1.dp, SubtleGold.copy(alpha = 0.55f), RoundedCornerShape(50))
                     .padding(horizontal = 8.dp)
+                    .focusRequester(skipFocusRequester)
                     .testTag("intro_skip_button")
             ) {
                 Text(
@@ -789,19 +811,28 @@ fun CinemaPosterCard(
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            SampledBackdropImage(
-                resId = fallbackResId ?: resolvePosterFallbackRes(title),
-                contentDescription = title,
-                reqWidth = 320,
-                reqHeight = 460,
-                alpha = if (posterUrl.isNotBlank()) 0.35f else 0.88f,
-                modifier = Modifier.fillMaxSize()
-            )
             if (posterUrl.isNotBlank()) {
+                val ctx = LocalContext.current
+                val posterReq = remember(posterUrl) {
+                    ImageRequest.Builder(ctx)
+                        .data(posterUrl)
+                        .size(320, 460)
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
-                    model = posterUrl,
+                    model = posterReq,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                SampledBackdropImage(
+                    resId = fallbackResId ?: resolvePosterFallbackRes(title),
+                    contentDescription = title,
+                    reqWidth = 320,
+                    reqHeight = 460,
+                    alpha = 0.88f,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -977,8 +1008,16 @@ fun SportDirectArenaCard(
                     )
                 }
                 if (logoUrl.isNotBlank()) {
+                    val ctx = LocalContext.current
+                    val logoReq = remember(logoUrl) {
+                        ImageRequest.Builder(ctx)
+                            .data(logoUrl)
+                            .size(96, 96)
+                            .crossfade(false)
+                            .build()
+                    }
                     AsyncImage(
-                        model = logoUrl,
+                        model = logoReq,
                         contentDescription = title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(34.dp).clip(CircleShape)

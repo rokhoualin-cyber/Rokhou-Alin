@@ -31,13 +31,28 @@ data class InstalledAppInfo(
  * without requiring QUERY_ALL_PACKAGES.
  */
 object InstalledAppsRepository {
-    private const val MAX_ICON_CACHE_KB = 4 * 1024 // 4 MB strict RAM cap
+    private const val MAX_ICON_CACHE_KB_NORMAL = 4 * 1024 // 4 MB strict RAM cap
+    private const val MAX_ICON_CACHE_KB_LOW_RAM = 2 * 1024 // 2 MB cap on low-RAM TV boxes
 
-    private val iconCache = object : LruCache<String, ImageBitmap>(MAX_ICON_CACHE_KB) {
+    @Volatile
+    private var activeMaxKb: Int = MAX_ICON_CACHE_KB_NORMAL
+
+    private val iconCache = object : LruCache<String, ImageBitmap>(MAX_ICON_CACHE_KB_NORMAL) {
         override fun sizeOf(key: String, value: ImageBitmap): Int {
             return ((value.width * value.height * 4) / 1024).coerceAtLeast(1)
         }
     }
+
+    fun configureForLowRam(isLowRam: Boolean) {
+        val targetKb = if (isLowRam) MAX_ICON_CACHE_KB_LOW_RAM else MAX_ICON_CACHE_KB_NORMAL
+        activeMaxKb = targetKb
+        iconCache.resize(targetKb)
+        if (isLowRam) {
+            iconCache.trimToSize(targetKb)
+        }
+    }
+
+    fun maxIconCacheKb(): Int = activeMaxKb
 
     fun clearIconCache() {
         iconCache.evictAll()

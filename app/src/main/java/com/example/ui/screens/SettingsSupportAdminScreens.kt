@@ -74,7 +74,9 @@ import com.example.data.prefs.SubtitleLangPref
 import com.example.data.prefs.UserSettings
 import com.example.data.prefs.VideoQualityPref
 import com.example.data.services.AdminDashboardSnapshot
+import com.example.data.services.AppUpdateInfo
 import com.example.data.services.UpdateCheckResult
+import com.example.data.services.UpdateInstallState
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
 import com.example.ui.components.CompatiblePlatformsStrip
@@ -145,6 +147,7 @@ fun SettingsScreen(
     onReplayIntro: () -> Unit = {},
     onUpdateIntroDurationSec: (Int) -> Unit = {},
     onUpdateScreensaver: (Boolean, Int?) -> Unit = { _, _ -> },
+    onPreviewScreensaver: () -> Unit = {},
     onUpdateFontScale: (Float) -> Unit = {},
     onUpdateReduceEffects: (Boolean) -> Unit = {},
     onUpdateWeatherCity: (String) -> Unit = {},
@@ -152,7 +155,12 @@ fun SettingsScreen(
     onUpdateNewEpisodeReminders: (Boolean) -> Unit = {},
     onExportLauncherConfigJson: (suspend () -> String)? = null,
     onImportLauncherConfigJson: ((String) -> Unit)? = null,
-    onResetSafeSettings: (() -> Unit)? = null
+    onResetSafeSettings: (() -> Unit)? = null,
+    onCheckUpdatesWithUrl: ((String) -> Unit)? = null,
+    updateInstallState: UpdateInstallState = UpdateInstallState(),
+    onDownloadAndInstallUpdate: ((AppUpdateInfo) -> Unit)? = null,
+    onOpenUnknownSourcesSettings: (() -> Unit)? = null,
+    onRetryLaunchVerifiedApk: (() -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
@@ -564,6 +572,39 @@ fun SettingsScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(listOf(1, 2, 5, 10, 15)) { min ->
+                                FilterChip(
+                                    selected = settings.screensaverTimeoutMin == min,
+                                    onClick = { onUpdateScreensaver(settings.screensaverEnabled, min) },
+                                    label = { Text("${min}m") },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.testTag("settings_screensaver_min_$min")
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onPreviewScreensaver,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("settings_preview_screensaver_button")
+                        ) {
+                            Text(
+                                when (settings.language) {
+                                    AppLanguage.AR -> "معاينة"
+                                    AppLanguage.EN -> "Preview"
+                                    AppLanguage.FR -> "Aperçu"
+                                }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -940,19 +981,26 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = manifestDraft,
                         onValueChange = { manifestDraft = it },
-                        label = { Text("URL Manifeste HTTPS de mise à jour") },
+                        label = { Text("URL Manifeste HTTPS officiel de mise à jour") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_update_manifest_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
                                 onUpdateManifestUrl(manifestDraft)
-                                onCheckUpdates()
+                                if (onCheckUpdatesWithUrl != null) {
+                                    onCheckUpdatesWithUrl(manifestDraft)
+                                } else {
+                                    onCheckUpdates()
+                                }
                             },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                            modifier = Modifier.testTag("settings_check_updates_btn")
                         ) {
                             Text(strings.checkUpdates)
                         }
@@ -961,33 +1009,97 @@ fun SettingsScreen(
                         UpdateCheckResult.UpToDate -> Text(strings.upToDate, color = StatusEmerald)
                         is UpdateCheckResult.Error -> Text(updateResult.message, color = SkyBlueGlow)
                         is UpdateCheckResult.Available -> {
-                            Text("${strings.updateAvailable}: v${updateResult.info.versionName}", color = SilverCrisp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${strings.updateAvailable} : ${BuildConfig.VERSION_NAME} → ${updateResult.info.versionName} (code ${updateResult.info.versionCode})",
+                                color = SilverCrisp,
+                                fontWeight = FontWeight.Bold
+                            )
                             if (updateResult.info.releaseNotes.isNotBlank()) {
                                 Text(updateResult.info.releaseNotes, color = SilverText)
                             }
+                            if (updateInstallState.isDownloading) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { updateInstallState.progressPercent / 100f },
+                                    color = SkyBlueGlow,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "Téléchargement et vérification SHA-256... ${updateInstallState.progressPercent}%",
+                                    color = SkyBlueGlow,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (updateInstallState.needsInstallPermission) {
+                                Text(
+                                    "Autorisation requise : activez l'installation depuis cette application dans les paramètres Android.",
+                                    color = SkyBlueGlow,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            updateInstallState.errorMessage?.let { err ->
+                                Text(err, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateResult.info.downloadUrl))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        runCatching {
-                                            context.startActivity(intent)
-                                        }.onFailure {
-                                            Toast.makeText(context, "Aucun navigateur compatible disponible", Toast.LENGTH_SHORT).show()
+                                when {
+                                    updateInstallState.needsInstallPermission && onOpenUnknownSourcesSettings != null -> {
+                                        Button(
+                                            onClick = onOpenUnknownSourcesSettings,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                                            modifier = Modifier.testTag("settings_update_permission_btn")
+                                        ) {
+                                            Text("Autoriser", fontWeight = FontWeight.Bold)
                                         }
-                                    },
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
-                                ) {
-                                    Text("Télécharger", fontWeight = FontWeight.Bold)
+                                    }
+                                    updateInstallState.verifiedApk != null && onRetryLaunchVerifiedApk != null -> {
+                                        Button(
+                                            onClick = onRetryLaunchVerifiedApk,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                                            modifier = Modifier.testTag("settings_update_install_btn")
+                                        ) {
+                                            Text("Installer maintenant", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    else -> {
+                                        Button(
+                                            onClick = {
+                                                if (onDownloadAndInstallUpdate != null) {
+                                                    onDownloadAndInstallUpdate(updateResult.info)
+                                                } else {
+                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateResult.info.downloadUrl))
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    runCatching { context.startActivity(intent) }
+                                                        .onFailure {
+                                                            Toast.makeText(context, "Aucun navigateur compatible disponible", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                }
+                                            },
+                                            enabled = !updateInstallState.isDownloading,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                                            modifier = Modifier.testTag("settings_update_download_btn")
+                                        ) {
+                                            Text("Mettre à jour maintenant", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
-                                OutlinedButton(onClick = { onDeferUpdate(updateResult.info.versionCode) }, shape = RoundedCornerShape(50)) {
-                                    Text(strings.deferUpdate, color = SilverCrisp)
+                                OutlinedButton(
+                                    onClick = { onDeferUpdate(updateResult.info.versionCode) },
+                                    enabled = !updateInstallState.isDownloading,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.testTag("settings_update_later_btn")
+                                ) {
+                                    Text("Plus tard", color = SilverCrisp)
                                 }
                             }
                         }
                         UpdateCheckResult.NotConfigured -> {
-                            Text("Configurez une URL manifeste HTTPS pour activer les mises à jour distantes.", color = SilverMuted)
+                            Text(
+                                "Configurez une URL manifeste HTTPS officielle. L'APK téléchargé est vérifié (SHA-256 + signature) puis installé avec confirmation Android.",
+                                color = SilverMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }

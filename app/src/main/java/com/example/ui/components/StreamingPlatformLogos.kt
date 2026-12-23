@@ -311,7 +311,6 @@ fun StreamingPlatformLogoTile(
                 }
             )
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
             .semantics { contentDescription = platform.name }
             .testTag("platform_shortcut_${platform.id}")

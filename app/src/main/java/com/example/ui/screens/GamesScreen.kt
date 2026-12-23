@@ -316,7 +316,6 @@ fun GamesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { focused = it.isFocused }
-                        .focusable()
                         .testTag("game_card_${game.name}")
                 ) {
                     Row(

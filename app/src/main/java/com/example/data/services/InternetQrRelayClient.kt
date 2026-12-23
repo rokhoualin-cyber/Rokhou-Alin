@@ -81,11 +81,12 @@ sealed interface RelayPollOutcome {
  * - Validation explicite requise sur l'écran TV avant enregistrement et synchronisation.
  */
 class InternetQrRelayClient(
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val http: OkHttpClient = com.example.data.iptv.IptvNetworkPool.deriveClient(
+        connectTimeoutSec = 12L,
+        readTimeoutSec = 15L,
+        writeTimeoutSec = 15L,
+        callTimeoutSec = 30L
+    )
 ) {
     private val random = SecureRandom()
     private val consumedSessionKeys: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
@@ -239,11 +240,14 @@ class InternetQrRelayClient(
                 .post(reqBody.toRequestBody(JSON_MEDIA_TYPE))
                 .build()
             http.newCall(req).execute().use { resp ->
-                val rawBody = resp.body?.string().orEmpty()
+                val rawBody = runCatching { resp.peekBody(262_144).string() }.getOrDefault("")
                 if (!resp.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException("Serveur relais HTTP ${resp.code} : refus de création de session")
-                    )
+                    val msg = when (resp.code) {
+                        429 -> "Serveur relais surchargé (HTTP 429) — réessayez dans un instant."
+                        503 -> "Serveur relais temporairement indisponible (HTTP 503)."
+                        else -> "Serveur relais HTTP ${resp.code} : refus de création de session"
+                    }
+                    return@withContext Result.failure(IllegalStateException(msg))
                 }
                 val json = JSONObject(rawBody)
                 val sessionId = json.optString("sessionId").trim()
@@ -308,7 +312,13 @@ class InternetQrRelayClient(
                     if (resp.code == 401 || resp.code == 403) {
                         return@withContext RelayPollOutcome.Error("Accès refusé par le serveur relais (jeton invalide ou révoqué).")
                     }
-                    val body = resp.body?.string().orEmpty()
+                    if (resp.code == 429) {
+                        return@withContext RelayPollOutcome.Error("Serveur relais surchargé (HTTP 429) — patientez.")
+                    }
+                    if (resp.code == 503) {
+                        return@withContext RelayPollOutcome.Error("Serveur relais temporairement indisponible (HTTP 503).")
+                    }
+                    val body = runCatching { resp.peekBody(262_144).string() }.getOrDefault("")
                     if (!resp.isSuccessful) {
                         return@withContext RelayPollOutcome.Error("Erreur relais HTTP ${resp.code}")
                     }
