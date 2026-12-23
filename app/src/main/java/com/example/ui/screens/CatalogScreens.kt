@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
@@ -62,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +75,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -647,8 +654,12 @@ fun MoviesScreen(
 
     selectedMovie?.let { movie ->
         val hist = historyMap[movie.id]
+        val moviePlayFocusRequester = remember(movie.id) { FocusRequester() }
+        val movieSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LaunchedEffect(movie.id) { moviePlayFocusRequester.requestFocus() }
         ModalBottomSheet(
             onDismissRequest = { selectedMovie = null },
+            sheetState = movieSheetState,
             containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -656,6 +667,8 @@ fun MoviesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight(0.88f)
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -775,7 +788,7 @@ fun MoviesScreen(
                             },
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).focusRequester(moviePlayFocusRequester)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -1263,13 +1276,19 @@ fun SeriesScreen(
     }
 
     selectedSeries?.let { s ->
+        val seriesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val firstEpisodeFocusRequester = remember(s.id) { FocusRequester() }
         val seasons = remember(episodes) { episodes.map { it.seasonNumber }.distinct().sorted() }
         var activeSeason by remember(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
         val seasonEpisodes = remember(episodes, activeSeason) { episodes.filter { it.seasonNumber == activeSeason } }
         val historyByEpisode = remember(history) { history.filter { it.mediaType == "EPISODE" }.associateBy { it.itemId } }
+        LaunchedEffect(s.id, seasonEpisodes.firstOrNull()?.id) {
+            if (seasonEpisodes.isNotEmpty()) firstEpisodeFocusRequester.requestFocus()
+        }
 
         ModalBottomSheet(
             onDismissRequest = onCloseSeries,
+            sheetState = seriesSheetState,
             containerColor = RoyalCanvas,
             contentColor = SilverCrisp,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -1277,6 +1296,7 @@ fun SeriesScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1381,7 +1401,7 @@ fun SeriesScreen(
                     }
                 }
                 LazyColumn(
-                    modifier = Modifier.height(280.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (seasonEpisodes.isEmpty()) {
@@ -1417,7 +1437,9 @@ fun SeriesScreen(
                                         contentColor = SilverCrisp
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("episode_play_button_${ep.id}")
+                                    modifier = Modifier
+                                        .then(if (ep.id == seasonEpisodes.firstOrNull()?.id) Modifier.focusRequester(firstEpisodeFocusRequester) else Modifier)
+                                        .testTag("episode_play_button_${ep.id}")
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
