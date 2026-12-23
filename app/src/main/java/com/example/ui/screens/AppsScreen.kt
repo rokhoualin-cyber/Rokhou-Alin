@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -302,7 +303,7 @@ fun AppsScreen(
                 focusedContainerColor = RoyalBlueDeep.copy(alpha = 0.72f),
                 unfocusedContainerColor = RoyalBlueDeep.copy(alpha = 0.56f)
             ),
-            modifier = Modifier
+            modifier = Modifier.dpadKeyboardOnOk()
                 .fillMaxWidth()
                 .testTag("apps_search_input")
         )
@@ -537,6 +538,7 @@ fun AppsScreen(
             },
             text = {
                 OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
                     singleLine = true,
