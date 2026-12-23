@@ -717,14 +717,14 @@ class RokhouRepairsVerificationTest {
     }
 
     @Test
-    fun all_24_app_destinations_are_preserved() {
+    fun all_27_app_destinations_are_preserved() {
         assertEquals(27, AppDestination.entries.size)
         val expected = setOf(
             "HOME", "AI_HUB", "LIVE_TV", "MOVIES", "SERIES", "SPORT", "KIDS", "REPLAY",
-            "FAVORITES", "HISTORY", "SEARCH", "SUBSCRIPTIONS", "STORE",
-            "SETTINGS", "SUPPORT", "QR_TRANSFER", "ADMIN", "WORLD",
-            "DAILY_WORLD", "COUNTRIES", "RADIO", "QURAN", "RAMADAN",
-            "GAMES", "DOCUMENTARY", "APPS", "DIAGNOSTICS"
+            "FAVORITES", "HISTORY", "SEARCH", "SUBSCRIPTIONS", "SETTINGS", "SUPPORT",
+            "QR_TRANSFER", "ADMIN", "WORLD", "DAILY_WORLD", "COUNTRIES", "RADIO",
+            "QURAN", "RAMADAN", "GAMES", "DOCUMENTARY", "APPS", "DIAGNOSTICS",
+            "FREE_CHANNELS"
         )
         assertEquals(expected, AppDestination.entries.map { it.name }.toSet())
     }
