@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -428,7 +429,7 @@ private fun TvReceiverTab(
                             label = { Text("URL du serveur relais HTTPS (ex: https://relais.domaine.com)") },
                             shape = RoundedCornerShape(18.dp),
                             singleLine = true,
-                            modifier = Modifier
+                            modifier = Modifier.dpadKeyboardOnOk()
                                 .fillMaxWidth()
                                 .testTag("qr_relay_url_input")
                         )
@@ -621,7 +622,7 @@ private fun PhoneSenderTab(
                             label = { Text("URL / Jeton QR (LAN ou HTTPS)") },
                             shape = RoundedCornerShape(18.dp),
                             singleLine = true,
-                            modifier = Modifier
+                            modifier = Modifier.dpadKeyboardOnOk()
                                 .weight(1f)
                                 .testTag("qr_phone_url_input")
                         )
@@ -652,21 +653,21 @@ private fun PhoneSenderTab(
                         }
                     }
 
-                    OutlinedTextField(value = subName, onValueChange = { subName = it }, label = { Text("Nom") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("URL Serveur / M3U / Portail") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = subName, onValueChange = { subName = it }, label = { Text("Nom") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth())
+                    OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("URL Serveur / M3U / Portail") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth())
                     if (subType == SubscriptionType.XTREAM) {
-                        OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Utilisateur") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Utilisateur") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth())
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
                             label = { Text("Mot de passe") },
                             shape = RoundedCornerShape(18.dp),
                             visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                         )
                     }
                     if (subType == SubscriptionType.STALKER) {
-                        OutlinedTextField(value = mac, onValueChange = { mac = it }, label = { Text("MAC") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = mac, onValueChange = { mac = it }, label = { Text("MAC") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth())
                     }
 
                     Button(
