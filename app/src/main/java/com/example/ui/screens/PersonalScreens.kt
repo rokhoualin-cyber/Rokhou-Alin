@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -324,7 +325,7 @@ fun SearchScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier
+                modifier = Modifier.dpadKeyboardOnOk()
                     .weight(1f)
                     .testTag("universal_search_input")
             )
