@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -123,7 +124,7 @@ fun DailyWorldScreen(
                     }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.testTag("daily_world_clocks_row")
+                        modifier = Modifier.focusGroup().testTag("daily_world_clocks_row")
                     ) {
                         items(DailyWorldService.worldClocks, key = { it.id }) { clock ->
                             val timeStr = DailyWorldService.formatClock(clock, nowMs)
