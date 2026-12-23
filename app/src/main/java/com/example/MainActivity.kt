@@ -1681,6 +1681,9 @@ private fun RokhouSideNavigationRail(
     onSelect: (AppDestination) -> Unit
 ) {
     val spectral = LocalSpectralPalette.current
+    // Restore focus to the rail only when the user navigated from the rail itself.
+    // Shortcuts inside a screen should retain their natural content focus.
+    var restoreRailFocusAfterSelection by remember { mutableStateOf(false) }
     val sidebarShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     Surface(
         color = Color.Transparent,
@@ -1777,11 +1780,11 @@ private fun RokhouSideNavigationRail(
                 val itemFocusRequester = remember(dest) { FocusRequester() }
                 var isFocused by remember { mutableStateOf(false) }
                 LaunchedEffect(selected) {
-                    if (selected) {
-                        // Each destination starts from a live, predictable D-pad target.
-                        // This avoids retaining focus on a control removed by Crossfade.
+                    if (selected && restoreRailFocusAfterSelection) {
+                        // Restore focus only after a rail selection, not after in-content shortcuts.
                         withFrameNanos { }
                         runCatching { itemFocusRequester.requestFocus() }
+                        restoreRailFocusAfterSelection = false
                     }
                 }
                 val itemShape = RoundedCornerShape(16.dp)
@@ -1814,7 +1817,10 @@ private fun RokhouSideNavigationRail(
                             } else Modifier
                         )
                         .onFocusChanged { isFocused = it.isFocused }
-                        .clickable { onSelect(dest) }
+                        .clickable {
+                            restoreRailFocusAfterSelection = true
+                            onSelect(dest)
+                        }
                         .padding(horizontal = if (expanded) 10.dp else 4.dp, vertical = 8.dp)
                         .testTag(dest.testTag)
                 ) {
