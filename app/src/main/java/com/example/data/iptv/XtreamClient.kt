@@ -239,7 +239,8 @@ internal inline fun <T> executeWithTransientRetry(
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
-    val maxAttempts = 2
+    // Initial attempt plus two bounded retries for transient failures.
+    val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
@@ -419,8 +420,12 @@ class XtreamClient(
             if (firstMeaningful == null && !c.isWhitespace() && c != '\uFEFF') {
                 firstMeaningful = c
             }
-            // Do not mistake a nested array inside a JSON error object or HTML page for the API array.
-            if (c == '[' && firstMeaningful != '{' && firstMeaningful != '<') {
+            // Providers sometimes prepend PHP notices/warnings (for example <br><b>Warning</b>)
+            // before an otherwise valid JSON array. Recover that array, but never accept arrays
+            // embedded in a JSON error object or an HTML login/challenge page.
+            val prefixLower = prefix.toString().lowercase(Locale.ROOT)
+            val isHtmlDocument = prefixLower.contains("<html") || prefixLower.contains("<!doctype")
+            if (c == '[' && firstMeaningful != '{' && !isHtmlDocument) {
                 pushback.unread(ch)
                 return JsonReader(pushback).apply { isLenient = true }
             }
