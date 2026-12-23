@@ -65,6 +65,9 @@ class TvNavigationAndSimplificationTest {
         composeRule.onNodeWithTag("nav_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_series").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_settings").assertIsDisplayed()
+        // Later destinations remain reachable by scrolling the actual TV rail.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_games"))
         composeRule.onNodeWithTag("nav_games").assertIsDisplayed()
 
         // One click switches directly between the primary media sections.
