@@ -222,16 +222,9 @@ class M3uParser(
                         buildResponseTrace("M3U_PROBE", cleanUrl, resp, latencyMs, msg)
                     )
                 }
+                // Content-Type is not authoritative: some IPTV hosts label a valid M3U body as text/html.
+                // inspectM3uReader validates the actual payload and still rejects HTML login pages.
                 val contentType = resp.header("Content-Type").orEmpty()
-                if (contentType.contains("text/html", ignoreCase = true)) {
-                    val msg = "Page HTML de connexion reçue au lieu d'une playlist M3U"
-                    return@executeM3uGetWithUaFallback M3uProbeResult(
-                        false,
-                        SubscriptionStatus.ERROR,
-                        msg,
-                        buildResponseTrace("M3U_PROBE", cleanUrl, resp, latencyMs, msg)
-                    )
-                }
                 val stream = resp.body?.byteStream()
                     ?: return@executeM3uGetWithUaFallback M3uProbeResult(
                         false,
