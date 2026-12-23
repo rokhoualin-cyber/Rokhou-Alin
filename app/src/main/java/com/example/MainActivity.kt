@@ -1719,6 +1719,7 @@ private fun RokhouSideNavigationRail(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .focusGroup()
+                .testTag("tv_side_navigation_list")
                 .padding(vertical = 14.dp, horizontal = if (expanded) 10.dp else 6.dp),
             horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
