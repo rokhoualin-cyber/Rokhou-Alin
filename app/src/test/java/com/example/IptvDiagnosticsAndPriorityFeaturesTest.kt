@@ -88,6 +88,22 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
             .build()
 
     @Test
+    fun valid_m3u_body_is_accepted_even_when_server_declares_text_html() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            makeResponse(
+                chain.request(),
+                200,
+                "#EXTM3U\\n#EXTINF:-1,News HD\\nhttp://stream.test/news.m3u8",
+                "text/html; charset=utf-8"
+            )
+        }.build()
+
+        val result = M3uParser(http).testM3uUrlForensic("http://iptv-html-header.test/playlist")
+
+        assertTrue("The M3U body is valid despite the misleading Content-Type: ${result.message}", result.ok)
+    }
+
+    @Test
     fun http_518_and_885_diagnostics_ua_fallback_and_forensic_trace_logging() = runBlocking {
         // 1) Persistent HTTP 518 on M3U -> explicit diagnostic, trace logged, subscription still saved cleanly
         val http518 = OkHttpClient.Builder().addInterceptor { chain ->
