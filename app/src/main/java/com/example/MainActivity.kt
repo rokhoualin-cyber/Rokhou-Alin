@@ -156,6 +156,7 @@ import com.example.ui.screens.ReplayScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.CatalogSectionVisibilitySettings
 import com.example.ui.screens.SportScreen
 import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.SupportScreen
@@ -607,9 +608,9 @@ fun RokhouAppRoot(
                                         settings = settings,
                                         isOnline = isOnline,
                                         subscriptions = subscriptions,
-                                        channels = channels,
-                                        movies = movies,
-                                        series = series,
+                                        channels = if (settings.showChannelsSection) channels else emptyList(),
+                                        movies = if (settings.showMoviesSection) movies else emptyList(),
+                                        series = if (settings.showSeriesSection) series else emptyList(),
                                         favorites = favorites,
                                         history = history,
                                         notifications = notifications,
@@ -957,8 +958,13 @@ fun RokhouAppRoot(
                                         onCancelSync = viewModel::cancelSync
                                     )
 
-                                    AppDestination.SETTINGS -> SettingsScreen(
-                                        settings = settings,
+                                    AppDestination.SETTINGS -> Column(Modifier.fillMaxSize()) {
+                                        CatalogSectionVisibilitySettings(
+                                            settings = settings,
+                                            onVisibilityChanged = viewModel::updateCatalogSectionVisibility
+                                        )
+                                        Box(Modifier.weight(1f)) {
+                                            settings = settings,
                                         parentalUnlocked = parentalUnlocked,
                                         updateResult = updateResult,
                                         diagnostics = diagnostics,
@@ -1014,7 +1020,8 @@ fun RokhouAppRoot(
                                         onImportLauncherConfigJson = viewModel::importLauncherConfigJson,
                                         onResetSafeSettings = viewModel::resetSafeSettingsPreserveSubs
                                     )
-
+                                        }
+                                    }
                                     AppDestination.SUPPORT -> SupportScreen(
                                         diagnostics = diagnostics,
                                         logs = diagnosticLogs,
