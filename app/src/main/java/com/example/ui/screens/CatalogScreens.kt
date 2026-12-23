@@ -600,7 +600,7 @@ fun MoviesScreen(
                         ) {
                             Icon(Icons.Default.Clear, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Réinitialiser", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
+                            Text("Réinitialiser les filtres", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
                         }
                     }
                 }
