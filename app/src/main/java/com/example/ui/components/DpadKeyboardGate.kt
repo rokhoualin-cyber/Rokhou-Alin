@@ -40,7 +40,7 @@ fun Modifier.dpadKeyboardOnOk(): Modifier {
                 event.key == Key.NumPadEnter
             if (isFocused && isConfirm && event.type == KeyEventType.KeyDown) {
                 keyboard?.show()
-                true
+                false
             } else {
                 false
             }
