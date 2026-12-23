@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusGroup
+import androidx.compose.ui.focus.FocusRequester
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -411,8 +414,13 @@ fun StreamingPlatformInAppOverlay(
         PlatformSubscriptionMatcher.matchSubscriptionContent(platform.id, channels, movies, series, limitPerType = 20)
     }
     val logoScale = remember(platform.id) { Animatable(0.86f) }
+    val overlayInitialFocus = remember(platform.id) { FocusRequester() }
     LaunchedEffect(platform.id) {
         logoScale.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+        // The selected Home tile leaves composition when this overlay opens.
+        // Move D-pad focus into the overlay instead of leaving focus on a dead node.
+        withFrameNanos { }
+        runCatching { overlayInitialFocus.requestFocus() }
     }
 
     Box(
@@ -423,6 +431,7 @@ fun StreamingPlatformInAppOverlay(
                     listOf(brandTheme.bgTop.copy(alpha = 0.98f), Color(0xFA030711), brandTheme.bgBottom)
                 )
             )
+            .focusGroup()
             .onPreviewKeyEvent {
                 if (it.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BACK &&
                     it.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN
@@ -438,13 +447,14 @@ fun StreamingPlatformInAppOverlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(16.dp)
+                .focusRequester(overlayInitialFocus)
                 .testTag("platform_overlay_close")
         ) {
             Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverCrisp)
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().focusGroup(),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 40.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
@@ -548,7 +558,10 @@ fun StreamingPlatformInAppOverlay(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            modifier = Modifier.focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             items(match.channels, key = { it.id }) { ch ->
                                 CinemaPosterCard(
                                     title = ch.name,
