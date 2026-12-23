@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -656,19 +658,20 @@ fun MoviesScreen(
     selectedMovie?.let { movie ->
         val hist = historyMap[movie.id]
         val moviePlayFocusRequester = remember(movie.id) { FocusRequester() }
-        val movieSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         LaunchedEffect(movie.id) { moviePlayFocusRequester.requestFocus() }
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = { selectedMovie = null },
-            sheetState = movieSheetState,
-            containerColor = RoyalCanvas,
-            contentColor = SilverCrisp,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+                shape = RoundedCornerShape(24.dp),
+                color = RoyalCanvas,
+                contentColor = SilverCrisp
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -820,6 +823,7 @@ fun MoviesScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1277,7 +1281,6 @@ fun SeriesScreen(
     }
 
     selectedSeries?.let { s ->
-        val seriesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val firstEpisodeFocusRequester = remember(s.id) { FocusRequester() }
         val seasons = remember(episodes) { episodes.map { it.seasonNumber }.distinct().sorted() }
         var activeSeason by remember(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
@@ -1287,17 +1290,19 @@ fun SeriesScreen(
             if (seasonEpisodes.isNotEmpty()) firstEpisodeFocusRequester.requestFocus()
         }
 
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = onCloseSeries,
-            sheetState = seriesSheetState,
-            containerColor = RoyalCanvas,
-            contentColor = SilverCrisp,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+                shape = RoundedCornerShape(24.dp),
+                color = RoyalCanvas,
+                contentColor = SilverCrisp
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.92f)
+                    .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1451,6 +1456,7 @@ fun SeriesScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
             }
         }
     }
