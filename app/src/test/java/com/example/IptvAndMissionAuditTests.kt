@@ -11,8 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -941,7 +939,7 @@ class AuditFeatureUiTests {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("streaming_platforms_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_shortcut_netflix")
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_no_official_api_notice").assertIsDisplayed()
