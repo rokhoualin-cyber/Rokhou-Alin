@@ -10,8 +10,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.launcher.InstalledAppInfo
 import com.example.data.local.DiagnosticLogEntity
@@ -148,7 +146,7 @@ class RokhouWorldLauncherTest {
 
         composeRule.onNodeWithTag("apps_search_input").performTextInput("vlc")
         composeRule.onNodeWithTag("installed_app_org.videolan.vlc").assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performClick()
         assertEquals("org.videolan.vlc", launchedPkg)
 
         composeRule.onNodeWithTag("pin_app_org.videolan.vlc").performClick()
