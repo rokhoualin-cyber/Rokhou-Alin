@@ -466,7 +466,9 @@ class RokhouExpansionUiTests {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("game_card_MILLIONAIRE").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_MEMORY_MATCH"))
         composeRule.onNodeWithTag("game_card_MEMORY_MATCH").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_SUDOKU"))
         composeRule.onNodeWithTag("game_card_SUDOKU").assertIsDisplayed()
 
         // The current games hub opens a preview, then enters the selected game explicitly.
