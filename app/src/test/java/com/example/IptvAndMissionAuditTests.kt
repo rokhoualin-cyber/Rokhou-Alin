@@ -940,7 +940,8 @@ class AuditFeatureUiTests {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("streaming_platforms_strip").assertIsDisplayed()
-        composeRule.onNodeWithTag("platform_shortcut_netflix").performClick()
+        composeRule.onNodeWithTag("platform_shortcut_netflix")
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_no_official_api_notice").assertIsDisplayed()
