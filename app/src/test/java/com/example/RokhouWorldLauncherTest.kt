@@ -147,7 +147,8 @@ class RokhouWorldLauncherTest {
         assertTrue(homeSettingsClicked)
 
         composeRule.onNodeWithTag("apps_search_input").performTextInput("vlc")
-        composeRule.onNodeWithTag("installed_app_org.videolan.vlc").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("installed_app_org.videolan.vlc").assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         assertEquals("org.videolan.vlc", launchedPkg)
 
         composeRule.onNodeWithTag("pin_app_org.videolan.vlc").performClick()
