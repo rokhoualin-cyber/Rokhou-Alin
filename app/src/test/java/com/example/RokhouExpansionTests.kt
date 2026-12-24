@@ -472,6 +472,7 @@ class RokhouExpansionUiTests {
         composeRule.onNodeWithTag("game_card_SUDOKU").assertIsDisplayed()
 
         // The current games hub opens a preview, then enters the selected game explicitly.
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_MILLIONAIRE"))
         composeRule.onNodeWithTag("game_card_MILLIONAIRE").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("game_preview_start_button").performClick()
