@@ -196,7 +196,7 @@ class StalkerClient(
             val isLast = idx == STALKER_USER_AGENTS.lastIndex
             var retryNext = false
             val res = try {
-                executeWithTransientRetry(client, req, retryServer5xx = isLast) { resp ->
+                executeWithTransientRetry(client, req) { resp ->
                     extractSetCookies(resp, cookies)
                     if (!isLast && !resp.isSuccessful && (resp.code == 401 || resp.code == 403 || resp.code == 406 || resp.code == 518 || resp.code >= 600)) {
                         retryNext = true
@@ -212,7 +212,7 @@ class StalkerClient(
             if (!retryNext && res != null) return res
         }
         val finalReq = buildStalkerRequest(url, normalizedMac, base, token, cookies, STALKER_USER_AGENTS.last())
-        return executeWithTransientRetry(client, finalReq, retryServer5xx = true) { resp ->
+        return executeWithTransientRetry(client, finalReq) { resp ->
             extractSetCookies(resp, cookies)
             block(resp)
         }

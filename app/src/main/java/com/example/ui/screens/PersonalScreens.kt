@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ChannelEntity
@@ -324,7 +326,7 @@ fun SearchScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier
+                modifier = Modifier.dpadKeyboardOnOk()
                     .weight(1f)
                     .testTag("universal_search_input")
             )
@@ -364,7 +366,8 @@ fun SearchScreen(
                 color = com.example.ui.theme.SoftGold
             )
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("ALL" to "Tout", "APPS" to "Apps", "LIVE" to "TV", "VOD" to "Films", "SERIES" to "Séries", "EPG" to "EPG").forEach { (k, label) ->
                 item {
                     FilterChip(selected = typeFilter == k, onClick = { typeFilter = k }, label = { Text(label) }, shape = RoundedCornerShape(50))

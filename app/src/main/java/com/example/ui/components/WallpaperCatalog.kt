@@ -395,6 +395,21 @@ object WallpaperCatalog {
     private val gKidsDream = listOf(RoyalBackdropMid, RoyalSurfaceElevated, RoyalPurpleGlow.copy(alpha = 0.78f))
     private val gPureMinimal = listOf(RoyalBlueDeep, RoyalCanvas, RoyalPurpleDeep)
 
+    // Keep the previously selectable ID resolvable for users who saved it, but do not
+    // count this extra legacy preset in the 64-item rotating wallpaper catalogue.
+    private val legacyGoldObsidianCinema = RoyalWallpaperSpec(
+        id = "wp_gold_obsidian_cinema",
+        legacyStyle = BackdropStyle.ROYAL_LOUNGE,
+        category = WallpaperCategory.HOME_LOUNGE,
+        rubricKeys = listOf("HOME", "SETTINGS"),
+        titleFr = "Soie & Or Cinématique",
+        titleEn = "Cinematic Gold Silk",
+        titleAr = "حرير ذهبي سينمائي",
+        drawableRes = imgSplashLuxury,
+        gradientColors = gRoyalGold,
+        pattern = WallpaperPattern.DIAMOND_ROYAL
+    )
+
     val wallpapers: List<RoyalWallpaperSpec> = buildList {
         // 1..7: Core official presets aligned 1:1 with BackdropStyle
         add(
@@ -408,20 +423,6 @@ object WallpaperCatalog {
                 titleAr = "أوبسيديان وذهب فاخر",
                 drawableRes = imgGoldObsidian,
                 gradientColors = gRoyalBase,
-                pattern = WallpaperPattern.DIAMOND_ROYAL
-            )
-        )
-        add(
-            RoyalWallpaperSpec(
-                id = "wp_gold_obsidian_cinema",
-                legacyStyle = BackdropStyle.ROYAL_LOUNGE,
-                category = WallpaperCategory.HOME_LOUNGE,
-                rubricKeys = listOf("HOME", "SETTINGS"),
-                titleFr = "Soie & Or Cinématique",
-                titleEn = "Cinematic Gold Silk",
-                titleAr = "حرير ذهبي سينمائي",
-                drawableRes = imgSplashLuxury,
-                gradientColors = gRoyalGold,
                 pattern = WallpaperPattern.DIAMOND_ROYAL
             )
         )
@@ -710,7 +711,8 @@ object WallpaperCatalog {
         }
     }
 
-    fun byId(id: String): RoyalWallpaperSpec? = wallpapers.firstOrNull { it.id == id }
+    fun byId(id: String): RoyalWallpaperSpec? =
+        wallpapers.firstOrNull { it.id == id } ?: legacyGoldObsidianCinema.takeIf { it.id == id }
 
     fun resolveForRubric(
         style: BackdropStyle,

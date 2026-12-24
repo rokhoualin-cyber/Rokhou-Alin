@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
@@ -178,7 +180,8 @@ fun FreeChannelsScreen(
                             Text("تحديث", fontWeight = FontWeight.Bold)
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(presets, key = { it.id }) { preset ->
                             val isSelected = selectedPreset?.id == preset.id
                             FilterChip(
@@ -219,7 +222,7 @@ fun FreeChannelsScreen(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                     singleLine = true,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .fillMaxWidth()
                         .testTag("free_channels_search_input")
                 )

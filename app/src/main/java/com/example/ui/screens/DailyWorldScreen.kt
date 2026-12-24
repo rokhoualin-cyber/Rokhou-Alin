@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +124,7 @@ fun DailyWorldScreen(
                     }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.testTag("daily_world_clocks_row")
+                        modifier = Modifier.focusGroup().testTag("daily_world_clocks_row")
                     ) {
                         items(DailyWorldService.worldClocks, key = { it.id }) { clock ->
                             val timeStr = DailyWorldService.formatClock(clock, nowMs)
@@ -184,7 +186,7 @@ fun DailyWorldScreen(
                         label = { Text("URL flux RSS / Atom (HTTP/HTTPS)") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier
+                        modifier = Modifier.dpadKeyboardOnOk()
                             .fillMaxWidth()
                             .testTag("daily_world_rss_input")
                     )

@@ -245,22 +245,25 @@ class SubscriptionRepository(
             !explicitlyRejected
         }
 
+        // A confirmed auth rejection while editing must not overwrite a working source.
+        // Keep its URL/credentials/cache intact so the next sync can still use the last-good setup.
+        val preserveExistingSource = existing != null && explicitlyRejected
         val entity = SubscriptionEntity(
             id = targetId,
-            name = name.trim().ifBlank { "Abonnement ${type.name}" },
-            type = type.name,
-            serverUrl = trimmedUrl,
-            username = trimmedUser,
-            encryptedPassword = encryptedPass,
-            macAddress = normalizedMac,
-            extraParamsJson = extraParams.trim(),
+            name = name.trim().ifBlank { existing?.name ?: "Abonnement ${type.name}" },
+            type = if (preserveExistingSource) existing!!.type else type.name,
+            serverUrl = if (preserveExistingSource) existing!!.serverUrl else trimmedUrl,
+            username = if (preserveExistingSource) existing!!.username else trimmedUser,
+            encryptedPassword = if (preserveExistingSource) existing!!.encryptedPassword else encryptedPass,
+            macAddress = if (preserveExistingSource) existing!!.macAddress else normalizedMac,
+            extraParamsJson = if (preserveExistingSource) existing!!.extraParamsJson else extraParams.trim(),
             isActive = nextIsActive,
             isDefault = nextIsDefault,
-            status = test.status.name,
-            expiryStatus = test.expiryStatus.name,
-            expiryEpochSeconds = test.expiryEpochSeconds,
+            status = if (preserveExistingSource) existing!!.status else test.status.name,
+            expiryStatus = if (preserveExistingSource) existing!!.expiryStatus else test.expiryStatus.name,
+            expiryEpochSeconds = if (preserveExistingSource) existing!!.expiryEpochSeconds else test.expiryEpochSeconds,
             createdAt = existing?.createdAt ?: now,
-            lastValidatedAt = now,
+            lastValidatedAt = if (preserveExistingSource) existing!!.lastValidatedAt else now,
             lastConnectedAt = if (test.success) now else (existing?.lastConnectedAt ?: 0L),
             channelsCount = existing?.channelsCount ?: 0,
             moviesCount = existing?.moviesCount ?: 0,
@@ -686,10 +689,10 @@ class SubscriptionRepository(
                         liveDone.set(true)
                     }
 
-                    // STAGE 2: Stream VOD and Series concurrently (bounded parallelism = 2) with immediate DB batch flushes.
+                    // STAGE 2: Process VOD then Series sequentially to reduce peak memory, CPU and Room write contention.
                     emitProgress("Chargement des films & séries...", 0.45f)
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -730,7 +733,7 @@ class SubscriptionRepository(
                             }
                         }
 
-                        val seriesJob = async {
+                        val seriesJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -770,7 +773,10 @@ class SubscriptionRepository(
                                 seriesDone.set(true)
                             }
                         }
-                        awaitAll(vodJob, seriesJob)
+                        vodJob.start()
+                        vodJob.await()
+                        seriesJob.start()
+                        seriesJob.await()
                     }
 
                     // STAGE 3: Lightweight targeted EPG (<=12 channels, bounded concurrency 3, targeted row UPDATE only).
@@ -1233,7 +1239,7 @@ class SubscriptionRepository(
             when (type) {
                 SubscriptionType.XTREAM -> {
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val targetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1266,7 +1272,7 @@ class SubscriptionRepository(
                                 vodDone.set(true)
                             }
                         }
-                        val seriesJob = async {
+                        val seriesJob = async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             val targetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1299,7 +1305,12 @@ class SubscriptionRepository(
                                 seriesDone.set(true)
                             }
                         }
-                        awaitAll(vodJob, seriesJob)
+                        // Do not overlap two large Xtream catalog responses or their Room batches.
+                        // Sequential execution caps peak memory on Android TV devices.
+                        vodJob.start()
+                        vodJob.await()
+                        seriesJob.start()
+                        seriesJob.await()
                     }
                 }
                 SubscriptionType.STALKER -> {

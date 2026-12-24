@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -57,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -295,7 +297,7 @@ fun SettingsScreen(
                                         onUpdateProfileName(clean)
                                     }
                                 },
-                                modifier = Modifier.testTag("settings_profile_save_btn")
+                                modifier = Modifier.dpadKeyboardOnOk().testTag("settings_profile_save_btn")
                             ) { Text("OK", color = SkyBlueGlow) }
                         },
                         shape = RoundedCornerShape(18.dp),
@@ -303,7 +305,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().testTag("settings_profile_input")
                     )
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(settings.userProfiles) { prof ->
                             FilterChip(
                                 selected = settings.profileName.equals(prof, ignoreCase = true),
@@ -319,7 +322,8 @@ fun SettingsScreen(
                     }
 
                     Text("Langue (FR / AR RTL / EN)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AppLanguage.entries) { lang ->
                             FilterChip(
                                 selected = settings.language == lang,
@@ -415,7 +419,8 @@ fun SettingsScreen(
                     }
 
                     Text("Présentation (Auto / Tactile / Android TV)", color = SilverText, style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(InterfaceMode.entries) { mode ->
                             FilterChip(
                                 selected = settings.interfaceMode == mode,
@@ -540,7 +545,8 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(5, 8, 10, 12, 15)) { sec ->
                             FilterChip(
                                 selected = settings.introDurationSec == sec,
@@ -577,7 +583,7 @@ fun SettingsScreen(
                     ) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.focusGroup().weight(1f)
                         ) {
                             items(listOf(1, 2, 5, 10, 15)) { min ->
                                 FilterChip(
@@ -668,7 +674,8 @@ fun SettingsScreen(
                         },
                         color = SilverText
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(0.9f to "90%", 1.0f to "100%", 1.1f to "110%", 1.2f to "120%")) { (scale, label) ->
                             FilterChip(
                                 selected = kotlin.math.abs(settings.fontScaleFactor - scale) < 0.03f,
@@ -694,7 +701,7 @@ fun SettingsScreen(
                         trailingIcon = {
                             TextButton(
                                 onClick = { onUpdateWeatherCity(cityDraft.trim()) },
-                                modifier = Modifier.testTag("settings_weather_save_btn")
+                                modifier = Modifier.dpadKeyboardOnOk().testTag("settings_weather_save_btn")
                             ) {
                                 Text(
                                     when (settings.language) {
@@ -719,7 +726,8 @@ fun SettingsScreen(
                     Text(strings.settingsPlayer, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
 
                     Text("Qualité vidéo préférée", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(VideoQualityPref.entries) { q ->
                             FilterChip(
                                 selected = settings.videoQuality == q,
@@ -732,7 +740,8 @@ fun SettingsScreen(
                     }
 
                     Text("Piste audio préférée", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AudioLangPref.entries) { a ->
                             FilterChip(
                                 selected = settings.audioLangPref == a,
@@ -745,7 +754,8 @@ fun SettingsScreen(
                     }
 
                     Text("Sous-titres par défaut", color = SilverText)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(SubtitleLangPref.entries) { s ->
                             FilterChip(
                                 selected = settings.subtitleLangPref == s,
@@ -984,7 +994,7 @@ fun SettingsScreen(
                         label = { Text("URL Manifeste HTTPS officiel de mise à jour") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier
+                        modifier = Modifier.dpadKeyboardOnOk()
                             .fillMaxWidth()
                             .testTag("settings_update_manifest_input")
                     )
@@ -1190,6 +1200,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Définissez une phrase secrète (6 caractères min.) pour chiffrer la sauvegarde.", color = SilverText)
                     OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                         value = pendingBackupPass,
                         onValueChange = { pendingBackupPass = it },
                         label = { Text("Mot de passe de chiffrement") },
@@ -1231,6 +1242,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Attention : la restauration remplace vos abonnements et favoris actuels.", color = SilverText)
                     OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                         value = restorePass,
                         onValueChange = { restorePass = it },
                         label = { Text("Mot de passe de la sauvegarde") },
@@ -1378,7 +1390,7 @@ fun AdminScreen(
                         label = { Text("Endpoint API Admin (https://...)") },
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = bearerToken,
@@ -1387,7 +1399,7 @@ fun AdminScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(18.dp),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                     )
                     Button(
                         onClick = { onConnect(adminUrl, bearerToken) },

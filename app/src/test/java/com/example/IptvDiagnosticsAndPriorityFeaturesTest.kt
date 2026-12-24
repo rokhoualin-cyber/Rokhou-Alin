@@ -88,6 +88,22 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
             .build()
 
     @Test
+    fun valid_m3u_body_is_accepted_even_when_server_declares_text_html() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            makeResponse(
+                chain.request(),
+                200,
+                "#EXTM3U\\n#EXTINF:-1,News HD\\nhttp://stream.test/news.m3u8",
+                "text/html; charset=utf-8"
+            )
+        }.build()
+
+        val result = M3uParser(http).testM3uUrlForensic("http://iptv-html-header.test/playlist")
+
+        assertTrue("The M3U body is valid despite the misleading Content-Type: ${result.message}", result.ok)
+    }
+
+    @Test
     fun http_518_and_885_diagnostics_ua_fallback_and_forensic_trace_logging() = runBlocking {
         // 1) Persistent HTTP 518 on M3U -> explicit diagnostic, trace logged, subscription still saved cleanly
         val http518 = OkHttpClient.Builder().addInterceptor { chain ->
@@ -247,9 +263,9 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
     }
 
     @Test
-    fun priority_2_documentary_sport_world_ramadan_and_24_destinations(): Unit = runBlocking {
-        // 1) 25 AppDestinations including DOCUMENTARY and AI_HUB
-        assertEquals(25, AppDestination.entries.size)
+    fun priority_2_documentary_sport_world_ramadan_and_27_destinations(): Unit = runBlocking {
+        // 1) Keep all 27 current AppDestinations, including the latest FREE_CHANNELS entry.
+        assertEquals(27, AppDestination.entries.size)
         assertTrue(AppDestination.mainMenuRubrics.contains(AppDestination.DOCUMENTARY))
         assertTrue(AppDestination.mainMenuRubrics.contains(AppDestination.AI_HUB))
 

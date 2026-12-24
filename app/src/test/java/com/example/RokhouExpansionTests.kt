@@ -330,7 +330,7 @@ class RokhouExpansionServicesAndDbTest {
 
         SampledBackdropCache.clear()
         val uniqueRes = WallpaperCatalog.wallpapers.mapNotNull { it.drawableRes }.distinct()
-        assertEquals(12, uniqueRes.size)
+        assertEquals(13, uniqueRes.size)
         uniqueRes.forEach { resId ->
             val bmp = SampledBackdropCache.getOrDecode(context, resId, 240, 140)
             assertNotNull("Failed sampled decode for drawable $resId", bmp)
@@ -465,19 +465,19 @@ class RokhouExpansionUiTests {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_quiz_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("quiz_option_0").performClick()
-        composeRule.onNodeWithTag("quiz_next_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("game_card_MILLIONAIRE").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_MEMORY_MATCH"))
+        composeRule.onNodeWithTag("game_card_MEMORY_MATCH").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_SUDOKU"))
+        composeRule.onNodeWithTag("game_card_SUDOKU").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("games_tab_MEMORY").performClick()
+        // The current games hub opens a preview, then enters the selected game explicitly.
+        composeRule.onNodeWithTag("games_screen").performScrollToNode(hasTestTag("game_card_MILLIONAIRE"))
+        composeRule.onNodeWithTag("game_card_MILLIONAIRE").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_memory_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("memory_card_0").performClick()
-
-        composeRule.onNodeWithTag("games_tab_MORPION").performClick()
+        composeRule.onNodeWithTag("game_preview_start_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_morpion_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("morpion_cell_4").performClick()
+        composeRule.onNodeWithTag("games_active_screen").assertIsDisplayed()
         composeRule.waitForIdle()
         assertEquals(false, recordedWin)
     }
@@ -640,10 +640,10 @@ class RokhouExpansionMainNavTest {
         composeRule.onNodeWithText("RADIOS & CORAN FM").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_quran")
-        composeRule.onNodeWithText("CORAN NUMÉRIQUE").assertIsDisplayed()
+        composeRule.onNodeWithText("القرآن الكريم والعبادات").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_ramadan")
-        composeRule.onNodeWithText("CALENDRIER RAMADAN").assertIsDisplayed()
+        composeRule.onNodeWithText("Ramadan, Prières & Adhkar").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_games")
         composeRule.onNodeWithText("DIVERTISSEMENTS").assertIsDisplayed()

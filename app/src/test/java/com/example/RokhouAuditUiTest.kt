@@ -58,7 +58,7 @@ class RokhouAuditPhoneUiTest {
     }
 
     @Test
-    fun phone_navigation_wallpapers_settings_and_store_flows_work_end_to_end() {
+    fun phone_navigation_wallpapers_settings_and_apps_flows_work_end_to_end() {
         composeRule.waitForIdle()
         dismissIntroIfVisible()
 
@@ -139,15 +139,9 @@ class RokhouAuditPhoneUiTest {
         openDrawerAndNavigate("drawer_nav_admin")
         composeRule.onNodeWithText("CONSOLE SÉCURISÉE").assertIsDisplayed()
 
-        // 4. Store: Activate a valid license code via real UI interaction
-        openDrawerAndNavigate("drawer_nav_store")
-        composeRule.onNodeWithTag("license_code_input").performTextInput("ROKHOU-YEAR-A7K2-9M4P")
-        composeRule.onNodeWithTag("activate_license_button").performClick()
-        composeRule.waitUntil(timeoutMillis = 3_000) {
-            composeRule.onAllNodes(androidx.compose.ui.test.hasText("LICENCE ACTIVE : Annuel Royal"))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText("LICENCE ACTIVE : Annuel Royal").assertIsDisplayed()
+        // 4. Installed-app hub is the current destination; Store is no longer a drawer rubric.
+        openDrawerAndNavigate("drawer_nav_apps")
+        composeRule.onNodeWithTag("apps_screen").assertIsDisplayed()
 
         // 5. Settings: Toggle Arabic RTL, Light Ivory theme, Audio FR, Subtitle AR, Timeout 25s
         openDrawerAndNavigate("drawer_nav_settings")

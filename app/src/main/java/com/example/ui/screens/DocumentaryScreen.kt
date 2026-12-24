@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
@@ -175,14 +177,15 @@ fun DocumentaryScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier
+                modifier = Modifier.dpadKeyboardOnOk()
                     .fillMaxWidth()
                     .testTag("documentary_search_input")
             )
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(DocumentaryCategory.entries) { cat ->
                     var isFocused by remember { mutableStateOf(false) }
                     FilterChip(
@@ -251,7 +254,8 @@ fun DocumentaryScreen(
         if (docChannels.isNotEmpty()) {
             item {
                 SectionHeader("Chaînes Documentaires (${docChannels.size})")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(docChannels, key = { it.id }) { ch ->
                         MediaPosterCard(
                             title = ch.name,
@@ -272,7 +276,8 @@ fun DocumentaryScreen(
         if (docMovies.isNotEmpty()) {
             item {
                 SectionHeader("Films & Grands Reportages (${docMovies.size})")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(docMovies, key = { it.id }) { m ->
                         MediaPosterCard(
                             title = m.title,
@@ -293,7 +298,8 @@ fun DocumentaryScreen(
         if (docSeries.isNotEmpty()) {
             item {
                 SectionHeader("Séries Documentaires (${docSeries.size})")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(docSeries, key = { it.id }) { s ->
                         MediaPosterCard(
                             title = s.title,

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -260,7 +261,9 @@ fun CinematicScreensaverOverlay(
 
     val context = LocalContext.current
     val density = LocalDensity.current
-    val isLowRam = remember(context) { RokhouApplication.detectLowRamDevice(context) }
+    val isLowRam = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+    }
     val scenes = ScreensaverCatalog.scenes
     val focusRequester = remember { FocusRequester() }
 

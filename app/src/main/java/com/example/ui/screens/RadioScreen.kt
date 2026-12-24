@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -341,7 +342,7 @@ fun RadioScreen(
                                 label = { Text("ابحث عن إذاعة عالمية (مثل: Medi1، BBC، Quran)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.weight(1f).testTag("radio_search_input")
+                                modifier = Modifier.dpadKeyboardOnOk().weight(1f).testTag("radio_search_input")
                             )
                             Button(
                                 onClick = { onSearchWorldRadios(searchWorldQuery, null) },
@@ -448,7 +449,7 @@ fun RadioScreen(
                                 label = { Text("رابط خلاصة RSS (HTTPS)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth().testTag("podcast_rss_input")
+                                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("podcast_rss_input")
                             )
                             Button(
                                 onClick = { onLoadPodcastFeed(podcastRssInput) },
@@ -595,7 +596,7 @@ fun RadioScreen(
                         label = { Text("اسم المحطة") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("custom_radio_name_input")
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("custom_radio_name_input")
                     )
                     OutlinedTextField(
                         value = streamUrl,
@@ -603,7 +604,7 @@ fun RadioScreen(
                         label = { Text("رابط البث الصوتي (HTTP/HTTPS)") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("custom_radio_url_input")
+                        modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("custom_radio_url_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -612,7 +613,7 @@ fun RadioScreen(
                             label = { Text("الدولة") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.dpadKeyboardOnOk().weight(1f)
                         )
                         OutlinedTextField(
                             value = category,
@@ -620,7 +621,7 @@ fun RadioScreen(
                             label = { Text("التصنيف") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.dpadKeyboardOnOk().weight(1f)
                         )
                     }
                     Row(

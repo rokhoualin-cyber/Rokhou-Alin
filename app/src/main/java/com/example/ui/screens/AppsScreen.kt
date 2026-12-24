@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
@@ -302,7 +304,7 @@ fun AppsScreen(
                 focusedContainerColor = RoyalBlueDeep.copy(alpha = 0.72f),
                 unfocusedContainerColor = RoyalBlueDeep.copy(alpha = 0.56f)
             ),
-            modifier = Modifier
+            modifier = Modifier.dpadKeyboardOnOk()
                 .fillMaxWidth()
                 .testTag("apps_search_input")
         )
@@ -311,7 +313,7 @@ fun AppsScreen(
 
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.focusGroup().fillMaxWidth()
         ) {
             val modes = listOf(
                 AppsFilterMode.ALL to when (language) { AppLanguage.AR -> "الكل"; AppLanguage.EN -> "All"; AppLanguage.FR -> "Toutes" },
@@ -341,7 +343,7 @@ fun AppsScreen(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().testTag("apps_folders_row")
+            modifier = Modifier.focusGroup().fillMaxWidth().testTag("apps_folders_row")
         ) {
             items(folders, key = { it.id }) { folder ->
                 FilterChip(
@@ -372,7 +374,7 @@ fun AppsScreen(
         // Sort Modes row
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth().testTag("apps_sort_row")
+            modifier = Modifier.focusGroup().fillMaxWidth().testTag("apps_sort_row")
         ) {
             items(com.example.data.launcher.AppSortMode.entries) { mode ->
                 FilterChip(
@@ -422,13 +424,13 @@ fun AppsScreen(
                     }
 
                     Surface(
+                        onClick = { onLaunchApp(app) },
                         color = RoyalSurfaceElevated.copy(alpha = 0.86f),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .orbitingGoldenFocusGlow(focused = focused, cornerRadius = 16.dp, strokeWidth = 2.dp)
                             .onFocusChanged { focused = it.isFocused }
-                            .clickable { onLaunchApp(app) }
                             .testTag("installed_app_${app.packageName}")
                     ) {
                         Column(
@@ -537,6 +539,7 @@ fun AppsScreen(
             },
             text = {
                 OutlinedTextField(
+                modifier = Modifier.dpadKeyboardOnOk(),
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
                     singleLine = true,

@@ -60,6 +60,7 @@
     </queries>
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:name=".RokhouApplication"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"

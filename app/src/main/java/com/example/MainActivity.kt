@@ -92,9 +92,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -156,6 +160,7 @@ import com.example.ui.screens.ReplayScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SeriesScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.CatalogSectionVisibilitySettings
 import com.example.ui.screens.SportScreen
 import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.SupportScreen
@@ -607,9 +612,9 @@ fun RokhouAppRoot(
                                         settings = settings,
                                         isOnline = isOnline,
                                         subscriptions = subscriptions,
-                                        channels = channels,
-                                        movies = movies,
-                                        series = series,
+                                        channels = if (settings.showChannelsSection) channels else emptyList(),
+                                        movies = if (settings.showMoviesSection) movies else emptyList(),
+                                        series = if (settings.showSeriesSection) series else emptyList(),
                                         favorites = favorites,
                                         history = history,
                                         notifications = notifications,
@@ -957,8 +962,14 @@ fun RokhouAppRoot(
                                         onCancelSync = viewModel::cancelSync
                                     )
 
-                                    AppDestination.SETTINGS -> SettingsScreen(
-                                        settings = settings,
+                                    AppDestination.SETTINGS -> Column(Modifier.fillMaxSize()) {
+                                        CatalogSectionVisibilitySettings(
+                                            settings = settings,
+                                            onVisibilityChanged = viewModel::updateCatalogSectionVisibility
+                                        )
+                                        Box(Modifier.weight(1f)) {
+                                            SettingsScreen(
+                                                settings = settings,
                                         parentalUnlocked = parentalUnlocked,
                                         updateResult = updateResult,
                                         diagnostics = diagnostics,
@@ -1014,7 +1025,8 @@ fun RokhouAppRoot(
                                         onImportLauncherConfigJson = viewModel::importLauncherConfigJson,
                                         onResetSafeSettings = viewModel::resetSafeSettingsPreserveSubs
                                     )
-
+                                        }
+                                    }
                                     AppDestination.SUPPORT -> SupportScreen(
                                         diagnostics = diagnostics,
                                         logs = diagnosticLogs,
@@ -1669,6 +1681,9 @@ private fun RokhouSideNavigationRail(
     onSelect: (AppDestination) -> Unit
 ) {
     val spectral = LocalSpectralPalette.current
+    // Restore focus to the rail only when the user navigated from the rail itself.
+    // Shortcuts inside a screen should retain their natural content focus.
+    var restoreRailFocusAfterSelection by remember { mutableStateOf(false) }
     val sidebarShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
     Surface(
         color = Color.Transparent,
@@ -1703,6 +1718,8 @@ private fun RokhouSideNavigationRail(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .focusGroup()
+                .testTag("tv_side_navigation_list")
                 .padding(vertical = 14.dp, horizontal = if (expanded) 10.dp else 6.dp),
             horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -1761,7 +1778,16 @@ private fun RokhouSideNavigationRail(
 
             (AppDestination.mainMenuRubrics + AppDestination.QR_TRANSFER).forEach { dest ->
                 val selected = current == dest
+                val itemFocusRequester = remember(dest) { FocusRequester() }
                 var isFocused by remember { mutableStateOf(false) }
+                LaunchedEffect(selected) {
+                    if (selected && restoreRailFocusAfterSelection) {
+                        // Restore focus only after a rail selection, not after in-content shortcuts.
+                        withFrameNanos { }
+                        runCatching { itemFocusRequester.requestFocus() }
+                        restoreRailFocusAfterSelection = false
+                    }
+                }
                 val itemShape = RoundedCornerShape(16.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1769,6 +1795,7 @@ private fun RokhouSideNavigationRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
+                        .focusRequester(itemFocusRequester)
                         .clip(itemShape)
                         .background(
                             when {
@@ -1791,7 +1818,10 @@ private fun RokhouSideNavigationRail(
                             } else Modifier
                         )
                         .onFocusChanged { isFocused = it.isFocused }
-                        .clickable { onSelect(dest) }
+                        .clickable {
+                            restoreRailFocusAfterSelection = true
+                            onSelect(dest)
+                        }
                         .padding(horizontal = if (expanded) 10.dp else 4.dp, vertical = 8.dp)
                         .testTag(dest.testTag)
                 ) {

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,8 +15,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
@@ -62,14 +69,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -273,7 +285,7 @@ fun MoviesScreen(
                     },
                     shape = RoundedCornerShape(50),
                     singleLine = true,
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .weight(1f)
                         .testTag("movies_search_input")
                 )
@@ -295,9 +307,41 @@ fun MoviesScreen(
             }
         }
 
+        // Keep provider bouquets/categories directly reachable; advanced filters remain optional.
+        if (genres.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(
+                    modifier = Modifier.focusGroup().testTag("movies_category_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(genres) { genre ->
+                        FilterChip(
+                            selected = selectedGenre == genre,
+                            onClick = { selectedGenre = if (selectedGenre == genre) null else genre },
+                            label = { Text(genre) },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = RoyalSurface.copy(alpha = 0.85f),
+                                labelColor = SilverText,
+                                selectedContainerColor = RoyalBluePrimary,
+                                selectedLabelColor = SilverCrisp
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedGenre == genre,
+                                borderColor = SilverBorder,
+                                selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
         if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = favoritesOnly,
@@ -375,26 +419,6 @@ fun MoviesScreen(
                             )
                         )
                     }
-                }
-                items(genres) { g ->
-                    FilterChip(
-                        selected = selectedGenre == g,
-                        onClick = { selectedGenre = if (selectedGenre == g) null else g },
-                        label = { Text(g) },
-                        shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = RoyalSurface.copy(alpha = 0.85f),
-                            labelColor = SilverText,
-                            selectedContainerColor = RoyalBluePrimary,
-                            selectedLabelColor = SilverCrisp
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedGenre == g,
-                            borderColor = SilverBorder,
-                            selectedBorderColor = SkyBlueGlow.copy(alpha = 0.65f)
-                        )
-                    )
                 }
                 items(years) { yr ->
                     FilterChip(
@@ -587,7 +611,7 @@ fun MoviesScreen(
                         ) {
                             Icon(Icons.Default.Clear, contentDescription = null, tint = SubtleGold, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Réinitialiser", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
+                            Text("Réinitialiser les filtres", style = MaterialTheme.typography.labelSmall, color = SubtleGold)
                         }
                     }
                 }
@@ -647,15 +671,26 @@ fun MoviesScreen(
 
     selectedMovie?.let { movie ->
         val hist = historyMap[movie.id]
-        ModalBottomSheet(
+        val moviePlayFocusRequester = remember(movie.id) { FocusRequester() }
+        LaunchedEffect(movie.id) {
+            // Wait until the dialog content and its focus target are attached before requesting focus.
+            withFrameNanos { }
+            runCatching { moviePlayFocusRequester.requestFocus() }
+        }
+        Dialog(
             onDismissRequest = { selectedMovie = null },
-            containerColor = RoyalCanvas,
-            contentColor = SilverCrisp,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+                shape = RoundedCornerShape(24.dp),
+                color = RoyalCanvas,
+                contentColor = SilverCrisp
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -775,7 +810,7 @@ fun MoviesScreen(
                             },
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).focusRequester(moviePlayFocusRequester)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
@@ -806,6 +841,7 @@ fun MoviesScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -965,7 +1001,7 @@ fun SeriesScreen(
                     },
                     shape = RoundedCornerShape(50),
                     singleLine = true,
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .weight(1f)
                         .testTag("series_search_input")
                 )
@@ -989,7 +1025,8 @@ fun SeriesScreen(
 
         if (showFilters) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
                         selected = favoritesOnly,
@@ -1263,20 +1300,32 @@ fun SeriesScreen(
     }
 
     selectedSeries?.let { s ->
+        val firstEpisodeFocusRequester = remember(s.id) { FocusRequester() }
         val seasons = remember(episodes) { episodes.map { it.seasonNumber }.distinct().sorted() }
         var activeSeason by remember(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
         val seasonEpisodes = remember(episodes, activeSeason) { episodes.filter { it.seasonNumber == activeSeason } }
         val historyByEpisode = remember(history) { history.filter { it.mediaType == "EPISODE" }.associateBy { it.itemId } }
+        LaunchedEffect(s.id, seasonEpisodes.firstOrNull()?.id) {
+            if (seasonEpisodes.isNotEmpty()) {
+                // LazyColumn items attach after the dialog frame; requesting focus earlier throws.
+                withFrameNanos { }
+                runCatching { firstEpisodeFocusRequester.requestFocus() }
+            }
+        }
 
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = onCloseSeries,
-            containerColor = RoyalCanvas,
-            contentColor = SilverCrisp,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+                shape = RoundedCornerShape(24.dp),
+                color = RoyalCanvas,
+                contentColor = SilverCrisp
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1381,7 +1430,7 @@ fun SeriesScreen(
                     }
                 }
                 LazyColumn(
-                    modifier = Modifier.height(280.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (seasonEpisodes.isEmpty()) {
@@ -1417,7 +1466,9 @@ fun SeriesScreen(
                                         contentColor = SilverCrisp
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("episode_play_button_${ep.id}")
+                                    modifier = Modifier
+                                        .then(if (ep.id == seasonEpisodes.firstOrNull()?.id) Modifier.focusRequester(firstEpisodeFocusRequester) else Modifier)
+                                        .testTag("episode_play_button_${ep.id}")
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -1428,6 +1479,7 @@ fun SeriesScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
             }
         }
     }
@@ -1615,13 +1667,14 @@ fun SportScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
             )
         }
 
         if (categories.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
                             selected = activeCat == null,
@@ -1670,7 +1723,8 @@ fun SportScreen(
             }
             if (displayed.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(displayed.take(6), key = { "arena_${it.id}" }) { ch ->
                             SportDirectArenaCard(
                                 title = ch.name,
@@ -1740,7 +1794,8 @@ fun SportScreen(
 
         if (sportLeagues.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(sportLeagues, key = { it.key }) { league ->
                         FilterChip(
                             selected = selectedLeagueKey == league.key,
@@ -1998,7 +2053,8 @@ fun KidsScreen(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Tout", "Chaînes TV", "Films & Animés", "Séries Kids").forEachIndexed { idx, label ->
                     item {
                         FilterChip(
@@ -2021,7 +2077,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 1) && kidsChannels.isNotEmpty()) {
             item {
                 SectionHeader("Chaînes Jeunesse")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsChannels, key = { it.id }) { ch ->
                         MediaPosterCard(
                             title = ch.name,
@@ -2042,7 +2099,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 2) && kidsMovies.isNotEmpty()) {
             item {
                 SectionHeader("Dessins animés & Films Kids")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsMovies, key = { it.id }) { m ->
                         MediaPosterCard(
                             title = m.title,
@@ -2063,7 +2121,8 @@ fun KidsScreen(
         if ((subTab == 0 || subTab == 3) && kidsSeries.isNotEmpty()) {
             item {
                 SectionHeader("Séries Jeunesse")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(kidsSeries, key = { it.id }) { s ->
                         MediaPosterCard(
                             title = s.title,
@@ -2131,12 +2190,13 @@ fun ReplayScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SilverText) },
                 shape = RoundedCornerShape(50),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
             )
         }
         if (channelNames.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         FilterChip(
                             selected = selectedChannel == null,

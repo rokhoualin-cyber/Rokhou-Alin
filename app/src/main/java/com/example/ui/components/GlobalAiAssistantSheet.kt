@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.components.dpadKeyboardOnOk
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -390,7 +391,7 @@ fun GlobalAiAssistantSheet(
                         focusedTextColor = SilverCrisp,
                         unfocusedTextColor = SilverCrisp
                     ),
-                    modifier = Modifier
+                    modifier = Modifier.dpadKeyboardOnOk()
                         .weight(1f)
                         .testTag("global_ai_input")
                 )

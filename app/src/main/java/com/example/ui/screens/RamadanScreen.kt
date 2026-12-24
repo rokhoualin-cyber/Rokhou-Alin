@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -316,7 +317,8 @@ fun RamadanScreen(
             if (ramadanChannels.isNotEmpty()) {
                 item {
                     SectionHeader("Chaînes Islamiques & Coran TV (${ramadanChannels.size})")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(ramadanChannels, key = { it.id }) { ch ->
                             MediaPosterCard(
                                 title = ch.name,
@@ -333,7 +335,8 @@ fun RamadanScreen(
             if (ramadanSeries.isNotEmpty()) {
                 item {
                     SectionHeader("Séries & Feuilletons Ramadan (${ramadanSeries.size})")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(ramadanSeries, key = { it.id }) { s ->
                             MediaPosterCard(
                                 title = s.title,
@@ -350,7 +353,8 @@ fun RamadanScreen(
             if (ramadanMovies.isNotEmpty()) {
                 item {
                     SectionHeader("Films & Récits Ramadan (${ramadanMovies.size})")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(
+            modifier = Modifier.focusGroup(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(ramadanMovies, key = { it.id }) { m ->
                             MediaPosterCard(
                                 title = m.title,

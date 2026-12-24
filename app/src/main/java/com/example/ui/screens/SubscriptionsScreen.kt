@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.dpadKeyboardOnOk
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -723,7 +724,7 @@ private fun SubscriptionEditorSheet(
                         }
                     }
                 } else null,
-                modifier = Modifier.fillMaxWidth().testTag("sub_name_input")
+                modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("sub_name_input")
             )
 
             OutlinedTextField(
@@ -745,7 +746,7 @@ private fun SubscriptionEditorSheet(
                         if (serverUrl.isNotBlank()) {
                             IconButton(
                                 onClick = { serverUrl = "" },
-                                modifier = Modifier.testTag("sub_url_clear_btn")
+                                modifier = Modifier.dpadKeyboardOnOk().testTag("sub_url_clear_btn")
                             ) {
                                 Icon(Icons.Default.Clear, contentDescription = "مسح", tint = StatusAlert)
                             }
@@ -780,7 +781,7 @@ private fun SubscriptionEditorSheet(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("sub_user_input")
+                    modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("sub_user_input")
                 )
                 OutlinedTextField(
                     value = password,
@@ -811,7 +812,7 @@ private fun SubscriptionEditorSheet(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("sub_pass_input")
+                    modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth().testTag("sub_pass_input")
                 )
             }
 
@@ -834,7 +835,7 @@ private fun SubscriptionEditorSheet(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = extraParams,
@@ -842,7 +843,7 @@ private fun SubscriptionEditorSheet(
                     label = { Text("Champs complémentaires (optionnel)") },
                     shape = RoundedCornerShape(18.dp),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.dpadKeyboardOnOk().fillMaxWidth()
                 )
             }
 

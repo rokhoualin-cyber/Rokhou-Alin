@@ -239,14 +239,19 @@ internal inline fun <T> executeWithTransientRetry(
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
-    val maxAttempts = 2
+    // Initial attempt plus two bounded retries for transient failures.
+    val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
         }
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || resp.code in 500..599)) {
+                // HTTP 518 is commonly a WAF challenge, not a transient server outage.
+                // Rotate User-Agent immediately instead of multiplying retries for each agent.
+                if (attempt < maxAttempts - 1 &&
+                    (resp.code == 429 || (resp.code in 500..599 && resp.code != 518))
+                ) {
                     val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
@@ -400,21 +405,56 @@ class XtreamClient(
     }
 
     private fun openJsonArrayReader(body: okhttp3.ResponseBody?): JsonReader? {
-        val stream = body?.byteStream() ?: return null
+        val stream = body?.byteStream() ?: throw IllegalStateException("Réponse Xtream vide")
         val pushback = PushbackReader(InputStreamReader(stream, Charsets.UTF_8), 16)
+        val prefix = StringBuilder(512)
+        var firstMeaningful: Char? = null
         var scanned = 0
         val maxPrefixScan = 8192
         while (scanned < maxPrefixScan) {
             val ch = pushback.read()
-            if (ch == -1) return null
+            if (ch == -1) break
             scanned++
             val c = ch.toChar()
-            if (c == '[') {
-                pushback.unread(ch)
-                return JsonReader(pushback).apply { isLenient = true }
+            if (prefix.length < maxPrefixScan) prefix.append(c)
+            if (firstMeaningful == null && !c.isWhitespace() && c != '\uFEFF') {
+                firstMeaningful = c
+            }
+            // Providers sometimes prepend PHP notices/warnings (for example <br><b>Warning</b>)
+            // before an otherwise valid JSON array. Recover that array, but never accept arrays
+            // embedded in a JSON error object or an HTML login/challenge page.
+            if (c == '[' && firstMeaningful != '{') {
+                // Inspect the prefix only once, at the candidate array; avoid per-character
+                // String allocations while scanning large warning-prefixed responses.
+                val prefixLower = prefix.toString().lowercase(Locale.ROOT)
+                val isHtmlDocument = prefixLower.contains("<html") || prefixLower.contains("<!doctype")
+                if (!isHtmlDocument) {
+                    pushback.unread(ch)
+                    return JsonReader(pushback).apply { isLenient = true }
+                }
             }
         }
-        return null
+
+        val sample = prefix.toString().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        if (sample.startsWith("<!doctype", ignoreCase = true) || sample.startsWith("<html", ignoreCase = true)) {
+            throw IllegalStateException("Page HTML reçue au lieu d'une liste Xtream JSON")
+        }
+        if (sample.startsWith("{")) {
+            val error = runCatching { JSONObject(sample) }.getOrNull()
+            val userInfo = error?.optJSONObject("user_info")
+            if (userInfo != null && userInfo.optString("auth") == "0") {
+                throw IptvAuthException(
+                    userInfo.optString("message").ifBlank { "Identifiants Xtream refusés" }
+                )
+            }
+            val detail = error?.optString("error").orEmpty()
+                .ifBlank { error?.optString("message").orEmpty() }
+            throw IllegalStateException(
+                detail.ifBlank { "Réponse Xtream invalide : tableau JSON attendu" }
+            )
+        }
+        if (sample.isBlank()) throw IllegalStateException("Réponse Xtream vide")
+        throw IllegalStateException("Réponse Xtream invalide : tableau JSON attendu")
     }
 
     private fun JsonReader.readScalarAsString(): String {
@@ -753,7 +793,14 @@ class XtreamClient(
                 throw IptvAuthException("Accès Live TV refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Live TV", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException(
+                    "Réponse liste Live TV invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}"
+                )
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             reader.use { jr ->
@@ -892,7 +939,14 @@ class XtreamClient(
                 throw IptvAuthException("Accès VOD refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("VOD", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException(
+                    "Réponse liste Films invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}"
+                )
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             var index = 0

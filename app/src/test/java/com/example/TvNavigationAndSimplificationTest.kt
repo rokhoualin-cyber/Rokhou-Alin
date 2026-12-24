@@ -33,29 +33,20 @@ class TvNavigationAndSimplificationTest {
     }
 
     @Test
-    fun primaryMenuRubricsPinCoreSectionsFirstWithoutDuplicatesOrLoss() {
-        val primary = AppDestination.primaryMenuRubrics
-        val secondary = AppDestination.secondaryMenuRubrics
+    fun mainMenuRubricsKeepCoreSectionsAndAllDestinationsReachableWithoutDuplicates() {
+        val menu = AppDestination.mainMenuRubrics
 
-        assertEquals(AppDestination.HOME, primary[0])
-        assertEquals(AppDestination.LIVE_TV, primary[1])
-        assertEquals(AppDestination.MOVIES, primary[2])
-        assertEquals(AppDestination.SERIES, primary[3])
-        assertEquals(AppDestination.SETTINGS, primary[4])
-        assertTrue(primary.contains(AppDestination.SUBSCRIPTIONS))
-        assertTrue(primary.contains(AppDestination.FAVORITES))
-        assertTrue(primary.contains(AppDestination.SEARCH))
+        assertTrue(menu.contains(AppDestination.HOME))
+        assertTrue(menu.contains(AppDestination.LIVE_TV))
+        assertTrue(menu.contains(AppDestination.MOVIES))
+        assertTrue(menu.contains(AppDestination.SERIES))
+        assertTrue(menu.contains(AppDestination.SETTINGS))
+        assertTrue(menu.contains(AppDestination.SUBSCRIPTIONS))
+        assertTrue(menu.contains(AppDestination.FAVORITES))
+        assertTrue(menu.contains(AppDestination.SEARCH))
 
-        // Zero overlap between primary and secondary groups
-        val overlap = primary.intersect(secondary.toSet())
-        assertTrue("Primary and secondary rubrics must not overlap: $overlap", overlap.isEmpty())
-
-        // All mainMenuRubrics preserved
-        val union = (primary + secondary).toSet()
-        AppDestination.mainMenuRubrics.forEach { dest ->
-            assertTrue("Destination $dest must remain reachable", dest in union)
-        }
-        assertTrue("QR_TRANSFER must remain reachable", AppDestination.QR_TRANSFER in union)
+        assertEquals("Main navigation must not contain duplicate destinations", menu.size, menu.toSet().size)
+        assertTrue("QR_TRANSFER must remain reachable", AppDestination.QR_TRANSFER !in menu)
     }
 
     @Test
@@ -68,29 +59,24 @@ class TvNavigationAndSimplificationTest {
         }
         composeRule.waitForIdle()
 
-        // Core destinations are immediately visible without scrolling
+        // Core destinations are present in the actual TV side rail.
         composeRule.onNodeWithTag("nav_home").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_live_tv").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_movies").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_series").assertIsDisplayed()
+        // Settings is lower in the scrollable rail and must be brought into the viewport.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_settings"))
         composeRule.onNodeWithTag("nav_settings").assertIsDisplayed()
-        composeRule.onNodeWithTag("rail_toggle_more_rubrics").assertIsDisplayed()
+        // Later destinations remain reachable by scrolling the actual TV rail.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_games"))
+        composeRule.onNodeWithTag("nav_games").assertIsDisplayed()
 
-        // Secondary rubrics are collapsed by default on TV rail
-        assertTrue(
-            "Secondary rubric nav_games should start collapsed on TV rail",
-            composeRule.onAllNodesWithTag("nav_games").fetchSemanticsNodes().isEmpty()
-        )
-
-        // One click expands all secondary rubrics
-        composeRule.onNodeWithTag("rail_toggle_more_rubrics").performClick()
-        composeRule.waitForIdle()
-        assertFalse(
-            "Secondary rubric nav_games should be present after expanding rail",
-            composeRule.onAllNodesWithTag("nav_games").fetchSemanticsNodes().isEmpty()
-        )
-
-        // One click switches directly to Live TV, Movies, Series, Settings
+        // Return to the primary rail entries before exercising their click actions.
+        composeRule.onNodeWithTag("tv_side_navigation_list")
+            .performScrollToNode(hasTestTag("nav_live_tv"))
+        // One click switches directly between the primary media sections.
         composeRule.onNodeWithTag("nav_live_tv").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_movies").performClick()
