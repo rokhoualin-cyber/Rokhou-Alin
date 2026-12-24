@@ -204,6 +204,7 @@ class RokhouWorldLauncherTest {
         composeRule.onNodeWithTag("diagnostics_screen")
             .performScrollToNode(hasTestTag("diag_clear_cache_button"))
         composeRule.onNodeWithTag("diag_clear_cache_button").performClick()
+        composeRule.onNodeWithTag("confirm_clear_cache_button").assertIsDisplayed().performClick()
         assertTrue(cacheCleared)
 
         composeRule.onNodeWithTag("diagnostics_screen")
