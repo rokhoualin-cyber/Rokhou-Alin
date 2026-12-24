@@ -424,13 +424,13 @@ fun AppsScreen(
                     }
 
                     Surface(
+                        onClick = { onLaunchApp(app) },
                         color = RoyalSurfaceElevated.copy(alpha = 0.86f),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .orbitingGoldenFocusGlow(focused = focused, cornerRadius = 16.dp, strokeWidth = 2.dp)
                             .onFocusChanged { focused = it.isFocused }
-                            .clickable { onLaunchApp(app) }
                             .testTag("installed_app_${app.packageName}")
                     ) {
                         Column(
