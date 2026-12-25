@@ -13,9 +13,9 @@ import java.util.concurrent.TimeUnit
  * fragile IPTV servers or triggering HTTP 429/WAF throttling.
  */
 object IptvNetworkPool {
-    private const val DEFAULT_CONNECT_TIMEOUT_SEC = 15L
-    private const val DEFAULT_READ_TIMEOUT_SEC = 45L
-    private const val DEFAULT_CALL_TIMEOUT_SEC = 180L
+    private const val DEFAULT_CONNECT_TIMEOUT_SEC = 20L
+    private const val DEFAULT_READ_TIMEOUT_SEC = 75L
+    private const val DEFAULT_CALL_TIMEOUT_SEC = 240L
 
     @Volatile
     private var lowRamConfigured: Boolean = false
@@ -65,9 +65,12 @@ object IptvNetworkPool {
      */
     fun clientFor(baseClient: OkHttpClient, timeoutSec: Int?): OkHttpClient {
         val sec = timeoutSec?.coerceIn(10, 90)?.toLong() ?: return baseClient
-        val connectSec = sec.coerceIn(10L, 20L)
-        val readSec = (sec * 2L).coerceIn(25L, 90L)
-        val callSec = (sec * 4L).coerceIn(90L, 240L)
+        val connectSec = (sec / 2L).coerceIn(10L, 25L)
+        // IPTV providers often pause while generating large playlists/catalog pages.
+        // Allow a longer quiet read window without increasing parser buffers or parallelism.
+        val readSec = (sec * 2L).coerceIn(45L, 120L)
+        // Keep a hard upper bound so a dead provider cannot freeze the UI indefinitely.
+        val callSec = (sec * 3L).coerceIn(120L, 300L)
         return baseClient.newBuilder()
             .connectTimeout(connectSec, TimeUnit.SECONDS)
             .readTimeout(readSec, TimeUnit.SECONDS)
