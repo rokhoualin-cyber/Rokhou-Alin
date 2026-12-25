@@ -471,6 +471,7 @@ fun RokhouAppRoot(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDefaultLauncherStatus()
+                viewModel.checkUpdates(manual = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
