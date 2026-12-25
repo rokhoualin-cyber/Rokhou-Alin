@@ -239,37 +239,22 @@ internal inline fun <T> executeWithTransientRetry(
     retryServer5xx: Boolean = true,
     block: (Response) -> T
 ): T {
-    var lastRetryable: IOException? = null
     val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
         }
-        try {
-            client.newCall(request).execute().use { resp ->
-                val retryableServerError = resp.code in 500..599 && resp.code != 518 && resp.code != 884
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && retryableServerError))) {
-                    val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
-                    if (delayMs > 0L) Thread.sleep(delayMs)
-                    return@use Unit
-                }
-                return block(resp)
+        client.newCall(request).execute().use { resp ->
+            val retryableServerError = resp.code in 500..599 && resp.code != 518 && resp.code != 884
+            if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && retryableServerError))) {
+                val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
+                if (delayMs > 0L) Thread.sleep(delayMs)
+                return@use Unit
             }
-        } catch (e: InterruptedIOException) {
-            if (e !is SocketTimeoutException || attempt == maxAttempts - 1) throw e
-            lastRetryable = e
-            Thread.sleep(400L * (attempt + 1))
-        } catch (e: UnknownHostException) {
-            lastRetryable = e
-            if (attempt == maxAttempts - 1) throw e
-            Thread.sleep(500L * (attempt + 1))
-        } catch (e: SocketTimeoutException) {
-            lastRetryable = e
-            if (attempt == maxAttempts - 1) throw e
-            Thread.sleep(400L * (attempt + 1))
+            return block(resp)
         }
     }
-    throw lastRetryable ?: IOException("Échec réseau temporaire")
+    throw IOException("Échec réseau temporaire après trois tentatives serveur")
 }
 
 internal inline fun <T> executeWithUaAndTransientRetry(
