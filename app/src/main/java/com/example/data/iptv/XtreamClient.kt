@@ -308,7 +308,7 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         .header("User-Agent", IPTV_FALLBACK_USER_AGENTS.last())
         .header("Accept", acceptHeader)
         .build()
-    return executeWithTransientRetry(client, finalReq, block)
+    return executeWithTransientRetry(client, finalReq, retryServer5xx = true, block = block)
 }
 
 class XtreamClient(
