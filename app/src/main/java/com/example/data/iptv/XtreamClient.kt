@@ -299,16 +299,12 @@ internal inline fun <T> executeWithUaAndTransientRetry(
             // User-Agent cannot change DNS resolution; stop cycling through agents.
             throw e
         }
-        if (!retryNextUa && result != null) {
-            return result
+        if (!retryNextUa) {
+            @Suppress("UNCHECKED_CAST")
+            return result as T
         }
     }
-    val finalReq = Request.Builder()
-        .url(url)
-        .header("User-Agent", IPTV_FALLBACK_USER_AGENTS.last())
-        .header("Accept", acceptHeader)
-        .build()
-    return executeWithTransientRetry(client, finalReq, retryServer5xx = true, block = block)
+    throw IOException("Échec après rotation bornée des User-Agent IPTV")
 }
 
 class XtreamClient(
