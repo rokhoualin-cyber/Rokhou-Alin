@@ -130,7 +130,7 @@ class M3uParser(
             var retryNextUa = false
             val t0 = System.currentTimeMillis()
             val result = try {
-                executeWithTransientRetry(client, req, retryServer5xx = isLast) { resp ->
+                executeWithTransientRetry(client, req, retryServer5xx = true) { resp ->
                     val latency = System.currentTimeMillis() - t0
                     if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                         retryNextUa = true
