@@ -88,7 +88,7 @@ data class UserSettings(
     val parentalPinConfigured: Boolean = false,
     val blockAdultContent: Boolean = true,
     val protectSensitiveSettings: Boolean = false,
-    val updateManifestUrl: String = "",
+    val updateManifestUrl: String = "https://github.com/rokhoualin-cyber/Rokhou-Alin/releases/latest/download/manifest.json",
     val adminApiUrl: String = "",
     val qrRelayUrl: String = "",
     val lastUpdateCheckAt: Long = 0L,
@@ -232,7 +232,7 @@ class UserPreferencesRepository(private val context: Context) {
             parentalPinConfigured = !prefs[Keys.PIN_HASH].isNullOrBlank(),
             blockAdultContent = prefs[Keys.BLOCK_ADULT] ?: true,
             protectSensitiveSettings = prefs[Keys.PROTECT_SETTINGS] ?: false,
-            updateManifestUrl = prefs[Keys.UPDATE_MANIFEST_URL] ?: "",
+            updateManifestUrl = prefs[Keys.UPDATE_MANIFEST_URL].orEmpty().ifBlank { "https://github.com/rokhoualin-cyber/Rokhou-Alin/releases/latest/download/manifest.json" },
             adminApiUrl = prefs[Keys.ADMIN_API_URL] ?: "",
             qrRelayUrl = prefs[Keys.QR_RELAY_URL] ?: "",
             lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
@@ -383,7 +383,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateManifestUrl(url: String) {
-        context.dataStore.edit { it[Keys.UPDATE_MANIFEST_URL] = url.trim() }
+        context.dataStore.edit { it[Keys.UPDATE_MANIFEST_URL] = url.trim().ifBlank { "https://github.com/rokhoualin-cyber/Rokhou-Alin/releases/latest/download/manifest.json" } }
     }
 
     suspend fun updateAdminApiUrl(url: String) {
