@@ -209,13 +209,12 @@ class StalkerClient(
                 // A different User-Agent cannot fix a DNS lookup failure.
                 throw e
             }
-            if (!retryNext && res != null) return res
+            if (!retryNext) {
+                @Suppress("UNCHECKED_CAST")
+                return res as T
+            }
         }
-        val finalReq = buildStalkerRequest(url, normalizedMac, base, token, cookies, STALKER_USER_AGENTS.last())
-        return executeWithTransientRetry(client, finalReq, retryServer5xx = true) { resp ->
-            extractSetCookies(resp, cookies)
-            block(resp)
-        }
+        throw IOException("Échec après rotation bornée des User-Agent Stalker")
     }
 
     suspend fun handshakeAndProfile(portalUrl: String, mac: String, timeoutSec: Int? = null): StalkerTestResult = withContext(Dispatchers.IO) {
