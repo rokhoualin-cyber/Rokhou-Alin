@@ -132,7 +132,7 @@ class RokhouApplication : Application(), ImageLoaderFactory {
         /** Safe low-RAM check shared by UI and cache-management code. */
         fun detectLowRamDevice(context: android.content.Context): Boolean {
             val manager = context.applicationContext
-                .getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+                .getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager
             return manager?.isLowRamDevice ?: false
         }
 
