@@ -157,6 +157,36 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
     }
 
     @Test
+    fun stalker_provider_http_884_tries_alternate_user_agent() = runBlocking {
+        val seenAgents = mutableListOf<String>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val ua = request.header("User-Agent").orEmpty()
+            seenAgents.add(ua)
+            if (ua.contains("VLC")) {
+                makeResponse(
+                    request,
+                    200,
+                    """{"js":{"data":[{"id":"77","name":"News HD","tv_genre_id":"1","cmd":"ffrt http://stream.test/77.ts"}]}}"""
+                )
+            } else {
+                makeResponse(request, 884, "Request denied by provider WAF", "text/plain")
+            }
+        }.build()
+
+        val channels = StalkerClient(http).fetchItvChannels(
+            subId = 77L,
+            portalUrl = "http://stalker-884.test",
+            mac = "00:1A:79:AA:BB:CC",
+            token = "test-token"
+        )
+
+        assertEquals(1, channels.size)
+        assertEquals("News HD", channels.first().name)
+        assertTrue("Expected VLC fallback after provider HTTP 884; agents=$seenAgents", seenAgents.any { it.contains("VLC") })
+    }
+
+    @Test
     fun xtream_http_518_and_885_user_agent_fallback_and_non_blocking_save_without_test() = runBlocking {
         val uaRecoveryXtream = OkHttpClient.Builder().addInterceptor { chain ->
             val ua = chain.request().header("User-Agent").orEmpty()
