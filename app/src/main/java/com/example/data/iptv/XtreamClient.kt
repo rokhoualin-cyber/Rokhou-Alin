@@ -287,7 +287,9 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
         val result = try {
-            executeWithTransientRetry(client, req) { resp ->
+            // HTTP 518 is a provider WAF/proxy response, not a transient origin 5xx.
+            // Do not multiply each User-Agent attempt into three identical 518 requests.
+            executeWithTransientRetry(client, req, retryServer5xx = false) { resp ->
                 if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                     retryNextUa = true
                     null
