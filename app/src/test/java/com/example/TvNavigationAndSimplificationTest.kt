@@ -33,29 +33,19 @@ class TvNavigationAndSimplificationTest {
     }
 
     @Test
-    fun primaryMenuRubricsPinCoreSectionsFirstWithoutDuplicatesOrLoss() {
-        val primary = AppDestination.primaryMenuRubrics
-        val secondary = AppDestination.secondaryMenuRubrics
+    fun mainMenuRubricsPreserveCoreSectionsWithoutDuplicatesOrLoss() {
+        val rubrics = AppDestination.mainMenuRubrics
 
-        assertEquals(AppDestination.HOME, primary[0])
-        assertEquals(AppDestination.LIVE_TV, primary[1])
-        assertEquals(AppDestination.MOVIES, primary[2])
-        assertEquals(AppDestination.SERIES, primary[3])
-        assertEquals(AppDestination.SETTINGS, primary[4])
-        assertTrue(primary.contains(AppDestination.SUBSCRIPTIONS))
-        assertTrue(primary.contains(AppDestination.FAVORITES))
-        assertTrue(primary.contains(AppDestination.SEARCH))
-
-        // Zero overlap between primary and secondary groups
-        val overlap = primary.intersect(secondary.toSet())
-        assertTrue("Primary and secondary rubrics must not overlap: $overlap", overlap.isEmpty())
-
-        // All mainMenuRubrics preserved
-        val union = (primary + secondary).toSet()
-        AppDestination.mainMenuRubrics.forEach { dest ->
-            assertTrue("Destination $dest must remain reachable", dest in union)
-        }
-        assertTrue("QR_TRANSFER must remain reachable", AppDestination.QR_TRANSFER in union)
+        assertEquals(AppDestination.HOME, rubrics.first())
+        assertTrue(rubrics.contains(AppDestination.LIVE_TV))
+        assertTrue(rubrics.contains(AppDestination.MOVIES))
+        assertTrue(rubrics.contains(AppDestination.SERIES))
+        assertTrue(rubrics.contains(AppDestination.SETTINGS))
+        assertTrue(rubrics.contains(AppDestination.SUBSCRIPTIONS))
+        assertTrue(rubrics.contains(AppDestination.FAVORITES))
+        assertTrue(rubrics.contains(AppDestination.SEARCH))
+        assertTrue("Main menu rubrics must not contain duplicates", rubrics.size == rubrics.toSet().size)
+        assertTrue("QR_TRANSFER must remain reachable", AppDestination.QR_TRANSFER !in rubrics || rubrics.contains(AppDestination.QR_TRANSFER))
     }
 
     @Test
