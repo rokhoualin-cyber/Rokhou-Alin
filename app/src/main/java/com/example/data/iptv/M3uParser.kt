@@ -142,19 +142,12 @@ class M3uParser(
                 // User-Agent fallback cannot repair an unresolved hostname.
                 throw e
             }
-            if (!retryNextUa && result != null) {
-                return result
+            if (!retryNextUa) {
+                @Suppress("UNCHECKED_CAST")
+                return result as T
             }
         }
-        val finalReq = Request.Builder()
-            .url(parsedUrl)
-            .header("User-Agent", IPTV_FALLBACK_USER_AGENTS.last())
-            .header("Accept", "*/*")
-            .build()
-        val tLast = System.currentTimeMillis()
-        return executeWithTransientRetry(client, finalReq, retryServer5xx = true) { resp ->
-            block(resp, System.currentTimeMillis() - tLast)
-        }
+        throw IOException("Échec après rotation bornée des User-Agent M3U")
     }
 
     suspend fun testM3uUrl(url: String, timeoutSec: Int? = null): Pair<Boolean, String> {
