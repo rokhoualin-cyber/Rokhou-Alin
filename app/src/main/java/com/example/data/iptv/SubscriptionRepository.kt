@@ -229,6 +229,15 @@ class SubscriptionRepository(
                 expiryStatus = ExpiryStatus.fromStringOrDefault(existing?.expiryStatus)
             )
         }
+        // Editing an existing working subscription is transactional: a confirmed provider
+        // rejection must not overwrite its URL, credentials, status, or cached catalogue.
+        val explicitlyRejected = test.status == SubscriptionStatus.AUTH_FAILED ||
+            test.expiryStatus == ExpiryStatus.REJECTED
+        if (existing != null && verifyBeforeSave && explicitlyRejected) {
+            log("WARN", "SubscriptionSave", "Rejected edit kept previous working subscription #${existing.id}")
+            return existing.id
+        }
+
         val encryptedPass = CredentialVault.encrypt(effectivePassword)
 
         // Keep the previously imported catalog until a sync from the changed source succeeds.
@@ -236,8 +245,6 @@ class SubscriptionRepository(
         val now = System.currentTimeMillis()
         // Temporary network failures do not block adding/selecting a source. A confirmed
         // provider authentication rejection is saved for correction, but stays inactive.
-        val explicitlyRejected = test.status == SubscriptionStatus.AUTH_FAILED ||
-            test.expiryStatus == ExpiryStatus.REJECTED
         val nextIsActive = existing?.isActive ?: !explicitlyRejected
         val nextIsDefault = if (existing != null) {
             setDefault || existing.isDefault
