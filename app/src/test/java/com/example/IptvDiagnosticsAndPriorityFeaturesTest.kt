@@ -136,6 +136,24 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
         }.build()
         val recovered = M3uParser(uaRecoveryHttp).testM3uUrlForensic("http://ua-fallback.test/playlist.m3u")
         assertTrue("Expected UA fallback recovery: ${recovered.message}", recovered.ok)
+
+        // 4) Provider-specific HTTP 884 must also try the alternate client User-Agents.
+        val waf884RecoveryHttp = OkHttpClient.Builder().addInterceptor { chain ->
+            val ua = chain.request().header("User-Agent").orEmpty()
+            if (ua.contains("VLC")) {
+                makeResponse(
+                    chain.request(),
+                    200,
+                    "#EXTM3U\\n#EXTINF:-1,News HD\\nhttp://stream.test/news.m3u8",
+                    "application/x-mpegurl"
+                )
+            } else {
+                makeResponse(chain.request(), 884, "Request denied by provider WAF", "text/plain")
+            }
+        }.build()
+        val recovered884 = M3uParser(waf884RecoveryHttp)
+            .testM3uUrlForensic("http://ua-884-fallback.test/playlist.m3u")
+        assertTrue("Expected recovery from provider HTTP 884 via alternate User-Agent: ${recovered884.message}", recovered884.ok)
     }
 
     @Test
