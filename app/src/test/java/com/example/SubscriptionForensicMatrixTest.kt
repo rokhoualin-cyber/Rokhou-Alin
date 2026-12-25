@@ -205,7 +205,7 @@ class SubscriptionForensicMatrixTest {
         assertFalse(htmlRes.ok)
         assertEquals(SubscriptionStatus.ERROR, htmlRes.status)
 
-        // DNS, TLS, and Timeout retry exhaustion
+        // DNS and TLS failures are classified; a slow timeout is not retried
         val dnsClient = XtreamClient(OkHttpClient.Builder().addInterceptor { throw UnknownHostException("missing.host") }.build())
         assertEquals(SubscriptionStatus.UNREACHABLE, dnsClient.authenticate("http://missing.host", "u", "p").status)
 
@@ -219,7 +219,7 @@ class SubscriptionForensicMatrixTest {
         }.build())
         val timeoutRes = timeoutRetryClient.authenticate("http://slow.test", "u", "p")
         assertEquals(SubscriptionStatus.UNREACHABLE, timeoutRes.status)
-        assertEquals(3, attempts.get())
+        assertEquals(1, attempts.get())
     }
 
     @Test

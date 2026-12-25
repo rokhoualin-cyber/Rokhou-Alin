@@ -491,16 +491,13 @@ class MainViewModel(
         }
     }
 
+    private var lastUpdateCheckStartedAt: Long = 0L
+    private val updateCheckIntervalMs: Long = 6 * 60 * 60 * 1000L
+
     init {
         registerConnectivityListener()
         viewModelScope.launch(Dispatchers.IO) {
             _streamingPlatforms.value = worldStremioService.inspectStreamingPlatformShortcuts(appContext)
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val s = prefsRepo.settingsFlow.first()
-            if (s.autoCheckUpdates && s.updateManifestUrl.isNotBlank() && checkCurrentConnectivity()) {
-                checkUpdates(manifestUrlOverride = s.updateManifestUrl, manual = false)
-            }
         }
     }
 
@@ -1595,6 +1592,14 @@ class MainViewModel(
     fun checkUpdates(manifestUrlOverride: String? = null, manual: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             val latestSettings = prefsRepo.settingsFlow.first()
+            if (!manual && !latestSettings.autoCheckUpdates) return@launch
+            val now = System.currentTimeMillis()
+            if (!manual) {
+                val lastCheck = maxOf(latestSettings.lastUpdateCheckAt, lastUpdateCheckStartedAt)
+                if (lastCheck > 0L && now - lastCheck < updateCheckIntervalMs) return@launch
+                if (!checkCurrentConnectivity()) return@launch
+                lastUpdateCheckStartedAt = now
+            }
             val url = (manifestUrlOverride ?: latestSettings.updateManifestUrl).trim()
             if (url.isBlank()) {
                 _updateResult.value = UpdateCheckResult.NotConfigured
@@ -1605,9 +1610,6 @@ class MainViewModel(
                         AppLanguage.FR -> "Renseignez d'abord l'URL HTTPS du manifeste officiel."
                     }
                 }
-                return@launch
-            }
-            if (!manual && !checkCurrentConnectivity()) {
                 return@launch
             }
             if (manual) {

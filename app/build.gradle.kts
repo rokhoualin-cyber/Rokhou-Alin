@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.rokhoupro.vktmrz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // CI builds receive a monotonically increasing code; local/AI Studio builds start at 72.
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    versionCode = 72 + ciBuildNumber
+    versionName = "1.0.${72 + ciBuildNumber}"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

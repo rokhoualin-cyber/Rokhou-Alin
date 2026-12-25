@@ -90,7 +90,7 @@ internal val IPTV_FALLBACK_USER_AGENTS = listOf(
 )
 
 internal fun isUserAgentRetryableHttpCode(code: Int): Boolean =
-    code == 401 || code == 403 || code == 406 || code == 518 || (code >= 600 && code != 884)
+    code == 401 || code == 403 || code == 406 || code == 518 || code == 884 || code >= 600
 
 internal fun redactSensitiveCredentials(raw: String): String {
     if (raw.isBlank()) return raw
@@ -236,38 +236,25 @@ internal fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
 internal inline fun <T> executeWithTransientRetry(
     client: OkHttpClient,
     request: Request,
+    retryServer5xx: Boolean = true,
     block: (Response) -> T
 ): T {
-    var lastRetryable: IOException? = null
-    val maxAttempts = 2
+    val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
         }
-        try {
-            client.newCall(request).execute().use { resp ->
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || resp.code in 500..599)) {
-                    val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
-                    if (delayMs > 0L) Thread.sleep(delayMs)
-                    return@use Unit
-                }
-                return block(resp)
+        client.newCall(request).execute().use { resp ->
+            val retryableServerError = resp.code in 500..599 && resp.code != 518 && resp.code != 884
+            if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && retryableServerError))) {
+                val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
+                if (delayMs > 0L) Thread.sleep(delayMs)
+                return@use Unit
             }
-        } catch (e: InterruptedIOException) {
-            if (e !is SocketTimeoutException || attempt == maxAttempts - 1) throw e
-            lastRetryable = e
-            Thread.sleep(400L * (attempt + 1))
-        } catch (e: UnknownHostException) {
-            lastRetryable = e
-            if (attempt == maxAttempts - 1) throw e
-            Thread.sleep(500L * (attempt + 1))
-        } catch (e: SocketTimeoutException) {
-            lastRetryable = e
-            if (attempt == maxAttempts - 1) throw e
-            Thread.sleep(400L * (attempt + 1))
+            return block(resp)
         }
     }
-    throw lastRetryable ?: IOException("Échec réseau temporaire")
+    throw IOException("Échec réseau temporaire après trois tentatives serveur")
 }
 
 internal inline fun <T> executeWithUaAndTransientRetry(
@@ -286,7 +273,8 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
         val result = try {
-            executeWithTransientRetry(client, req) { resp ->
+            executeWithTransientRetry(client, req, retryServer5xx = true) { resp ->
+                // HTTP 518/884 are provider WAF/proxy responses; rotate User-Agent instead of retrying the same request.
                 if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                     retryNextUa = true
                     null
@@ -298,16 +286,12 @@ internal inline fun <T> executeWithUaAndTransientRetry(
             // User-Agent cannot change DNS resolution; stop cycling through agents.
             throw e
         }
-        if (!retryNextUa && result != null) {
-            return result
+        if (!retryNextUa) {
+            @Suppress("UNCHECKED_CAST")
+            return result as T
         }
     }
-    val finalReq = Request.Builder()
-        .url(url)
-        .header("User-Agent", IPTV_FALLBACK_USER_AGENTS.last())
-        .header("Accept", acceptHeader)
-        .build()
-    return executeWithTransientRetry(client, finalReq, block)
+    throw IOException("Échec après rotation bornée des User-Agent IPTV")
 }
 
 class XtreamClient(
@@ -753,7 +737,12 @@ class XtreamClient(
                 throw IptvAuthException("Accès Live TV refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Live TV", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException("Réponse Live TV invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             reader.use { jr ->
@@ -892,7 +881,12 @@ class XtreamClient(
                 throw IptvAuthException("Accès VOD refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("VOD", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException("Réponse VOD invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             var index = 0

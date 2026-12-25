@@ -127,4 +127,19 @@ class RokhouApplication : Application(), ImageLoaderFactory {
         com.example.data.launcher.InstalledAppsRepository.clearIconCache()
         com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
     }
+
+    companion object {
+        /** Safe low-RAM check shared by UI and cache-management code. */
+        fun detectLowRamDevice(context: android.content.Context): Boolean {
+            val manager = context.applicationContext
+                .getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager
+            return manager?.isLowRamDevice ?: false
+        }
+
+        /** Clear the process-wide Coil memory cache without touching persistent files or subscriptions. */
+        fun trimCoilMemoryCache(context: android.content.Context, fullClear: Boolean = false) {
+            val app = context.applicationContext as? RokhouApplication ?: return
+            app.sharedImageLoader?.memoryCache?.clear()
+        }
+    }
 }
