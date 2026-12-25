@@ -247,7 +247,8 @@ internal inline fun <T> executeWithTransientRetry(
         }
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && resp.code in 500..599))) {
+                val retryableServerError = resp.code in 500..599 && resp.code != 518 && resp.code != 884
+                if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && retryableServerError))) {
                     val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
@@ -287,9 +288,7 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
         val result = try {
-            // HTTP 518 is a provider WAF/proxy response, not a transient origin 5xx.
-            // Do not multiply each User-Agent attempt into three identical 518 requests.
-            executeWithTransientRetry(client, req, retryServer5xx = false) { resp ->
+            // HTTP 518/884 are provider WAF/proxy responses; rotate User-Agent instead of retrying the same request.
                 if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                     retryNextUa = true
                     null
