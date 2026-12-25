@@ -90,7 +90,7 @@ internal val IPTV_FALLBACK_USER_AGENTS = listOf(
 )
 
 internal fun isUserAgentRetryableHttpCode(code: Int): Boolean =
-    code == 401 || code == 403 || code == 406 || code == 518 || (code >= 600 && code != 884)
+    code == 401 || code == 403 || code == 406 || code == 518 || code == 884 || code >= 600
 
 internal fun redactSensitiveCredentials(raw: String): String {
     if (raw.isBlank()) return raw
