@@ -45,7 +45,6 @@ class TvNavigationAndSimplificationTest {
         assertTrue(rubrics.contains(AppDestination.FAVORITES))
         assertTrue(rubrics.contains(AppDestination.SEARCH))
         assertTrue("Main menu rubrics must not contain duplicates", rubrics.size == rubrics.toSet().size)
-        assertTrue("QR_TRANSFER must remain reachable", AppDestination.QR_TRANSFER !in rubrics || rubrics.contains(AppDestination.QR_TRANSFER))
     }
 
     @Test
