@@ -61,7 +61,7 @@ object IptvNetworkPool {
 
     /**
      * Derives a lightweight client sharing the same pool and dispatcher with bounded timeouts.
-     * Prevents multi-minute stalls (previously hardcoded to 240s read / 600s call).
+     * Uses a longer read window for slow IPTV responses while retaining a hard call-time limit.
      */
     fun clientFor(baseClient: OkHttpClient, timeoutSec: Int?): OkHttpClient {
         val sec = timeoutSec?.coerceIn(10, 90)?.toLong() ?: return baseClient
