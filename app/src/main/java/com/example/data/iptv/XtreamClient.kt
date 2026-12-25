@@ -288,7 +288,8 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
         val result = try {
-            // HTTP 518/884 are provider WAF/proxy responses; rotate User-Agent instead of retrying the same request.
+            executeWithTransientRetry(client, req, retryServer5xx = true) { resp ->
+                // HTTP 518/884 are provider WAF/proxy responses; rotate User-Agent instead of retrying the same request.
                 if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
                     retryNextUa = true
                     null
