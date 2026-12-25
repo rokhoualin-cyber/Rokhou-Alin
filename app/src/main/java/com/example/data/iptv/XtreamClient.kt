@@ -236,6 +236,7 @@ internal fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
 internal inline fun <T> executeWithTransientRetry(
     client: OkHttpClient,
     request: Request,
+    retryServer5xx: Boolean = true,
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
@@ -246,7 +247,7 @@ internal inline fun <T> executeWithTransientRetry(
         }
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || resp.code in 500..599)) {
+                if (attempt < maxAttempts - 1 && (resp.code == 429 || (retryServer5xx && resp.code in 500..599))) {
                     val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
