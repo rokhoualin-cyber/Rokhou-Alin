@@ -240,7 +240,7 @@ internal inline fun <T> executeWithTransientRetry(
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
-    val maxAttempts = 2
+    val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
@@ -750,7 +750,12 @@ class XtreamClient(
                 throw IptvAuthException("Accès Live TV refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Live TV", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException("Réponse Live TV invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             reader.use { jr ->
@@ -889,7 +894,12 @@ class XtreamClient(
                 throw IptvAuthException("Accès VOD refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("VOD", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                    .replace(Regex("""(?i)(password|pass|token)=([^&\\s]+)"""), "$1=***")
+                    .take(180)
+                throw IllegalStateException("Réponse VOD invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             var index = 0
