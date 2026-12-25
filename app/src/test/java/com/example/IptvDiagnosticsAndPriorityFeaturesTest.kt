@@ -18,6 +18,7 @@ import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.SubscriptionRepository
 import com.example.data.iptv.SyncProgress
 import com.example.data.iptv.XtreamClient
+import com.example.data.iptv.executeWithTransientRetry
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ExpiryStatus
 import com.example.data.local.RokhouDatabase
@@ -53,6 +54,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -397,4 +400,26 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
             .performScrollToNode(hasText("Série Ramadan El Hayba"))
         composeRule.onNodeWithText("Série Ramadan El Hayba").assertIsDisplayed()
     }
+    @Test
+    fun socket_timeout_is_reported_immediately_without_repeating_slow_subscription_request() {
+        val attempts = AtomicInteger(0)
+        val http = OkHttpClient.Builder().addInterceptor {
+            attempts.incrementAndGet()
+            throw SocketTimeoutException("read timed out")
+        }.build()
+        val request = okhttp3.Request.Builder()
+            .url("http://slow-provider.test/player_api.php")
+            .build()
+
+        var timedOut = false
+        try {
+            executeWithTransientRetry(http, request) { response -> response.code }
+        } catch (_: SocketTimeoutException) {
+            timedOut = true
+        }
+
+        assertTrue("Socket timeout must be surfaced for a precise slow-server diagnostic", timedOut)
+        assertEquals("A timed-out request must not be replayed three times", 1, attempts.get())
+    }
+
 }
