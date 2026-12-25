@@ -144,7 +144,7 @@ class IptvDiagnosticsAndPriorityFeaturesTest {
                 makeResponse(
                     chain.request(),
                     200,
-                    "#EXTM3U\\n#EXTINF:-1,News HD\\nhttp://stream.test/news.m3u8",
+                    "#EXTM3U\n#EXTINF:-1,News HD\nhttp://stream.test/news.m3u8",
                     "application/x-mpegurl"
                 )
             } else {
