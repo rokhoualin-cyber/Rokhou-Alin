@@ -57,6 +57,7 @@ import com.example.data.local.VodEntity
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBlueDeep
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
@@ -228,7 +229,9 @@ fun CountriesRankingScreen(
                             borderColor = SilverBorder,
                             selectedBorderColor = SkyBlueGlow
                         ),
-                        modifier = Modifier.testTag("country_filter_${scope.name}")
+                        modifier = Modifier
+                            .rokhouFocusFrame(cornerRadius = 24.dp, selected = scopeFilter == scope)
+                            .testTag("country_filter_${scope.name}")
                     )
                 }
             }

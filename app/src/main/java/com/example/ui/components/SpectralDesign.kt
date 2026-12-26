@@ -18,11 +18,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -818,39 +821,155 @@ fun SpectralLivePulseDot(
 }
 
 /**
- * Crisp luminous golden focus ring for remote/D-pad focused elements.
- * Uses zero-allocation drawWithContent (no per-focus InfiniteTransition churn) so rapid
- * or held D-pad presses stay smooth at 60 fps on phones and low-RAM Android TV boxes.
+ * Global icon & selection color specification across ROKHOU WORLD LAUNCHER:
+ * - Normal (unfocused, unselected): crisp luminous Blue
+ * - Focused (D-pad hover): vivid Red paired with the animated golden focus frame
+ * - Selected / active (after OK press): rich Yellow-Gold / golden-brown accent
+ */
+object RokhouIconColors {
+    val Normal: Color = Color(0xFF42A5F5)
+    val NormalSoft: Color = Color(0xFF64B5F6)
+    val Focused: Color = Color(0xFFFF3B3B)
+    val Selected: Color = Color(0xFFFFD54F)
+    val SelectedDeep: Color = Color(0xFFC8961E)
+    val GoldBright: Color = Color(0xFFFFF4B8)
+    val GoldCore: Color = Color(0xFFE6BE53)
+    val GoldDeep: Color = Color(0xFF9E700B)
+
+    fun tint(focused: Boolean, selected: Boolean): Color = when {
+        focused -> Focused
+        selected -> Selected
+        else -> Normal
+    }
+}
+
+/**
+ * Animated luminous square/rectangular golden focus frame for TV remote & D-pad navigation.
+ * Only spawns an InfiniteTransition on the single currently focused composable, so unfocused
+ * items incur zero animation overhead and rapid D-pad navigation stays silky-smooth.
+ * Automatically falls back to a crisp static golden border on low-RAM Android TV boxes.
  */
 fun Modifier.orbitingGoldenFocusGlow(
     focused: Boolean,
     cornerRadius: Dp = 14.dp,
-    strokeWidth: Dp = 2.6.dp
-): Modifier = if (!focused) {
+    strokeWidth: Dp = 2.6.dp,
+    selected: Boolean = false
+): Modifier = if (!focused && !selected) {
     this
-} else {
-    val goldDeep = Color(0xFFB8860B)
-    val goldBright = Color(0xFFFFF0A6)
+} else if (!focused && selected) {
     this.drawWithContent {
         drawContent()
         val radiusPx = cornerRadius.toPx()
-        val strokePx = strokeWidth.toPx()
+        val strokePx = (strokeWidth * 0.78f).toPx()
         val corner = CornerRadius(radiusPx, radiusPx)
-
-        // Soft static outer champagne glow halo
         drawRoundRect(
-            color = SoftGold.copy(alpha = 0.28f),
+            color = RokhouIconColors.SelectedDeep.copy(alpha = 0.20f),
             cornerRadius = corner,
-            style = Stroke(width = strokePx + 3.dp.toPx())
+            style = Stroke(width = strokePx + 2.dp.toPx())
         )
-        // Sharp luminous golden perimeter for unmistakable TV D-pad visibility
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(goldBright, SoftGold, goldDeep, goldBright)
+                colors = listOf(
+                    RokhouIconColors.Selected,
+                    RokhouIconColors.SelectedDeep,
+                    RokhouIconColors.Selected
+                )
             ),
             cornerRadius = corner,
             style = Stroke(width = strokePx)
         )
     }
+} else {
+    composed {
+        val lowRamStatic = com.example.data.iptv.IptvNetworkPool.isLowRamMode()
+        val angle = if (!lowRamStatic) {
+            val transition = rememberInfiniteTransition(label = "rokhou_gold_focus_orbit")
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "orbit_angle"
+            ).value
+        } else {
+            45f
+        }
+        val pulseAlpha = if (!lowRamStatic) {
+            val transition = rememberInfiniteTransition(label = "rokhou_gold_focus_pulse")
+            transition.animateFloat(
+                initialValue = 0.26f,
+                targetValue = 0.50f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "halo_alpha"
+            ).value
+        } else {
+            0.34f
+        }
+        this.drawWithContent {
+            drawContent()
+            val radiusPx = cornerRadius.toPx()
+            val strokePx = strokeWidth.toPx()
+            val corner = CornerRadius(radiusPx, radiusPx)
+            val center = Offset(size.width / 2f, size.height / 2f)
+
+            val orbitingBrush = Brush.sweepGradient(
+                colorStops = arrayOf(
+                    0.00f to RokhouIconColors.GoldDeep,
+                    0.18f to RokhouIconColors.GoldCore,
+                    0.26f to RokhouIconColors.GoldBright,
+                    0.34f to Color.White,
+                    0.42f to RokhouIconColors.GoldBright,
+                    0.56f to RokhouIconColors.GoldCore,
+                    0.78f to RokhouIconColors.GoldDeep,
+                    0.92f to RokhouIconColors.Selected,
+                    1.00f to RokhouIconColors.GoldDeep
+                ),
+                center = center
+            )
+
+            // Outer glowing champagne halo
+            drawRoundRect(
+                color = SoftGold.copy(alpha = pulseAlpha),
+                cornerRadius = corner,
+                style = Stroke(width = strokePx + 4.dp.toPx())
+            )
+            // Orbiting luminous golden perimeter
+            withTransform({
+                rotate(degrees = angle, pivot = center)
+            }) {
+                drawRoundRect(
+                    brush = orbitingBrush,
+                    cornerRadius = corner,
+                    style = Stroke(width = strokePx)
+                )
+            }
+        }
+    }
 }
+
+/**
+ * Self-contained focus tracker + animated golden focus frame for buttons, chips, and tabs.
+ * Unfocused and unselected items draw zero borders and incur zero animation overhead.
+ */
+fun Modifier.rokhouFocusFrame(
+    cornerRadius: Dp = 24.dp,
+    strokeWidth: Dp = 2.dp,
+    selected: Boolean = false
+): Modifier = composed {
+    var focused by remember { mutableStateOf(false) }
+    this
+        .onFocusChanged { focused = it.isFocused }
+        .orbitingGoldenFocusGlow(
+            focused = focused,
+            cornerRadius = cornerRadius,
+            strokeWidth = strokeWidth,
+            selected = selected
+        )
+}
+
 

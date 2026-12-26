@@ -85,6 +85,7 @@ import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import com.example.ui.components.resolveBackdropDrawable
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalGradients
@@ -1112,18 +1113,31 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(strings.settingsSystem, style = MaterialTheme.typography.titleLarge, color = SilverCrisp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onOpenSubscriptions, enabled = !isSensitiveLocked, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = onOpenSubscriptions,
+                            enabled = !isSensitiveLocked,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f).rokhouFocusFrame(cornerRadius = 24.dp)
+                        ) {
                             Icon(Icons.Default.Subscriptions, contentDescription = null, tint = SilverText)
                             Spacer(Modifier.width(4.dp))
                             Text("Abonnements", color = SilverCrisp)
                         }
-                        OutlinedButton(onClick = onOpenQrTransfer, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = onOpenQrTransfer,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f).rokhouFocusFrame(cornerRadius = 24.dp)
+                        ) {
                             Icon(Icons.Default.QrCode2, contentDescription = null, tint = SilverText)
                             Spacer(Modifier.width(4.dp))
                             Text("QR Code", color = SilverCrisp)
                         }
                     }
-                    OutlinedButton(onClick = onOpenSupport, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onOpenSupport,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth().rokhouFocusFrame(cornerRadius = 24.dp)
+                    ) {
                         Icon(Icons.Default.Build, contentDescription = null, tint = SilverText)
                         Spacer(Modifier.width(6.dp))
                         Text("Assistance & Diagnostic", color = SilverCrisp)
@@ -1132,7 +1146,7 @@ fun SettingsScreen(
                         onClick = onOpenAdmin,
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
-                        modifier = Modifier.fillMaxWidth().testTag("settings_open_admin")
+                        modifier = Modifier.fillMaxWidth().rokhouFocusFrame(cornerRadius = 24.dp).testTag("settings_open_admin")
                     ) {
                         Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
                         Spacer(Modifier.width(8.dp))

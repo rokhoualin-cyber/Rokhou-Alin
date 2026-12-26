@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RadioStationEntity::class,
         StremioAddonEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class RokhouDatabase : RoomDatabase() {
@@ -98,6 +98,14 @@ abstract class RokhouDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `showLive` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `showMovies` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `showSeries` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         @Volatile
         private var INSTANCE: RokhouDatabase? = null
 
@@ -109,7 +117,7 @@ abstract class RokhouDatabase : RoomDatabase() {
                     "rokhou_digital_pro_v3.db"
                 )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

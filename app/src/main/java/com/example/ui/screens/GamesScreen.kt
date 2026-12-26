@@ -75,6 +75,7 @@ import com.example.games.WordScrambleGame
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalSurfaceElevated
@@ -274,7 +275,9 @@ fun GamesScreen(
                                 selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             ),
-                            modifier = Modifier.testTag("games_cat_${cat.name}")
+                            modifier = Modifier
+                                .rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedCategory == cat)
+                                .testTag("games_cat_${cat.name}")
                         )
                     }
                 }
@@ -300,7 +303,9 @@ fun GamesScreen(
                                 borderColor = SilverBorder,
                                 selectedBorderColor = SubtleGold
                             ),
-                            modifier = Modifier.testTag("games_diff_${diff.name}")
+                            modifier = Modifier
+                                .rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedDifficulty == diff)
+                                .testTag("games_diff_${diff.name}")
                         )
                     }
                 }

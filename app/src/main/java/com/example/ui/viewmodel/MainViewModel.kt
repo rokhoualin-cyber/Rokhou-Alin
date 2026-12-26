@@ -437,6 +437,38 @@ class MainViewModel(
         activeSyncJobs[subId] = job
     }
 
+    private fun smartValidateThenSync(
+        subId: Long,
+        labelPrefix: String,
+        activateIfNewAndSuccess: Boolean
+    ) {
+        val existing = activeSyncJobs[subId]
+        if (existing?.isActive == true) {
+            _statusBanner.value = "Validation ou synchronisation déjà en cours pour cet abonnement."
+            return
+        }
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val quickCheck = smartIptvEngine.diagnose(subId)
+                quickCheck.onSuccess { msg ->
+                    _statusBanner.value = "$labelPrefix prêt : $msg — chargement complet en arrière-plan..."
+                }.onFailure { err ->
+                    _statusBanner.value = "$labelPrefix enregistré : ${redactSensitiveCredentials(err.localizedMessage ?: "serveur à vérifier")}"
+                }
+            } finally {
+                activeSyncJobs.remove(subId)
+            }
+            if (dao.getSubscriptionById(subId) == null) return@launch
+            launchSyncJob(subId = subId, activateIfNewAndSuccess = activateIfNewAndSuccess) { res ->
+                _statusBanner.value = res.fold(
+                    onSuccess = { "$labelPrefix synchronisé : $it" },
+                    onFailure = { "$labelPrefix ajouté (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
+                )
+            }
+        }
+        activeSyncJobs[subId] = job
+    }
+
     private val qrServer = QrTransferServer(viewModelScope) { payload ->
         val dup = subRepo.findDuplicateSubscription(
             type = payload.type,
@@ -453,7 +485,10 @@ class MainViewModel(
             password = payload.password,
             macAddress = payload.macAddress,
             setDefault = (dup?.isDefault ?: true),
-            verifyBeforeSave = false
+            verifyBeforeSave = false,
+            showLive = payload.showLive,
+            showMovies = payload.showMovies,
+            showSeries = payload.showSeries
         )
         dao.insertNotification(
             AppNotificationEntity(
@@ -462,12 +497,7 @@ class MainViewModel(
                 category = "SYNC"
             )
         )
-        launchSyncJob(subId = id, activateIfNewAndSuccess = (dup == null)) { res ->
-            _statusBanner.value = res.fold(
-                onSuccess = { "QR LAN synchronisé : $it" },
-                onFailure = { "QR LAN ajouté (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
-            )
-        }
+        smartValidateThenSync(subId = id, labelPrefix = "QR LAN", activateIfNewAndSuccess = (dup == null))
     }
     val qrSessionState: StateFlow<QrSessionState> = qrServer.state
 
@@ -839,12 +869,17 @@ class MainViewModel(
         extraParams: String,
         setDefault: Boolean,
         autoFullSync: Boolean = true,
-        verifyBeforeSave: Boolean = true
+        verifyBeforeSave: Boolean = true,
+        showLive: Boolean? = null,
+        showMovies: Boolean? = null,
+        showSeries: Boolean? = null
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Skip redundant pre-auth when autoFullSync runs immediately (avoids double-auth / 429 & halves save latency)
-                val shouldVerifyFirst = verifyBeforeSave && !autoFullSync
+                // Skip redundant pre-auth on NEW subscriptions when autoFullSync runs immediately
+                // (avoids double-auth / 429 & halves save latency). Always verify first when editing
+                // an existing subscription so bad credentials never overwrite a working one.
+                val shouldVerifyFirst = verifyBeforeSave && (!autoFullSync || existingId > 0L)
                 val savedId = subRepo.saveSubscription(
                     existingId = existingId,
                     name = name,
@@ -855,14 +890,21 @@ class MainViewModel(
                     macAddress = macAddress,
                     extraParams = extraParams,
                     setDefault = setDefault,
-                    verifyBeforeSave = shouldVerifyFirst
+                    verifyBeforeSave = shouldVerifyFirst,
+                    showLive = showLive,
+                    showMovies = showMovies,
+                    showSeries = showSeries
                 )
                 if (autoFullSync) {
-                    launchSyncJob(subId = savedId, activateIfNewAndSuccess = (existingId == 0L)) { res ->
-                        _statusBanner.value = res.fold(
-                            onSuccess = { "Synchronisé : $it" },
-                            onFailure = { "Enregistré (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
-                        )
+                    if (existingId == 0L && verifyBeforeSave) {
+                        smartValidateThenSync(subId = savedId, labelPrefix = "Abonnement", activateIfNewAndSuccess = true)
+                    } else {
+                        launchSyncJob(subId = savedId, activateIfNewAndSuccess = (existingId == 0L)) { res ->
+                            _statusBanner.value = res.fold(
+                                onSuccess = { "Synchronisé : $it" },
+                                onFailure = { "Enregistré (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
+                            )
+                        }
                     }
                 } else {
                     _statusBanner.value = "Abonnement enregistré localement."
@@ -957,6 +999,17 @@ class MainViewModel(
         viewModelScope.launch { subRepo.toggleActive(sub) }
     }
 
+    fun updateSubscriptionSections(
+        subId: Long,
+        showLive: Boolean,
+        showMovies: Boolean,
+        showSeries: Boolean
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            subRepo.updateSubscriptionSections(subId, showLive, showMovies, showSeries)
+        }
+    }
+
     fun activateOnlySubscription(subId: Long) {
         // Cancel stale sync requests belonging to other subscriptions before switching active source.
         val staleIds = activeSyncJobs.keys.filter { it != subId }
@@ -974,6 +1027,7 @@ class MainViewModel(
     }
 
     fun deleteSubscription(subId: Long) {
+        activeSyncJobs.remove(subId)?.cancel()
         viewModelScope.launch {
             subRepo.deleteSubscription(subId)
             _statusBanner.value = "Abonnement supprimé."
@@ -1177,7 +1231,10 @@ class MainViewModel(
                     password = pending.payload.password,
                     macAddress = pending.payload.macAddress,
                     setDefault = (dup?.isDefault ?: true),
-                    verifyBeforeSave = false
+                    verifyBeforeSave = false,
+                    showLive = pending.payload.showLive,
+                    showMovies = pending.payload.showMovies,
+                    showSeries = pending.payload.showSeries
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1210,12 +1267,7 @@ class MainViewModel(
                 errorMessage = null,
                 statusMessage = "Abonnement « ${pending.payload.name} » validé et ajouté (jeton consommé)."
             )
-            launchSyncJob(subId = id, activateIfNewAndSuccess = (dup == null)) { syncRes ->
-                _statusBanner.value = syncRes.fold(
-                    onSuccess = { "QR Internet confirmé et synchronisé : $it" },
-                    onFailure = { "QR Internet ajouté (sync différée) : ${redactSensitiveCredentials(it.localizedMessage ?: "")}" }
-                )
-            }
+            smartValidateThenSync(subId = id, labelPrefix = "QR Internet", activateIfNewAndSuccess = (dup == null))
         }
     }
 

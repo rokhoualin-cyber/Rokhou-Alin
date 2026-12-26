@@ -189,13 +189,21 @@ class RokhouRepairsVerificationTest {
         helper.writableDatabase.close()
 
         val migrated = Room.databaseBuilder(context, RokhouDatabase::class.java, dbName)
-            .addMigrations(RokhouDatabase.MIGRATION_1_2, RokhouDatabase.MIGRATION_2_3, RokhouDatabase.MIGRATION_3_4)
+            .addMigrations(
+                RokhouDatabase.MIGRATION_1_2,
+                RokhouDatabase.MIGRATION_2_3,
+                RokhouDatabase.MIGRATION_3_4,
+                RokhouDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
         try {
             val sub = migrated.dao().getSubscriptionById(11L)
             assertNotNull(sub)
             assertEquals("V3 Royal Sub", sub!!.name)
+            assertTrue(sub.showLive)
+            assertTrue(sub.showMovies)
+            assertTrue(sub.showSeries)
 
             migrated.dao().replaceCategoriesForSubscription(
                 subId = 11L,

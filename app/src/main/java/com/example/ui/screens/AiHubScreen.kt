@@ -78,6 +78,7 @@ import com.example.data.local.VodEntity
 import com.example.ui.components.LocalSpectralPalette
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.SpectralLivePulseDot
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalPurple
@@ -217,7 +218,9 @@ fun AiHubScreen(
                         labelColor = SilverText,
                         iconColor = SkyBlueBright
                     ),
-                    modifier = Modifier.testTag(tab.testTag)
+                    modifier = Modifier
+                        .rokhouFocusFrame(cornerRadius = 16.dp, selected = selected)
+                        .testTag(tab.testTag)
                 )
             }
         }

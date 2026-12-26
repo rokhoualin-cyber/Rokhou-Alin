@@ -95,10 +95,12 @@ import com.example.data.services.SportMatchEvent
 import com.example.i18n.LocalStrings
 import com.example.player.formatDurationMs
 import com.example.ui.components.MediaPosterCard
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
 import com.example.ui.components.SportDirectArenaCard
+import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ui.theme.RoyalBlueDeep
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
@@ -259,11 +261,18 @@ fun MoviesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                var searchFocused by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
                     placeholder = { Text(strings.searchPlaceholder) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = RokhouIconColors.tint(focused = searchFocused, selected = search.isNotBlank())
+                        )
+                    },
                     trailingIcon = {
                         if (search.isNotEmpty()) {
                             IconButton(onClick = { search = "" }) {
@@ -275,22 +284,34 @@ fun MoviesScreen(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
+                        .orbitingGoldenFocusGlow(focused = searchFocused, cornerRadius = 28.dp, strokeWidth = 2.2.dp)
+                        .onFocusChanged { searchFocused = it.isFocused }
                         .testTag("movies_search_input")
                 )
+                var filterFocused by remember { mutableStateOf(false) }
+                val filterSelected = showFilters || activeFilterCount > 0
                 FilterChip(
-                    selected = showFilters || activeFilterCount > 0,
+                    selected = filterSelected,
                     onClick = { showFilters = !showFilters },
                     label = {
                         Text(if (activeFilterCount > 0) "Filtres ($activeFilterCount)" else "Filtres")
                     },
                     shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = RoyalSurface.copy(alpha = 0.85f),
-                        labelColor = SilverCrisp,
-                        selectedContainerColor = RoyalBluePrimary,
-                        selectedLabelColor = SoftGold
+                        containerColor = RoyalSurface.copy(alpha = 0.78f),
+                        labelColor = RokhouIconColors.NormalSoft,
+                        selectedContainerColor = RokhouIconColors.SelectedDeep.copy(alpha = 0.28f),
+                        selectedLabelColor = RokhouIconColors.Selected
                     ),
-                    modifier = Modifier.testTag("movies_toggle_filters_chip")
+                    modifier = Modifier
+                        .orbitingGoldenFocusGlow(
+                            focused = filterFocused,
+                            cornerRadius = 24.dp,
+                            strokeWidth = 2.3.dp,
+                            selected = filterSelected
+                        )
+                        .onFocusChanged { filterFocused = it.isFocused }
+                        .testTag("movies_toggle_filters_chip")
                 )
             }
         }
@@ -951,11 +972,18 @@ fun SeriesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                var searchFocused by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
                     placeholder = { Text(strings.searchPlaceholder) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = SubtleGold) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = RokhouIconColors.tint(focused = searchFocused, selected = search.isNotBlank())
+                        )
+                    },
                     trailingIcon = {
                         if (search.isNotEmpty()) {
                             IconButton(onClick = { search = "" }) {
@@ -967,22 +995,34 @@ fun SeriesScreen(
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
+                        .orbitingGoldenFocusGlow(focused = searchFocused, cornerRadius = 28.dp, strokeWidth = 2.2.dp)
+                        .onFocusChanged { searchFocused = it.isFocused }
                         .testTag("series_search_input")
                 )
+                var filterFocused by remember { mutableStateOf(false) }
+                val filterSelected = showFilters || activeFilterCount > 0
                 FilterChip(
-                    selected = showFilters || activeFilterCount > 0,
+                    selected = filterSelected,
                     onClick = { showFilters = !showFilters },
                     label = {
                         Text(if (activeFilterCount > 0) "Filtres ($activeFilterCount)" else "Filtres")
                     },
                     shape = RoundedCornerShape(50),
                     colors = FilterChipDefaults.filterChipColors(
-                        containerColor = RoyalSurface.copy(alpha = 0.85f),
-                        labelColor = SilverCrisp,
-                        selectedContainerColor = RoyalBluePrimary,
-                        selectedLabelColor = SoftGold
+                        containerColor = RoyalSurface.copy(alpha = 0.78f),
+                        labelColor = RokhouIconColors.NormalSoft,
+                        selectedContainerColor = RokhouIconColors.SelectedDeep.copy(alpha = 0.28f),
+                        selectedLabelColor = RokhouIconColors.Selected
                     ),
-                    modifier = Modifier.testTag("series_toggle_filters_chip")
+                    modifier = Modifier
+                        .orbitingGoldenFocusGlow(
+                            focused = filterFocused,
+                            cornerRadius = 24.dp,
+                            strokeWidth = 2.3.dp,
+                            selected = filterSelected
+                        )
+                        .onFocusChanged { filterFocused = it.isFocused }
+                        .testTag("series_toggle_filters_chip")
                 )
             }
         }

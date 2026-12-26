@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.UiModeManager
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -10,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,6 +99,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -162,7 +168,10 @@ import com.example.ui.screens.SupportScreen
 import com.example.ui.screens.WorldScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RokhouSapphireCrest
+import com.example.ui.components.orbitingGoldenFocusGlow
+import com.example.ui.screens.StoreScreen
 import com.example.ui.theme.RokhouProTheme
 import com.example.ui.theme.RoyalBlueDeep
 import com.example.ui.theme.RoyalBlueMid
@@ -211,7 +220,8 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
     DOCUMENTARY(Icons.Default.Explore, "nav_documentary"),
     APPS(Icons.Default.Apps, "nav_apps"),
     DIAGNOSTICS(Icons.Default.Speed, "nav_diagnostics"),
-    FREE_CHANNELS(Icons.Default.Public, "nav_free_channels");
+    FREE_CHANNELS(Icons.Default.Public, "nav_free_channels"),
+    STORE(Icons.Default.ShoppingBag, "nav_store");
 
     fun label(strings: RokhouStrings): String = when (this) {
         HOME -> strings.menuHome
@@ -241,13 +251,22 @@ enum class AppDestination(val icon: ImageVector, val testTag: String) {
         APPS -> strings.menuApps
         DIAGNOSTICS -> strings.menuDiagnostics
         FREE_CHANNELS -> "قنوات مجانية"
+        STORE -> strings.menuStore
     }
 
     companion object {
+        val primaryMenuRubrics = listOf(
+            HOME, LIVE_TV, MOVIES, SERIES, SETTINGS, SUBSCRIPTIONS, FAVORITES, SEARCH
+        )
+        val secondaryMenuRubrics = listOf(
+            APPS, AI_HUB, FREE_CHANNELS, SPORT, KIDS, DOCUMENTARY, REPLAY,
+            DAILY_WORLD, WORLD, COUNTRIES, RADIO, QURAN, RAMADAN, GAMES,
+            HISTORY, STORE, DIAGNOSTICS, SUPPORT, QR_TRANSFER
+        )
         val mainMenuRubrics = listOf(
             HOME, APPS, AI_HUB, LIVE_TV, FREE_CHANNELS, MOVIES, SERIES, SPORT, KIDS, DOCUMENTARY, REPLAY,
             DAILY_WORLD, WORLD, COUNTRIES, RADIO, QURAN, RAMADAN, GAMES,
-            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, DIAGNOSTICS, SETTINGS, SUPPORT
+            FAVORITES, HISTORY, SEARCH, SUBSCRIPTIONS, STORE, DIAGNOSTICS, SETTINGS, SUPPORT
         )
     }
 }
@@ -260,8 +279,18 @@ class MainActivity : ComponentActivity() {
         val rokhouApp = application as RokhouApplication
         setContent {
             val viewModel: MainViewModel = viewModel(factory = MainViewModel.factory(rokhouApp))
+            LaunchedEffect(intent?.getBooleanExtra(com.example.data.services.UpdateNotificationHelper.EXTRA_OPEN_UPDATE_DIALOG, false)) {
+                if (intent?.getBooleanExtra(com.example.data.services.UpdateNotificationHelper.EXTRA_OPEN_UPDATE_DIALOG, false) == true) {
+                    viewModel.checkUpdates(manual = true)
+                }
+            }
             RokhouAppRoot(viewModel = viewModel)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 }
 
@@ -340,6 +369,9 @@ fun RokhouAppRoot(
     val freeChannelsLoading by viewModel.freeChannelsLoading.collectAsStateWithLifecycle()
     val freeChannelsError by viewModel.freeChannelsError.collectAsStateWithLifecycle()
     val freeChannelFavoriteIds by viewModel.freeChannelFavoriteIds.collectAsStateWithLifecycle()
+    val licenses by viewModel.licenses.collectAsStateWithLifecycle()
+    val smartProfile by viewModel.smartProfile.collectAsStateWithLifecycle()
+    val streamingPlatforms by viewModel.streamingPlatforms.collectAsStateWithLifecycle()
 
     val strings = remember(settings.language) { StringsProvider.get(settings.language) }
     val layoutDirection = if (settings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -379,27 +411,10 @@ fun RokhouAppRoot(
     var aiDoctorSubId by remember { mutableStateOf<Long?>(null) }
     var showGlobalAiSheet by remember { mutableStateOf(false) }
 
-    // Full catalog analysis is only needed while the AI hub or its assistant is visible.
-    // Outside those surfaces, keep the lightweight subscription status for the floating alert
-    // and avoid rescanning thousands of channel/movie/series rows on unrelated UI updates.
-    val needsSmartProfile = destination == AppDestination.AI_HUB || showGlobalAiSheet
-    val smartProfile = remember(
-        needsSmartProfile,
-        subscriptions,
-        if (needsSmartProfile) channels else emptyList(),
-        if (needsSmartProfile) movies else emptyList(),
-        if (needsSmartProfile) series else emptyList(),
-        if (needsSmartProfile) favorites else emptyList(),
-        if (needsSmartProfile) history else emptyList()
-    ) {
-        com.example.ai.SmartPreferenceEngine.buildProfile(
-            subscriptions = subscriptions,
-            channels = if (needsSmartProfile) channels else emptyList(),
-            movies = if (needsSmartProfile) movies else emptyList(),
-            series = if (needsSmartProfile) series else emptyList(),
-            favorites = if (needsSmartProfile) favorites else emptyList(),
-            history = if (needsSmartProfile) history else emptyList()
-        )
+    val isTelevisionDevice = remember(context) {
+        val uiMode = context.getSystemService(UiModeManager::class.java)?.currentModeType
+        uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
+            context.packageManager.hasSystemFeature("android.software.leanback")
     }
 
     var showAllMenuSheet by remember { mutableStateOf(false) }
@@ -544,8 +559,12 @@ fun RokhouAppRoot(
                             false
                         }
                 ) {
-                    val useRail = maxWidth >= 840.dp || settings.interfaceMode == InterfaceMode.TV_DPAD
+                    val useRail = isTelevisionDevice || maxWidth >= 840.dp || settings.interfaceMode == InterfaceMode.TV_DPAD
                     val isExpandedSidebar = maxWidth >= 1020.dp
+                    val instantSwitch = isTelevisionDevice ||
+                        settings.economyMode ||
+                        settings.reduceEffects ||
+                        settings.interfaceMode == InterfaceMode.TV_DPAD
 
                     Scaffold(
                         containerColor = Color.Transparent,
@@ -593,13 +612,7 @@ fun RokhouAppRoot(
                             ) {
                                 Crossfade(
                                     targetState = destination,
-                                    animationSpec = tween(
-                                        durationMillis = if (
-                                            settings.economyMode ||
-                                            settings.reduceEffects ||
-                                            settings.interfaceMode == InterfaceMode.TV_DPAD
-                                        ) 100 else 180
-                                    ),
+                                    animationSpec = tween(durationMillis = if (instantSwitch) 0 else 150),
                                     label = "screen_spectral_xfade"
                                 ) { activeDest ->
                                 when (activeDest) {
@@ -635,7 +648,7 @@ fun RokhouAppRoot(
                                         onResumeHistory = viewModel::resumeHistory,
                                         onToggleFavorite = viewModel::toggleFavorite,
                                         onMarkNotificationsRead = viewModel::markAllNotificationsRead,
-                                        streamingPlatforms = remember { viewModel.inspectStreamingPlatformShortcuts() },
+                                        streamingPlatforms = streamingPlatforms,
                                         onLaunchStreamingPlatform = viewModel::launchCompatiblePlatform,
                                         onOpenGlobalAi = { showGlobalAiSheet = true },
                                         installedApps = installedApps,
@@ -954,7 +967,26 @@ fun RokhouAppRoot(
                                                 verifyBeforeSave = false
                                             )
                                         },
-                                        onCancelSync = viewModel::cancelSync
+                                        onCancelSync = viewModel::cancelSync,
+                                        onUpdateSections = viewModel::updateSubscriptionSections,
+                                        onSaveSubscriptionWithSections = { id, name, type, url, user, pass, mac, extra, isDef, sLive, sMovies, sSeries, verifyAndSync ->
+                                            viewModel.saveAndSyncSubscription(
+                                                existingId = id,
+                                                name = name,
+                                                type = type,
+                                                serverUrl = url,
+                                                username = user,
+                                                password = pass,
+                                                macAddress = mac,
+                                                extraParams = extra,
+                                                setDefault = isDef,
+                                                autoFullSync = verifyAndSync,
+                                                verifyBeforeSave = verifyAndSync,
+                                                showLive = sLive,
+                                                showMovies = sMovies,
+                                                showSeries = sSeries
+                                            )
+                                        }
                                     )
 
                                     AppDestination.SETTINGS -> SettingsScreen(
@@ -1012,7 +1044,11 @@ fun RokhouAppRoot(
                                         onUpdateNewEpisodeReminders = viewModel::updateNewEpisodeRemindersEnabled,
                                         onExportLauncherConfigJson = viewModel::exportLauncherConfigJson,
                                         onImportLauncherConfigJson = viewModel::importLauncherConfigJson,
-                                        onResetSafeSettings = viewModel::resetSafeSettingsPreserveSubs
+                                        onResetSafeSettings = viewModel::resetSafeSettingsPreserveSubs,
+                                        updateInstallState = updateInstallState,
+                                        onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                                        onOpenUnknownSourcesSettings = viewModel::openUnknownSourcesSettings,
+                                        onRetryLaunchVerifiedApk = viewModel::retryLaunchVerifiedApk
                                     )
 
                                     AppDestination.SUPPORT -> SupportScreen(
@@ -1196,6 +1232,14 @@ fun RokhouAppRoot(
                                         onLoadPreset = viewModel::loadFreeChannelsPreset,
                                         onToggleFavorite = viewModel::toggleFreeChannelFavorite,
                                         onPlayChannel = { ch, _ -> viewModel.playFreeChannel(ch) }
+                                    )
+
+                                    AppDestination.STORE -> StoreScreen(
+                                        offers = viewModel.storeOffers,
+                                        licenses = licenses,
+                                        onActivateCode = viewModel::activateLicenseCode,
+                                        onSelectOffer = viewModel::requestOfferCheckout,
+                                        onOpenSupport = { navigateTo(AppDestination.SUPPORT) }
                                     )
                                 }
                                 }
@@ -1412,6 +1456,7 @@ fun RokhouAppRoot(
                             ) {
                                 items(allItems) { dest ->
                                     val isCurrent = destination == dest
+                                    var tileFocused by remember { mutableStateOf(false) }
                                     RoyalGlassCard(
                                         highlightAccent = isCurrent,
                                         onClick = {
@@ -1421,6 +1466,7 @@ fun RokhouAppRoot(
                                         contentPadding = PaddingValues(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .onFocusChanged { tileFocused = it.isFocused }
                                             .testTag("drawer_${dest.testTag}")
                                     ) {
                                         Row(
@@ -1432,24 +1478,19 @@ fun RokhouAppRoot(
                                                     .size(34.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (isCurrent) {
-                                                            Brush.linearGradient(listOf(RoyalBluePrimary, SkyBlueGlow))
-                                                        } else {
-                                                            Brush.linearGradient(listOf(RoyalBlueDeep.copy(alpha = 0.8f), RoyalPurpleDeep.copy(alpha = 0.8f)))
+                                                        when {
+                                                            tileFocused -> RokhouIconColors.Focused.copy(alpha = 0.16f)
+                                                            isCurrent -> RokhouIconColors.SelectedDeep.copy(alpha = 0.24f)
+                                                            else -> RokhouIconColors.Normal.copy(alpha = 0.14f)
                                                         }
-                                                    )
-                                                    .border(
-                                                        1.dp,
-                                                        if (isCurrent) SoftGold.copy(alpha = 0.85f) else SilverBorder,
-                                                        CircleShape
                                                     ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = dest.icon,
                                                     contentDescription = dest.label(strings),
-                                                    tint = if (isCurrent) SoftGold else SilverText,
-                                                    modifier = Modifier.size(18.dp)
+                                                    tint = RokhouIconColors.tint(focused = tileFocused, selected = isCurrent),
+                                                    modifier = Modifier.size(19.dp)
                                                 )
                                             }
                                             Text(
@@ -1535,17 +1576,28 @@ fun RokhouAppRoot(
                     )
                 }
 
-                // Automatic Official App Update Dialog (silent when up-to-date or unconfigured)
+                // Automatic Official App Update Dialog (never interrupts active playback)
                 val availableUpdate = updateResult as? com.example.data.services.UpdateCheckResult.Available
-                if (availableUpdate != null && !updateDialogDismissed && availableUpdate.info.versionCode != settings.deferredVersionCode) {
+                if (activePlayback == null && availableUpdate != null && !updateDialogDismissed && availableUpdate.info.versionCode != settings.deferredVersionCode) {
                     val info = availableUpdate.info
+                    val updateBtnFocus = remember { FocusRequester() }
+                    LaunchedEffect(info.versionCode) {
+                        delay(100L)
+                        runCatching { updateBtnFocus.requestFocus() }
+                    }
+                    val isAr = settings.language == com.example.i18n.AppLanguage.AR
+                    val isEn = settings.language == com.example.i18n.AppLanguage.EN
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { if (!updateInstallState.isDownloading) viewModel.dismissUpdateDialog() },
                         containerColor = RoyalCanvas,
                         shape = RoundedCornerShape(24.dp),
                         title = {
                             Text(
-                                text = "يتوفر تحديث رسمي جديد (${info.versionName})",
+                                text = when {
+                                    isAr -> "يتوفر تحديث رسمي جديد (${info.versionName})"
+                                    isEn -> "New official update available (${info.versionName})"
+                                    else -> "Nouvelle mise à jour officielle (${info.versionName})"
+                                },
                                 color = SoftGold,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1553,7 +1605,13 @@ fun RokhouAppRoot(
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = info.releaseNotes.ifBlank { "تحسينات للأداء والاستقرار مع الحفاظ الكامل على بياناتك واشتراكاتك." },
+                                    text = info.releaseNotes.ifBlank {
+                                        when {
+                                            isAr -> "تحسينات للأداء والاستقرار مع الحفاظ الكامل على بياناتك واشتراكاتك."
+                                            isEn -> "Performance and stability improvements while preserving all your data and subscriptions."
+                                            else -> "Améliorations de performance et de stabilité avec conservation complète de vos données et abonnements."
+                                        }
+                                    },
                                     color = SilverText
                                 )
                                 if (updateInstallState.isDownloading) {
@@ -1563,14 +1621,22 @@ fun RokhouAppRoot(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Text(
-                                        text = "جاري التحميل والتحقق الأمني SHA-256... ${updateInstallState.progressPercent}%",
+                                        text = when {
+                                            isAr -> "جاري التحميل والتحقق الأمني SHA-256... ${updateInstallState.progressPercent}%"
+                                            isEn -> "Downloading & verifying SHA-256... ${updateInstallState.progressPercent}%"
+                                            else -> "Téléchargement et vérification SHA-256... ${updateInstallState.progressPercent}%"
+                                        },
                                         color = SkyBlueBright,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                                 if (updateInstallState.needsInstallPermission) {
                                     Text(
-                                        text = "يتطلب النظام السماح بتثبيت التحديث من هذا التطبيق. اضغط «فتح الإعدادات» ثم فعّل الخيار وعد لإكمال التثبيت.",
+                                        text = when {
+                                            isAr -> "يتطلب النظام السماح بتثبيت التحديث من هذا التطبيق. اضغط «فتح الإعدادات» ثم فعّل الخيار وعد لإكمال التثبيت."
+                                            isEn -> "Android requires permission to install updates from this app. Open Settings, enable it, and return."
+                                            else -> "Android requiert l'autorisation d'installer les mises à jour depuis cette application."
+                                        },
                                         color = SoftGold,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -1584,25 +1650,29 @@ fun RokhouAppRoot(
                             if (updateInstallState.needsInstallPermission) {
                                 androidx.compose.material3.Button(
                                     onClick = { viewModel.openUnknownSourcesSettings() },
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary)
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary),
+                                    modifier = Modifier.focusRequester(updateBtnFocus)
                                 ) {
-                                    Text("فتح الإعدادات")
+                                    Text(if (isAr) "فتح الإعدادات" else if (isEn) "Open Settings" else "Ouvrir Paramètres")
                                 }
                             } else if (updateInstallState.verifiedApk != null) {
                                 androidx.compose.material3.Button(
                                     onClick = { viewModel.retryLaunchVerifiedApk() },
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary)
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary),
+                                    modifier = Modifier.focusRequester(updateBtnFocus)
                                 ) {
-                                    Text("تثبيت الآن")
+                                    Text(if (isAr) "تثبيت الآن" else if (isEn) "Install now" else "Installer maintenant")
                                 }
                             } else {
                                 androidx.compose.material3.Button(
                                     onClick = { viewModel.downloadAndInstallUpdate(info) },
                                     enabled = !updateInstallState.isDownloading,
                                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary),
-                                    modifier = Modifier.testTag("update_now_button")
+                                    modifier = Modifier
+                                        .focusRequester(updateBtnFocus)
+                                        .testTag("update_now_button")
                                 ) {
-                                    Text("تحديث الآن", fontWeight = FontWeight.Bold)
+                                    Text(if (isAr) "تحديث الآن" else if (isEn) "Update now" else "Mettre à jour", fontWeight = FontWeight.Bold)
                                 }
                             }
                         },
@@ -1612,7 +1682,7 @@ fun RokhouAppRoot(
                                 enabled = !updateInstallState.isDownloading,
                                 modifier = Modifier.testTag("update_later_button")
                             ) {
-                                Text("لاحقاً", color = SilverMuted)
+                                Text(if (isAr) "لاحقاً" else if (isEn) "Later" else "Plus tard", color = SilverMuted)
                             }
                         }
                     )
@@ -1702,6 +1772,7 @@ private fun RokhouSideNavigationRail(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .focusGroup()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 14.dp, horizontal = if (expanded) 10.dp else 6.dp),
             horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
@@ -1759,10 +1830,19 @@ private fun RokhouSideNavigationRail(
                     )
             )
 
-            (AppDestination.mainMenuRubrics + AppDestination.QR_TRANSFER).forEach { dest ->
+            var moreExpanded by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(current) {
+                if (current in AppDestination.secondaryMenuRubrics) {
+                    moreExpanded = true
+                }
+            }
+
+            @Composable
+            fun RailDestRow(dest: AppDestination) {
                 val selected = current == dest
                 var isFocused by remember { mutableStateOf(false) }
-                val itemShape = RoundedCornerShape(16.dp)
+                val itemShape = RoundedCornerShape(14.dp)
+                val iconTint = RokhouIconColors.tint(focused = isFocused, selected = selected)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
@@ -1772,61 +1852,99 @@ private fun RokhouSideNavigationRail(
                         .clip(itemShape)
                         .background(
                             when {
-                                selected -> Brush.horizontalGradient(
-                                    listOf(spectral.primaryGlow.copy(alpha = 0.40f), spectral.secondaryGlow.copy(alpha = 0.36f))
-                                )
-                                isFocused -> Brush.horizontalGradient(
-                                    listOf(RoyalSurfaceElevated.copy(alpha = 0.88f), spectral.primaryGlow.copy(alpha = 0.25f))
-                                )
-                                else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                isFocused -> RokhouIconColors.GoldCore.copy(alpha = 0.14f)
+                                selected -> RokhouIconColors.SelectedDeep.copy(alpha = 0.18f)
+                                else -> Color.Transparent
                             }
                         )
-                        .then(
-                            if (selected || isFocused) {
-                                Modifier.border(
-                                    width = if (isFocused) 2.dp else 1.dp,
-                                    color = if (isFocused) SoftGold else spectral.primaryGlow.copy(alpha = 0.72f),
-                                    shape = itemShape
-                                )
-                            } else Modifier
+                        .orbitingGoldenFocusGlow(
+                            focused = isFocused,
+                            cornerRadius = 14.dp,
+                            strokeWidth = 2.6.dp,
+                            selected = selected
                         )
                         .onFocusChanged { isFocused = it.isFocused }
                         .clickable { onSelect(dest) }
-                        .padding(horizontal = if (expanded) 10.dp else 4.dp, vertical = 8.dp)
+                        .padding(horizontal = if (expanded) 12.dp else 6.dp, vertical = 8.dp)
                         .testTag(dest.testTag)
                 ) {
-                    if (selected || isFocused) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.5.dp)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isFocused) SoftGold else spectral.primaryGlow)
-                        )
-                    } else if (expanded) {
-                        Spacer(Modifier.width(3.5.dp))
-                    }
                     Icon(
                         imageVector = dest.icon,
                         contentDescription = dest.label(strings),
-                        tint = when {
-                            isFocused -> SoftGold
-                            selected -> SilverCrisp
-                            else -> SilverMuted
-                        },
-                        modifier = Modifier.size(21.dp)
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
                     )
                     if (expanded) {
                         Text(
                             text = dest.label(strings),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected || isFocused) SilverCrisp else SilverText,
+                            color = when {
+                                isFocused -> RokhouIconColors.GoldBright
+                                selected -> RokhouIconColors.Selected
+                                else -> SilverText
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+            }
+
+            AppDestination.primaryMenuRubrics.forEach { dest ->
+                RailDestRow(dest)
+            }
+
+            var toggleFocused by remember { mutableStateOf(false) }
+            val toggleShape = RoundedCornerShape(14.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(toggleShape)
+                    .background(
+                        when {
+                            toggleFocused -> RokhouIconColors.GoldCore.copy(alpha = 0.14f)
+                            moreExpanded -> RokhouIconColors.SelectedDeep.copy(alpha = 0.18f)
+                            else -> Color.Transparent
+                        }
+                    )
+                    .orbitingGoldenFocusGlow(
+                        focused = toggleFocused,
+                        cornerRadius = 14.dp,
+                        strokeWidth = 2.4.dp,
+                        selected = moreExpanded
+                    )
+                    .onFocusChanged { toggleFocused = it.isFocused }
+                    .clickable { moreExpanded = !moreExpanded }
+                    .padding(horizontal = if (expanded) 12.dp else 6.dp, vertical = 8.dp)
+                    .testTag("rail_toggle_more_rubrics")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Menu,
+                    contentDescription = if (moreExpanded) "Masquer" else "Plus",
+                    tint = RokhouIconColors.tint(focused = toggleFocused, selected = moreExpanded),
+                    modifier = Modifier.size(22.dp)
+                )
+                if (expanded) {
+                    Text(
+                        text = if (moreExpanded) "Réduire (${AppDestination.secondaryMenuRubrics.size})" else "Plus (${AppDestination.secondaryMenuRubrics.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (toggleFocused) RokhouIconColors.GoldBright else if (moreExpanded) RokhouIconColors.Selected else SilverText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (moreExpanded) {
+                AppDestination.secondaryMenuRubrics.forEach { dest ->
+                    RailDestRow(dest)
                 }
             }
         }
@@ -1885,10 +2003,18 @@ private fun RokhouBottomNavBar(
             contentColor = SilverCrisp
         ) {
             primaryTabs.forEach { dest ->
+                val isSelected = current == dest
+                var isFocused by remember { mutableStateOf(false) }
                 NavigationBarItem(
-                    selected = current == dest,
+                    selected = isSelected,
                     onClick = { onSelect(dest) },
-                    icon = { Icon(dest.icon, contentDescription = dest.label(strings)) },
+                    icon = {
+                        Icon(
+                            dest.icon,
+                            contentDescription = dest.label(strings),
+                            tint = RokhouIconColors.tint(focused = isFocused, selected = isSelected)
+                        )
+                    },
                     label = {
                         Text(
                             text = dest.label(strings),
@@ -1897,28 +2023,41 @@ private fun RokhouBottomNavBar(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = SoftGold,
-                        selectedTextColor = SilverCrisp,
-                        indicatorColor = spectral.primaryGlow.copy(alpha = 0.34f),
-                        unselectedIconColor = SilverMuted,
+                        selectedIconColor = RokhouIconColors.Selected,
+                        selectedTextColor = RokhouIconColors.Selected,
+                        indicatorColor = RokhouIconColors.SelectedDeep.copy(alpha = 0.24f),
+                        unselectedIconColor = RokhouIconColors.Normal,
                         unselectedTextColor = SilverMuted
                     ),
-                    modifier = Modifier.testTag(dest.testTag)
+                    modifier = Modifier
+                        .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 14.dp, strokeWidth = 2.2.dp, selected = isSelected)
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .testTag(dest.testTag)
                 )
             }
+            var moreFocused by remember { mutableStateOf(false) }
             NavigationBarItem(
                 selected = isMoreSelected,
                 onClick = onOpenMoreMenu,
-                icon = { Icon(Icons.Default.Menu, contentDescription = "Menu") },
+                icon = {
+                    Icon(
+                        Icons.Default.Menu,
+                        contentDescription = "Menu",
+                        tint = RokhouIconColors.tint(focused = moreFocused, selected = isMoreSelected)
+                    )
+                },
                 label = { Text("Menu", maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = SoftGold,
-                    selectedTextColor = SilverCrisp,
-                    indicatorColor = spectral.secondaryGlow.copy(alpha = 0.36f),
-                    unselectedIconColor = SilverMuted,
+                    selectedIconColor = RokhouIconColors.Selected,
+                    selectedTextColor = RokhouIconColors.Selected,
+                    indicatorColor = RokhouIconColors.SelectedDeep.copy(alpha = 0.24f),
+                    unselectedIconColor = RokhouIconColors.Normal,
                     unselectedTextColor = SilverMuted
                 ),
-                modifier = Modifier.testTag("nav_more_menu")
+                modifier = Modifier
+                    .orbitingGoldenFocusGlow(focused = moreFocused, cornerRadius = 14.dp, strokeWidth = 2.2.dp, selected = isMoreSelected)
+                    .onFocusChanged { moreFocused = it.isFocused }
+                    .testTag("nav_more_menu")
             )
         }
     }

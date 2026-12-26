@@ -112,6 +112,7 @@ import com.example.data.services.RamadanCity
 import com.example.data.services.RamadanCityCatalog
 import com.example.data.services.SurahInfo
 import com.example.player.RadioPlaybackController
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
 import com.example.ui.theme.SilverText
@@ -353,7 +354,8 @@ fun QuranScreen(
                                             labelColor = SilverText,
                                             selectedContainerColor = IslamicEmerald,
                                             selectedLabelColor = IslamicGold
-                                        )
+                                        ),
+                                        modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedReciter == rec)
                                     )
                                 }
                             }

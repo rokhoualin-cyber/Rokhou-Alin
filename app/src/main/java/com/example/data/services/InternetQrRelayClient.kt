@@ -1,6 +1,8 @@
 package com.example.data.services
 
 import com.example.data.iptv.StalkerClient
+import com.example.data.iptv.optCleanString
+import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -504,24 +506,30 @@ class InternetQrRelayClient(
         put("username", payload.username.trim())
         put("password", payload.password)
         put("macAddress", payload.macAddress.trim())
+        put("showLive", payload.showLive)
+        put("showMovies", payload.showMovies)
+        put("showSeries", payload.showSeries)
     }
 
     private fun jsonToPayload(json: JSONObject): QrTransferPayload? {
-        val serverUrl = json.optString("serverUrl").trim()
+        val serverUrl = sanitizeIptvCredential(json.optCleanString("serverUrl"))
         val parsedServer = serverUrl.toHttpUrlOrNull()
         if (parsedServer == null || parsedServer.host.isBlank()) return null
-        val typeStr = json.optString("type", "XTREAM").uppercase()
+        val typeStr = json.optCleanString("type", "XTREAM").uppercase()
         val type = SubscriptionType.fromStringOrNull(typeStr) ?: return null
-        val rawMac = json.optString("macAddress").trim()
+        val rawMac = sanitizeIptvCredential(json.optCleanString("macAddress"))
         val stalker = StalkerClient()
         if (type == SubscriptionType.STALKER && !stalker.isValidMacAddress(rawMac)) return null
         return QrTransferPayload(
-            name = json.optString("name").trim().ifBlank { "Abonnement QR Internet" },
+            name = json.optCleanString("name").trim().ifBlank { "Abonnement QR Internet" },
             type = type,
             serverUrl = serverUrl,
-            username = json.optString("username").trim(),
-            password = json.optString("password"),
-            macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac
+            username = sanitizeIptvCredential(json.optCleanString("username")),
+            password = sanitizeIptvCredential(json.optCleanString("password")),
+            macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac,
+            showLive = json.optBoolean("showLive", true),
+            showMovies = json.optBoolean("showMovies", true),
+            showSeries = json.optBoolean("showSeries", true)
         )
     }
 

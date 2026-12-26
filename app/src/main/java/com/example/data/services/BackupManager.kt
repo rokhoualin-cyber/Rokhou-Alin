@@ -2,6 +2,8 @@ package com.example.data.services
 
 import android.content.Context
 import android.net.Uri
+import com.example.data.iptv.optCleanString
+import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.ExpiryStatus
 import com.example.data.local.FavoriteEntity
 import com.example.data.local.HistoryEntity
@@ -60,6 +62,9 @@ class BackupManager(
                         put("extraParamsJson", s.extraParamsJson)
                         put("isActive", s.isActive)
                         put("isDefault", s.isDefault)
+                        put("showLive", s.showLive)
+                        put("showMovies", s.showMovies)
+                        put("showSeries", s.showSeries)
                     }
                 )
             }
@@ -161,25 +166,33 @@ class BackupManager(
             val validSubs = mutableListOf<Pair<Long, SubscriptionEntity>>()
             for (i in 0 until subsArr.length()) {
                 val obj = subsArr.optJSONObject(i) ?: continue
-                val type = SubscriptionType.fromStringOrNull(obj.optString("type", "XTREAM")) ?: continue
-                val serverUrl = obj.optString("serverUrl").trim()
+                val type = SubscriptionType.fromStringOrNull(obj.optCleanString("type", "XTREAM")) ?: continue
+                val serverUrl = sanitizeIptvCredential(obj.optCleanString("serverUrl"))
                 if (serverUrl.isBlank()) continue
                 val oldId = obj.optLong("id", 0L)
                 val sub = SubscriptionEntity(
-                    name = obj.optString("name", "Abonnement restauré").trim().ifBlank { "Abonnement restauré" },
+                    name = obj.optCleanString("name", "Abonnement restauré").trim().ifBlank { "Abonnement restauré" },
                     type = type.name,
                     serverUrl = serverUrl,
-                    username = obj.optString("username").trim(),
-                    encryptedPassword = CredentialVault.encrypt(obj.optString("password")),
-                    macAddress = obj.optString("macAddress").trim(),
-                    extraParamsJson = obj.optString("extraParamsJson"),
+                    username = sanitizeIptvCredential(obj.optCleanString("username")),
+                    encryptedPassword = CredentialVault.encrypt(sanitizeIptvCredential(obj.optCleanString("password"))),
+                    macAddress = sanitizeIptvCredential(obj.optCleanString("macAddress")),
+                    extraParamsJson = obj.optCleanString("extraParamsJson"),
                     isActive = obj.optBoolean("isActive", true),
                     isDefault = obj.optBoolean("isDefault", validSubs.isEmpty()),
                     status = SubscriptionStatus.UNKNOWN_EXPIRY.name,
                     expiryStatus = ExpiryStatus.UNKNOWN.name,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    showLive = obj.optBoolean("showLive", true),
+                    showMovies = obj.optBoolean("showMovies", true),
+                    showSeries = obj.optBoolean("showSeries", true)
                 )
                 validSubs.add(oldId to sub)
+            }
+
+            // Abort before wiping existing data if the backup declared subscriptions but none were valid.
+            if (subsArr.length() > 0 && validSubs.isEmpty()) {
+                return@withContext Result.failure(IllegalArgumentException("Aucun abonnement valide trouvé dans la sauvegarde"))
             }
 
             // Replace subscriptions & re-encrypt credentials in Keystore only after validating backup content

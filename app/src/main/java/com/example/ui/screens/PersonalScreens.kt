@@ -56,6 +56,7 @@ import com.example.player.formatDurationMs
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
@@ -98,7 +99,8 @@ fun FavoritesScreen(
                 Tab(
                     selected = tabIndex == idx,
                     onClick = { tabIndex = idx },
-                    text = { Text(label, color = if (tabIndex == idx) SilverCrisp else SilverMuted) }
+                    text = { Text(label, color = if (tabIndex == idx) SubtleGold else SilverMuted) },
+                    modifier = Modifier.rokhouFocusFrame(cornerRadius = 12.dp, selected = tabIndex == idx)
                 )
             }
         }
@@ -367,7 +369,13 @@ fun SearchScreen(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("ALL" to "Tout", "APPS" to "Apps", "LIVE" to "TV", "VOD" to "Films", "SERIES" to "Séries", "EPG" to "EPG").forEach { (k, label) ->
                 item {
-                    FilterChip(selected = typeFilter == k, onClick = { typeFilter = k }, label = { Text(label) }, shape = RoundedCornerShape(50))
+                    FilterChip(
+                        selected = typeFilter == k,
+                        onClick = { typeFilter = k },
+                        label = { Text(label) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp, selected = typeFilter == k)
+                    )
                 }
             }
             if (subscriptions.size > 1) {

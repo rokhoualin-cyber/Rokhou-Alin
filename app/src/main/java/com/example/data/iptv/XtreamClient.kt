@@ -108,6 +108,12 @@ fun sanitizeIptvCredential(raw: String): String {
         .trim()
 }
 
+internal fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+    if (!has(key) || isNull(key)) return fallback
+    val value = optString(key, fallback)
+    return if (value.equals("null", ignoreCase = true)) fallback else value
+}
+
 fun extractXtreamCredentialsFromUrl(rawUrl: String): Pair<String, String>? {
     val cleaned = sanitizeIptvCredential(rawUrl)
     if (cleaned.isBlank()) return null
@@ -154,10 +160,10 @@ internal fun buildResponseTrace(
 
 internal fun classifyIptvNetworkError(e: Exception): Pair<SubscriptionStatus, String> = when (e) {
     is IptvAuthException -> SubscriptionStatus.AUTH_FAILED to redactSensitiveCredentials(e.localizedMessage ?: "Identifiants incorrects ou accès refusé")
-    is UnknownHostException -> SubscriptionStatus.UNREACHABLE to "Serveur introuvable (DNS inaccessible)"
-    is ConnectException -> SubscriptionStatus.UNREACHABLE to "Connexion refusée par le serveur"
+    is UnknownHostException -> SubscriptionStatus.UNREACHABLE to "Serveur hors ligne ou DNS introuvable"
+    is ConnectException -> SubscriptionStatus.UNREACHABLE to "Serveur hors ligne : connexion refusée"
     is SocketTimeoutException, is InterruptedIOException ->
-        SubscriptionStatus.UNREACHABLE to "Serveur trop lent ou injoignable (délai expiré)"
+        SubscriptionStatus.UNREACHABLE to "Délai de réponse dépassé (Timeout)"
     is SSLException -> SubscriptionStatus.NETWORK_ERROR to "Erreur TLS/SSL lors de la connexion"
     is ProtocolException, is SocketException, is IOException ->
         SubscriptionStatus.NETWORK_ERROR to redactSensitiveCredentials(e.localizedMessage?.ifBlank { null } ?: "Erreur réseau pendant le transfert IPTV")
@@ -197,7 +203,8 @@ internal fun extractSafeErrorSnippet(contentType: String, bodySample: String): S
 internal fun formatHttpErrorDiagnostic(protocolLabel: String, code: Int, message: String, contentType: String = "", bodySample: String = ""): Pair<SubscriptionStatus, String> = when {
     isLikelyWafHtmlResponse(code, contentType, bodySample) ->
         SubscriptionStatus.NETWORK_ERROR to "$protocolLabel : accès filtré par pare-feu WAF/Cloudflare ou User-Agent bloqué (HTTP $code)"
-    code == 401 || code == 403 -> SubscriptionStatus.AUTH_FAILED to "Identifiants incorrects ou accès refusé (HTTP $code)"
+    code == 401 -> SubscriptionStatus.AUTH_FAILED to "Identifiants incorrects (HTTP 401)"
+    code == 403 -> SubscriptionStatus.AUTH_FAILED to "Accès refusé par le serveur (HTTP 403)"
     code == 402 -> {
         val snippet = extractSafeErrorSnippet(contentType, bodySample)
         val suffix = if (snippet.isNotBlank()) " — $snippet" else ""
@@ -236,17 +243,19 @@ internal fun retryAfterDelayMillis(rawHeader: String?, attempt: Int): Long {
 internal inline fun <T> executeWithTransientRetry(
     client: OkHttpClient,
     request: Request,
+    retryServer5xx: Boolean = true,
     block: (Response) -> T
 ): T {
     var lastRetryable: IOException? = null
-    val maxAttempts = 2
+    val maxAttempts = 3
     for (attempt in 0 until maxAttempts) {
         if (Thread.currentThread().isInterrupted) {
             throw InterruptedIOException("Requête annulée")
         }
         try {
             client.newCall(request).execute().use { resp ->
-                if (attempt < maxAttempts - 1 && (resp.code == 429 || resp.code in 500..599)) {
+                val retryableHttp = resp.code == 429 || (retryServer5xx && resp.code in 500..599 && resp.code != 518)
+                if (attempt < maxAttempts - 1 && retryableHttp) {
                     val delayMs = retryAfterDelayMillis(resp.header("Retry-After"), attempt).coerceAtMost(2_500L)
                     if (delayMs > 0L) Thread.sleep(delayMs)
                     return@use Unit
@@ -265,9 +274,21 @@ internal inline fun <T> executeWithTransientRetry(
             lastRetryable = e
             if (attempt == maxAttempts - 1) throw e
             Thread.sleep(400L * (attempt + 1))
+        } catch (e: SocketException) {
+            lastRetryable = e
+            if (attempt == maxAttempts - 1) throw e
+            Thread.sleep(400L * (attempt + 1))
         }
     }
     throw lastRetryable ?: IOException("Échec réseau temporaire")
+}
+
+internal fun isGenuineJsonAuthRejection(resp: Response): Boolean {
+    if (resp.code != 401 && resp.code != 403) return false
+    val ctype = resp.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+    val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("").trim()
+    val looksJson = ctype.contains("json") || sample.startsWith("{")
+    return looksJson && (sample.contains("user_info") || sample.contains("\"auth\""))
 }
 
 internal inline fun <T> executeWithUaAndTransientRetry(
@@ -286,8 +307,8 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         val isLast = idx == IPTV_FALLBACK_USER_AGENTS.lastIndex
         var retryNextUa = false
         val result = try {
-            executeWithTransientRetry(client, req) { resp ->
-                if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code)) {
+            executeWithTransientRetry(client, req, retryServer5xx = isLast) { resp ->
+                if (!isLast && !resp.isSuccessful && isUserAgentRetryableHttpCode(resp.code) && !isGenuineJsonAuthRejection(resp)) {
                     retryNextUa = true
                     null
                 } else {
@@ -307,7 +328,7 @@ internal inline fun <T> executeWithUaAndTransientRetry(
         .header("User-Agent", IPTV_FALLBACK_USER_AGENTS.last())
         .header("Accept", acceptHeader)
         .build()
-    return executeWithTransientRetry(client, finalReq, block)
+    return executeWithTransientRetry(client, finalReq, retryServer5xx = true, block = block)
 }
 
 class XtreamClient(
@@ -399,9 +420,48 @@ class XtreamClient(
         return null
     }
 
+    private fun handleNonArrayCatalogResponse(resp: Response, sectionLabel: String, prefixSample: String) {
+        val contentType = resp.header("Content-Type").orEmpty()
+        val sample = prefixSample.trim()
+        val lowerType = contentType.lowercase(Locale.ROOT)
+        val lowerSample = sample.lowercase(Locale.ROOT)
+
+        val isHtml = lowerType.contains("text/html") ||
+            lowerSample.startsWith("<html") ||
+            lowerSample.startsWith("<!doctype") ||
+            lowerSample.contains("cloudflare") ||
+            lowerSample.contains("cf-ray") ||
+            lowerSample.contains("just a moment")
+        if (isHtml) {
+            throw IllegalStateException("Blocage HTML/WAF lors du chargement $sectionLabel (HTTP ${resp.code})")
+        }
+        if (sample.isBlank() || sample == "{}" || sample.equals("null", ignoreCase = true)) {
+            return
+        }
+        val jsonObj = runCatching { JSONObject(cleanJsonBody(sample)) }.getOrNull()
+        if (jsonObj != null) {
+            val userInfo = jsonObj.optJSONObject("user_info")
+            if (userInfo != null) {
+                val authStr = userInfo.optString("auth", "").trim()
+                if (userInfo.optInt("auth", -1) == 0 || authStr == "0" || authStr.equals("false", ignoreCase = true)) {
+                    val msg = redactSensitiveCredentials(
+                        userInfo.optString("message").ifBlank { "Identifiants refusés ($sectionLabel)" }
+                    )
+                    throw IptvAuthException(msg)
+                }
+            }
+            val errMsg = jsonObj.optString("error").ifBlank { jsonObj.optString("message") }.trim()
+            if (errMsg.isNotBlank()) {
+                throw IllegalStateException("$sectionLabel : ${redactSensitiveCredentials(errMsg)}")
+            }
+        }
+        val safeSample = redactSensitiveCredentials(sample).take(160)
+        throw IllegalStateException("Réponse liste $sectionLabel invalide (HTTP ${resp.code}): $safeSample")
+    }
+
     private fun openJsonArrayReader(body: okhttp3.ResponseBody?): JsonReader? {
         val stream = body?.byteStream() ?: return null
-        val pushback = PushbackReader(InputStreamReader(stream, Charsets.UTF_8), 16)
+        val pushback = PushbackReader(InputStreamReader(stream, Charsets.UTF_8), 32)
         var scanned = 0
         val maxPrefixScan = 8192
         while (scanned < maxPrefixScan) {
@@ -409,12 +469,80 @@ class XtreamClient(
             if (ch == -1) return null
             scanned++
             val c = ch.toChar()
+            if (c == '\uFEFF' || c.isWhitespace()) continue
+            if (c == '{') {
+                // First non-whitespace token is a JSON object (error/auth/empty {}),
+                // never scan inside it for a '[' character inside an error message.
+                return null
+            }
+            if (c == '<') {
+                // Peek the tag start to reject full HTML/WAF documents while still allowing
+                // inline PHP warning/notice prefixes like "<br /><b>Warning</b>: ... [...]".
+                val peekBuf = CharArray(12)
+                var peekRead = 0
+                while (peekRead < peekBuf.size) {
+                    val p = pushback.read()
+                    if (p == -1) break
+                    peekBuf[peekRead++] = p.toChar()
+                }
+                val tagPrefix = ("<" + String(peekBuf, 0, peekRead)).lowercase(Locale.ROOT)
+                val isHtmlDoc = tagPrefix.startsWith("<!doctype") ||
+                    tagPrefix.startsWith("<html") ||
+                    tagPrefix.startsWith("<head") ||
+                    tagPrefix.startsWith("<body") ||
+                    tagPrefix.startsWith("<script") ||
+                    tagPrefix.startsWith("<title")
+                if (isHtmlDoc) return null
+                for (i in peekRead - 1 downTo 0) {
+                    pushback.unread(peekBuf[i].code)
+                }
+                continue
+            }
             if (c == '[') {
                 pushback.unread(ch)
                 return JsonReader(pushback).apply { isLenient = true }
             }
         }
         return null
+    }
+
+    private fun handleNonArrayCatalogResponse(resp: Response, sectionLabel: String) {
+        val contentType = resp.header("Content-Type").orEmpty()
+        val sample = runCatching { resp.peekBody(2048).string() }.getOrDefault("").trim()
+        val lowerType = contentType.lowercase(Locale.ROOT)
+        val lowerSample = sample.lowercase(Locale.ROOT)
+
+        val isHtml = lowerType.contains("text/html") ||
+            lowerSample.startsWith("<html") ||
+            lowerSample.startsWith("<!doctype") ||
+            lowerSample.contains("cloudflare") ||
+            lowerSample.contains("cf-ray") ||
+            lowerSample.contains("just a moment")
+        if (isHtml) {
+            throw IllegalStateException("Blocage HTML/WAF lors du chargement $sectionLabel (HTTP ${resp.code})")
+        }
+        if (sample.isBlank() || sample == "{}" || sample.equals("null", ignoreCase = true)) {
+            return
+        }
+        val jsonObj = runCatching { JSONObject(cleanJsonBody(sample)) }.getOrNull()
+        if (jsonObj != null) {
+            val userInfo = jsonObj.optJSONObject("user_info")
+            if (userInfo != null) {
+                val authStr = userInfo.optString("auth", "").trim()
+                if (userInfo.optInt("auth", -1) == 0 || authStr == "0" || authStr.equals("false", ignoreCase = true)) {
+                    val msg = redactSensitiveCredentials(
+                        userInfo.optString("message").ifBlank { "Identifiants refusés ($sectionLabel)" }
+                    )
+                    throw IptvAuthException(msg)
+                }
+            }
+            val errMsg = jsonObj.optString("error").ifBlank { jsonObj.optString("message") }.trim()
+            if (errMsg.isNotBlank()) {
+                throw IllegalStateException("$sectionLabel : ${redactSensitiveCredentials(errMsg)}")
+            }
+        }
+        val safeSample = redactSensitiveCredentials(sample).take(160)
+        throw IllegalStateException("Réponse liste $sectionLabel invalide (HTTP ${resp.code}): $safeSample")
     }
 
     private fun JsonReader.readScalarAsString(): String {
@@ -650,7 +778,7 @@ class XtreamClient(
         fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_vod_categories"), timeoutSec)
 
     suspend fun fetchSeriesCategories(baseUrl: String, user: String, pass: String, timeoutSec: Int? = null): Map<String, String> =
-        fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_series_categories"), timeoutSec, strict = true)
+        fetchCategoryMap(apiUrl(baseUrl, user, pass, "get_series_categories"), timeoutSec, strict = false)
 
     private suspend fun fetchCategoryMap(
         url: String,
@@ -753,7 +881,11 @@ class XtreamClient(
                 throw IptvAuthException("Accès Live TV refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Live TV", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val prefixSample = runCatching { resp.peekBody(2048).string() }.getOrDefault("")
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                handleNonArrayCatalogResponse(resp, "Live TV", prefixSample)
+                return@executeWithUaAndTransientRetry
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             reader.use { jr ->
@@ -892,7 +1024,11 @@ class XtreamClient(
                 throw IptvAuthException("Accès VOD refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("VOD", resp.code, resp.message).second)
-            val reader = openJsonArrayReader(resp.body) ?: return@executeWithUaAndTransientRetry
+            val prefixSample = runCatching { resp.peekBody(2048).string() }.getOrDefault("")
+            val reader = openJsonArrayReader(resp.body) ?: run {
+                handleNonArrayCatalogResponse(resp, "VOD", prefixSample)
+                return@executeWithUaAndTransientRetry
+            }
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
             var index = 0
@@ -972,7 +1108,7 @@ class XtreamClient(
                     index++
                     flush(force = false)
                 }
-                jr.endArray()
+                runCatching { jr.endArray() }
             }
         }
         flush(force = true)
@@ -1032,11 +1168,10 @@ class XtreamClient(
                 throw IptvAuthException("Accès Séries refusé (HTTP ${resp.code})")
             }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Séries", resp.code, resp.message).second)
+            val prefixSample = runCatching { resp.peekBody(2048).string() }.getOrDefault("")
             val reader = openJsonArrayReader(resp.body) ?: run {
-                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
-                    .replace(Regex("""(?i)(password|pass|token)=([^&\s]+)"""), "$1=***")
-                    .take(180)
-                throw IllegalStateException("Réponse liste Séries invalide (HTTP ${resp.code}, ${resp.header("Content-Type").orEmpty()}): ${sample.ifBlank { "JSON array absent" }}")
+                handleNonArrayCatalogResponse(resp, "Séries", prefixSample)
+                return@executeWithUaAndTransientRetry
             }
             var index = 0
             reader.use { jr ->
@@ -1108,7 +1243,7 @@ class XtreamClient(
                     index++
                     flush(force = false)
                 }
-                jr.endArray()
+                runCatching { jr.endArray() }
             }
         }
         flush(force = true)
@@ -1142,37 +1277,64 @@ class XtreamClient(
         val parsedUrl = url.toHttpUrlOrNull() ?: return@withContext emptyList()
         val episodes = mutableListOf<EpisodeEntity>()
         executeWithUaAndTransientRetry(clientFor(timeoutSec), parsedUrl) { resp ->
-            if (isAuthHttpFailure(resp.code)) throw IptvAuthException("Accès épisodes refusé (HTTP ${resp.code})")
+            if (isAuthHttpFailure(resp.code)) {
+                val sample = runCatching { resp.peekBody(1024).string() }.getOrDefault("")
+                if (isLikelyWafHtmlResponse(resp.code, resp.header("Content-Type").orEmpty(), sample)) {
+                    throw IllegalStateException("Blocage WAF/Cloudflare Épisodes (HTTP ${resp.code})")
+                }
+                throw IptvAuthException("Accès épisodes refusé (HTTP ${resp.code})")
+            }
             if (!resp.isSuccessful) throw IllegalStateException(formatHttpErrorDiagnostic("Épisodes", resp.code, resp.message).second)
-            val body = cleanJsonBody(resp.body?.string().orEmpty())
-            if (body.isBlank() || body == "[]") return@executeWithUaAndTransientRetry
+            val rawBody = resp.body?.string().orEmpty()
+            val trimmedLower = rawBody.trimStart().lowercase(Locale.ROOT)
+            if (resp.header("Content-Type").orEmpty().contains("text/html", true) ||
+                trimmedLower.startsWith("<!doctype") || trimmedLower.startsWith("<html")
+            ) {
+                throw IllegalStateException("Blocage WAF/HTML reçu lors du chargement des épisodes")
+            }
+            val body = cleanJsonBody(rawBody)
+            if (body.isBlank() || body == "[]" || body == "{}" || body == "null") return@executeWithUaAndTransientRetry
+            if (!body.trimStart().startsWith("{")) {
+                throw IllegalStateException("Réponse épisodes invalide reçue du serveur")
+            }
             val root = JSONObject(body)
-            val seriesCover = resolveAssetUrl(root.optJSONObject("info")?.optString("cover", "").orEmpty(), base)
+            if (root.has("error") && !root.isNull("error") && !root.has("episodes")) {
+                val errMsg = root.optCleanString("error").ifBlank { root.optCleanString("message") }.ifBlank { "erreur serveur" }
+                throw IllegalStateException("Épisodes : $errMsg")
+            }
+            val seriesCover = resolveAssetUrl(root.optJSONObject("info")?.optCleanString("cover").orEmpty(), base)
             val encUser = encodePathSegment(user)
             val encPass = encodePathSegment(pass)
 
             fun appendEpisodeObject(seasonKey: String, ep: JSONObject, fallbackIndex: Int) {
-                val epId = ep.optString("id").trim()
-                if (epId.isBlank()) return
-                val ext = ep.optString("container_extension", "mp4").trim().ifBlank { "mp4" }
-                val seasonNum = ep.optInt("season", seasonKey.toIntOrNull() ?: 1).coerceAtLeast(1)
-                val epNum = ep.optInt("episode_num", fallbackIndex + 1).coerceAtLeast(1)
+                val epIdRaw = ep.optCleanString("id").trim()
+                val rawDirectSource = ep.optCleanString("direct_source").trim()
+                val resolvedDirectSource = if (rawDirectSource.startsWith("/") || rawDirectSource.startsWith("//")) {
+                    resolveAssetUrl(rawDirectSource, base)
+                } else rawDirectSource
+                val hasDirectHttp = resolvedDirectSource.startsWith("http://", true) || resolvedDirectSource.startsWith("https://", true)
+                if (epIdRaw.isBlank() && !hasDirectHttp) return
+                val ext = ep.optCleanString("container_extension", "mp4").trim().trimStart('.').ifBlank { "mp4" }
+                val seasonNum = ep.optCleanString("season").toIntOrNull()
+                    ?: seasonKey.toIntOrNull()
+                    ?: 1
+                val safeSeason = seasonNum.coerceAtLeast(1)
+                val epNum = (ep.optCleanString("episode_num").toIntOrNull() ?: (fallbackIndex + 1)).coerceAtLeast(1)
+                val epId = epIdRaw.ifBlank { "s${safeSeason}e${epNum}_${resolvedDirectSource.hashCode()}" }
                 val info = ep.optJSONObject("info")
-                val durationSec = info?.optInt("duration_secs", 0) ?: 0
-                val directSource = ep.optString("direct_source", "").trim()
-                val streamUrl = directSource.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-                    ?: "$base/series/$encUser/$encPass/$epId.$ext"
-                val epCover = resolveAssetUrl(info?.optString("movie_image", "").orEmpty(), base)
+                val durationSec = info?.optCleanString("duration_secs")?.toIntOrNull() ?: 0
+                val streamUrl = if (hasDirectHttp) resolvedDirectSource else "$base/series/$encUser/$encPass/$epId.$ext"
+                val epCover = resolveAssetUrl(info?.optCleanString("movie_image").orEmpty(), base)
                     .ifBlank { seriesCover }
                 episodes.add(
                     EpisodeEntity(
                         id = "${subId}_ep_$epId",
                         seriesDbId = seriesDbId,
                         subscriptionId = subId,
-                        seasonNumber = seasonNum,
+                        seasonNumber = safeSeason,
                         episodeNumber = epNum,
-                        title = ep.optString("title", "Épisode $epNum").ifBlank { "Épisode $epNum" },
-                        summary = info?.optString("plot", "") ?: "",
+                        title = ep.optCleanString("title", "Épisode $epNum").ifBlank { "Épisode $epNum" },
+                        summary = info?.optCleanString("plot").orEmpty(),
                         durationMinutes = (durationSec / 60).coerceAtLeast(0),
                         streamUrl = streamUrl,
                         posterUrl = epCover
@@ -1286,10 +1448,20 @@ class XtreamClient(
     }
 
     private fun decodeBase64Safe(value: String): String {
-        if (value.isBlank()) return ""
+        val trimmed = value.trim()
+        if (trimmed.isBlank()) return ""
+        // Plain short titles like "News" or "LIVE" are valid Base64 bytes that decode into garbage.
+        if (trimmed.length % 4 != 0 || trimmed.any { it.isWhitespace() && it != '\n' && it != '\r' }) {
+            return value
+        }
         return try {
-            val decoded = android.util.Base64.decode(value, android.util.Base64.DEFAULT)
-            String(decoded, Charsets.UTF_8)
+            val decoded = android.util.Base64.decode(trimmed, android.util.Base64.NO_WRAP)
+            if (decoded.isEmpty()) return value
+            val text = String(decoded, Charsets.UTF_8)
+            val hasControlGarbage = text.any { ch ->
+                ch == '\uFFFD' || (ch.code < 0x20 && ch != '\n' && ch != '\r' && ch != '\t')
+            }
+            if (hasControlGarbage) value else text
         } catch (_: Exception) {
             value
         }

@@ -63,7 +63,10 @@ data class SubscriptionEntity(
     val moviesCount: Int = 0,
     val seriesCount: Int = 0,
     val lastSyncAt: Long = 0L,
-    val lastError: String = ""
+    val lastError: String = "",
+    val showLive: Boolean = true,
+    val showMovies: Boolean = true,
+    val showSeries: Boolean = true
 )
 
 @Entity(

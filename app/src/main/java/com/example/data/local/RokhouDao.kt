@@ -39,6 +39,9 @@ interface RokhouDao {
     @Query("UPDATE subscriptions SET isActive = (id = :id), isDefault = (id = :id)")
     suspend fun activateOnlySubscription(id: Long)
 
+    @Query("UPDATE subscriptions SET showLive = :showLive, showMovies = :showMovies, showSeries = :showSeries WHERE id = :id")
+    suspend fun updateSubscriptionSections(id: Long, showLive: Boolean, showMovies: Boolean, showSeries: Boolean)
+
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteSubscriptionById(id: Long)
 
@@ -46,7 +49,7 @@ interface RokhouDao {
     @Query("""
         SELECT c.* FROM channels c
         INNER JOIN subscriptions s ON c.subscriptionId = s.id
-        WHERE s.isActive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
+        WHERE s.isActive = 1 AND s.showLive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
         ORDER BY c.name ASC
         LIMIT 10000
     """)
@@ -55,7 +58,7 @@ interface RokhouDao {
     @Query("""
         SELECT COUNT(*) FROM channels c
         INNER JOIN subscriptions s ON c.subscriptionId = s.id
-        WHERE s.isActive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
+        WHERE s.isActive = 1 AND s.showLive = 1 AND (:includeAdult = 1 OR c.isAdult = 0)
     """)
     suspend fun countActiveChannels(includeAdult: Boolean): Int
 
@@ -134,7 +137,13 @@ interface RokhouDao {
     @Query("""
         SELECT cat.* FROM categories cat
         INNER JOIN subscriptions s ON cat.subscriptionId = s.id
-        WHERE s.isActive = 1 AND cat.mediaType = :mediaType
+        WHERE s.isActive = 1
+          AND cat.mediaType = :mediaType
+          AND (
+              (:mediaType = 'LIVE' AND s.showLive = 1)
+              OR (:mediaType = 'VOD' AND s.showMovies = 1)
+              OR (:mediaType = 'SERIES' AND s.showSeries = 1)
+          )
         ORDER BY cat.sortOrder ASC, cat.name ASC
     """)
     fun observeActiveCategories(mediaType: String): Flow<List<CategoryEntity>>
@@ -161,7 +170,7 @@ interface RokhouDao {
     @Query("""
         SELECT v.* FROM vod_movies v
         INNER JOIN subscriptions s ON v.subscriptionId = s.id
-        WHERE s.isActive = 1 AND (:includeAdult = 1 OR v.isAdult = 0)
+        WHERE s.isActive = 1 AND s.showMovies = 1 AND (:includeAdult = 1 OR v.isAdult = 0)
         ORDER BY v.addedTimestamp DESC, v.title ASC
         LIMIT 6000
     """)
@@ -186,7 +195,7 @@ interface RokhouDao {
     @Query("""
         SELECT sr.* FROM series_items sr
         INNER JOIN subscriptions s ON sr.subscriptionId = s.id
-        WHERE s.isActive = 1 AND (:includeAdult = 1 OR sr.isAdult = 0)
+        WHERE s.isActive = 1 AND s.showSeries = 1 AND (:includeAdult = 1 OR sr.isAdult = 0)
         ORDER BY sr.lastModified DESC, sr.title ASC
         LIMIT 6000
     """)
@@ -228,7 +237,7 @@ interface RokhouDao {
     @Query("""
         SELECT e.* FROM epg_programs e
         INNER JOIN subscriptions s ON e.subscriptionId = s.id
-        WHERE s.isActive = 1 AND e.hasArchive = 1
+        WHERE s.isActive = 1 AND s.showLive = 1 AND e.hasArchive = 1
         ORDER BY e.startEpochSeconds DESC
         LIMIT 500
     """)
@@ -240,7 +249,7 @@ interface RokhouDao {
     @Query("""
         SELECT e.* FROM epg_programs e
         INNER JOIN subscriptions s ON e.subscriptionId = s.id
-        WHERE s.isActive = 1
+        WHERE s.isActive = 1 AND s.showLive = 1
         ORDER BY e.startEpochSeconds ASC
         LIMIT 1500
     """)
@@ -249,7 +258,7 @@ interface RokhouDao {
     @Query("""
         SELECT e.* FROM epg_programs e
         INNER JOIN subscriptions s ON e.subscriptionId = s.id
-        WHERE s.isActive = 1 AND (e.title LIKE '%' || :query || '%' OR e.channelName LIKE '%' || :query || '%')
+        WHERE s.isActive = 1 AND s.showLive = 1 AND (e.title LIKE '%' || :query || '%' OR e.channelName LIKE '%' || :query || '%')
         LIMIT 40
     """)
     suspend fun searchEpg(query: String): List<EpgProgramEntity>

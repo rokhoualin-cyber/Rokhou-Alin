@@ -59,6 +59,17 @@ data class ConnectionTestReport(
     val trace: IptvHttpTrace? = null
 )
 
+data class SmartValidationReport(
+    val serverConnected: Boolean,
+    val streamValidated: Boolean,
+    val channelsTested: Int,
+    val winningChannelName: String = "",
+    val status: SubscriptionStatus = SubscriptionStatus.UNKNOWN_EXPIRY,
+    val expiryStatus: ExpiryStatus = ExpiryStatus.UNKNOWN,
+    val probeError: StreamProbeError = StreamProbeError.NONE,
+    val message: String = ""
+)
+
 class SubscriptionRepository(
     private val context: Context,
     private val dao: RokhouDao,
@@ -196,7 +207,10 @@ class SubscriptionRepository(
         macAddress: String = "",
         extraParams: String = "",
         setDefault: Boolean = false,
-        verifyBeforeSave: Boolean = true
+        verifyBeforeSave: Boolean = true,
+        showLive: Boolean? = null,
+        showMovies: Boolean? = null,
+        showSeries: Boolean? = null
     ): Long {
         migrateLegacySharedPreferencesIfNeeded()
         val allExisting = dao.getAllSubscriptionsOnce()
@@ -234,6 +248,23 @@ class SubscriptionRepository(
         // Keep the previously imported catalog until a sync from the changed source succeeds.
         // Updating credentials or a URL must never erase the user's working cache on save.
         val now = System.currentTimeMillis()
+        // If editing an already-working subscription and the new credentials fail verification,
+        // preserve the working URL, username, password, MAC, status, and catalog cache untouched.
+        if (existing != null && existing.lastConnectedAt > 0L && verifyBeforeSave && !test.success) {
+            val safeError = redactSensitiveCredentials(test.message.ifBlank { "Échec de vérification de la modification" })
+            dao.updateSubscription(
+                existing.copy(
+                    showLive = showLive ?: existing.showLive,
+                    showMovies = showMovies ?: existing.showMovies,
+                    showSeries = showSeries ?: existing.showSeries,
+                    lastValidatedAt = now,
+                    lastError = safeError
+                )
+            )
+            log("WARN", "SubscriptionSave", "Preserved working subscription #${existing.id} after failed edit: $safeError")
+            return existing.id
+        }
+
         // Temporary network failures do not block adding/selecting a source. A confirmed
         // provider authentication rejection is saved for correction, but stays inactive.
         val explicitlyRejected = test.status == SubscriptionStatus.AUTH_FAILED ||
@@ -266,7 +297,10 @@ class SubscriptionRepository(
             moviesCount = existing?.moviesCount ?: 0,
             seriesCount = existing?.seriesCount ?: 0,
             lastSyncAt = existing?.lastSyncAt ?: 0L,
-            lastError = if (test.success) "" else redactSensitiveCredentials(test.message)
+            lastError = if (test.success) "" else redactSensitiveCredentials(test.message),
+            showLive = showLive ?: existing?.showLive ?: true,
+            showMovies = showMovies ?: existing?.showMovies ?: true,
+            showSeries = showSeries ?: existing?.showSeries ?: true
         )
         val savedId = dao.insertSubscription(entity)
         if (entity.isDefault) {
@@ -380,73 +414,212 @@ class SubscriptionRepository(
     }
 
     /**
-     * Operation A: Lightweight check testing a small sample without downloading full video streams.
+     * Smart Fast Validation:
+     * 1) Validates server connection/auth without downloading the full catalog.
+     * 2) Picks at most 2 valid candidate live channels.
+     * 3) Probes channel #1 first; if reachable, STOPS immediately (1/1).
+     * 4) Only if channel #1 fails, probes channel #2 (max 2 channels total).
+     * 5) Separates server connectivity from individual stream playback: a dead test stream
+     *    never marks a reachable server as offline, expired, or unplayable.
      */
-    suspend fun verifySample(subId: Long): Result<String> {
-        val sub = dao.getSubscriptionById(subId) ?: return Result.failure(IllegalStateException("Abonnement introuvable"))
+    suspend fun validateSubscriptionSmart(subId: Long): SmartValidationReport {
+        val sub = dao.getSubscriptionById(subId)
+            ?: return SmartValidationReport(
+                serverConnected = false,
+                streamValidated = false,
+                channelsTested = 0,
+                status = SubscriptionStatus.ERROR,
+                message = "Abonnement introuvable"
+            )
         val pass = CredentialVault.decrypt(sub.encryptedPassword)
         val type = SubscriptionType.fromStringOrNull(sub.type) ?: SubscriptionType.M3U
-        val timeout = timeoutSecondsProvider()
+        val fastTimeout = timeoutSecondsProvider().coerceIn(8, 15)
 
         return try {
-            _syncProgress.value = SyncProgress(subId, true, "Vérification légère...", 0.25f)
-            val report = testConnection(type, sub.serverUrl, sub.username, pass, sub.macAddress)
+            _syncProgress.value = SyncProgress(subId, true, "Validation rapide du serveur...", 0.25f)
             val now = System.currentTimeMillis()
+
+            // Protocol auth/handshake (kept lightweight, reuses Stalker token/cookies when available).
+            val report: ConnectionTestReport
+            var stalkerToken = ""
+            var stalkerPortalUrl = sub.serverUrl
+            var stalkerCookies: Map<String, String> = emptyMap()
+            var xtreamLiveExt = "m3u8"
+            when (type) {
+                SubscriptionType.XTREAM -> {
+                    val res = xtreamClient.authenticate(sub.serverUrl, sub.username, pass, timeoutSec = fastTimeout)
+                    xtreamLiveExt = res.preferredLiveExtension
+                    report = ConnectionTestReport(res.ok, res.status, res.expiryEpochSeconds, redactSensitiveCredentials(res.serverMessage), res.expiryStatus, res.trace)
+                }
+                SubscriptionType.M3U, SubscriptionType.M3U8 -> {
+                    val res = m3uParser.testM3uUrlForensic(sub.serverUrl, timeoutSec = fastTimeout)
+                    report = ConnectionTestReport(res.ok, res.status, null, redactSensitiveCredentials(res.message), ExpiryStatus.UNKNOWN, res.trace)
+                }
+                SubscriptionType.STALKER -> {
+                    val res = stalkerClient.handshakeAndProfile(sub.serverUrl, sub.macAddress, timeoutSec = fastTimeout)
+                    stalkerToken = res.token
+                    stalkerPortalUrl = res.resolvedPortalUrl.ifBlank { sub.serverUrl }
+                    stalkerCookies = res.sessionCookies
+                    report = ConnectionTestReport(res.ok, res.status, res.expiryEpochSeconds, redactSensitiveCredentials(res.message), res.expiryStatus, res.trace)
+                }
+            }
+            val traceSuffix = report.trace?.let { " | ${it.formatCompact()}" }.orEmpty()
+            log(if (report.success) "INFO" else "WARN", "SubscriptionValidate", "${type.name}: ${report.message}$traceSuffix")
+
             if (!report.success) {
+                val latestSub = dao.getSubscriptionById(subId)
+                if (latestSub != null) {
+                    dao.updateSubscription(
+                        latestSub.copy(
+                            status = report.status.name,
+                            expiryStatus = report.expiryStatus.name,
+                            expiryEpochSeconds = report.expiryEpochSeconds,
+                            lastValidatedAt = now,
+                            lastError = redactSensitiveCredentials(report.message)
+                        )
+                    )
+                }
+                _syncProgress.value = SyncProgress()
+                return SmartValidationReport(
+                    serverConnected = false,
+                    streamValidated = false,
+                    channelsTested = 0,
+                    status = report.status,
+                    expiryStatus = report.expiryStatus,
+                    message = report.message
+                )
+            }
+
+            // Fetch at most 2 candidate live channels (never downloads full list or categories).
+            _syncProgress.value = SyncProgress(subId, true, "Test rapide d'une chaîne...", 0.6f)
+            val candidates: List<ChannelEntity> = runCatching {
+                when (type) {
+                    SubscriptionType.XTREAM -> {
+                        xtreamClient.fetchLiveChannels(
+                            subId = subId,
+                            baseUrl = sub.serverUrl,
+                            user = sub.username,
+                            pass = pass,
+                            categories = emptyMap(),
+                            limit = 2,
+                            liveExtension = xtreamLiveExt,
+                            timeoutSec = fastTimeout
+                        )
+                    }
+                    SubscriptionType.M3U, SubscriptionType.M3U8 -> {
+                        m3uParser.parseFromUrl(subId, sub.serverUrl, limit = 2, timeoutSec = fastTimeout).channels
+                    }
+                    SubscriptionType.STALKER -> {
+                        if (stalkerToken.isNotBlank()) {
+                            stalkerClient.fetchItvChannels(
+                                subId = subId,
+                                portalUrl = stalkerPortalUrl,
+                                mac = sub.macAddress,
+                                token = stalkerToken,
+                                limit = 2,
+                                timeoutSec = fastTimeout,
+                                initialCookies = stalkerCookies,
+                                preloadedGenres = emptyMap()
+                            )
+                        } else emptyList()
+                    }
+                }
+            }.getOrDefault(emptyList()).filter { it.streamUrl.isNotBlank() }.take(2)
+
+            // Probe channel #1; stop immediately if OK. Otherwise probe channel #2 ONLY.
+            var testedCount = 0
+            var streamValidated = false
+            var winningChannelName = ""
+            var lastProbeError = StreamProbeError.NONE
+            var lastProbeDetail = ""
+
+            for (ch in candidates) {
+                testedCount++
+                var probeUrl = ch.streamUrl
+                var probeHeaders = emptyMap<String, String>()
+                if (type == SubscriptionType.STALKER) {
+                    val (resolvedUrl, resolvedHeaders) = runCatching {
+                        stalkerClient.resolvePlayableTargetWithHeaders(
+                            portalUrl = stalkerPortalUrl,
+                            mac = sub.macAddress,
+                            rawCmd = ch.streamUrl,
+                            mediaType = "itv",
+                            timeoutSec = fastTimeout
+                        )
+                    }.getOrDefault(ch.streamUrl to emptyMap())
+                    probeUrl = resolvedUrl
+                    probeHeaders = resolvedHeaders
+                }
+                val probe = m3uParser.verifyStreamReachabilityDetailed(probeUrl, headers = probeHeaders)
+                dao.updateChannelAvailability(ch.id, probe.ok, now)
+                if (probe.ok) {
+                    streamValidated = true
+                    winningChannelName = ch.name
+                    lastProbeError = StreamProbeError.NONE
+                    lastProbeDetail = probe.detail
+                    break // Short-circuit immediately on first working channel!
+                } else {
+                    lastProbeError = probe.error
+                    lastProbeDetail = probe.detail
+                }
+                if (testedCount >= 2) break // Hard cap: max 2 channels total
+            }
+
+            // Server connection succeeded regardless of individual sample stream result.
+            val latestSub = dao.getSubscriptionById(subId)
+            if (latestSub != null) {
                 dao.updateSubscription(
-                    sub.copy(
+                    latestSub.copy(
                         status = report.status.name,
                         expiryStatus = report.expiryStatus.name,
                         expiryEpochSeconds = report.expiryEpochSeconds,
                         lastValidatedAt = now,
-                        lastError = redactSensitiveCredentials(report.message)
+                        lastConnectedAt = now,
+                        lastError = ""
                     )
                 )
-                _syncProgress.value = SyncProgress()
-                return Result.failure(IllegalStateException(report.message))
             }
-
-            val sampleChannels: List<ChannelEntity> = when (type) {
-                SubscriptionType.XTREAM -> {
-                    val cats = xtreamClient.fetchLiveCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
-                    xtreamClient.fetchLiveChannels(subId, sub.serverUrl, sub.username, pass, cats, limit = 5, timeoutSec = timeout)
-                }
-                SubscriptionType.M3U, SubscriptionType.M3U8 -> {
-                    m3uParser.parseFromUrl(subId, sub.serverUrl, limit = 5, timeoutSec = timeout).channels
-                }
-                SubscriptionType.STALKER -> {
-                    val res = stalkerClient.handshakeAndProfile(sub.serverUrl, sub.macAddress, timeoutSec = timeout)
-                    if (res.token.isNotBlank()) {
-                        stalkerClient.fetchItvChannels(subId, sub.serverUrl, sub.macAddress, res.token, limit = 5, timeoutSec = timeout)
-                    } else emptyList()
-                }
+            val summary = when {
+                candidates.isEmpty() -> "${report.message} • Serveur joignable (aucune chaîne Live d'essai trouvée)"
+                streamValidated && testedCount == 1 -> "${report.message} • Flux validé rapidement (1/1 : $winningChannelName)"
+                streamValidated -> "${report.message} • 1re chaîne indisponible, 2e flux validé (1/2 : $winningChannelName)"
+                else -> "${report.message} • Serveur connecté mais flux d'essai indisponibles (0/$testedCount : ${lastProbeDetail.ifBlank { "flux invalide" }})"
             }
-
-            var verifiedCount = 0
-            sampleChannels.take(3).forEach { ch ->
-                val ok = m3uParser.verifyStreamReachability(ch.streamUrl)
-                if (ok) verifiedCount++
-                dao.updateChannelAvailability(ch.id, ok, now)
-            }
-
-            dao.updateSubscription(
-                sub.copy(
-                    status = report.status.name,
-                    expiryStatus = report.expiryStatus.name,
-                    expiryEpochSeconds = report.expiryEpochSeconds,
-                    lastValidatedAt = now,
-                    lastConnectedAt = now,
-                    lastError = ""
-                )
+            _syncProgress.value = SyncProgress(subId, false, "Validation rapide terminée", 1f)
+            SmartValidationReport(
+                serverConnected = true,
+                streamValidated = streamValidated,
+                channelsTested = testedCount,
+                winningChannelName = winningChannelName,
+                status = report.status,
+                expiryStatus = report.expiryStatus,
+                probeError = lastProbeError,
+                message = summary
             )
-            _syncProgress.value = SyncProgress(subId, false, "Vérification terminée", 1f)
-            Result.success("${report.message} • $verifiedCount/${sampleChannels.take(3).size} flux échantillons joignables")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _syncProgress.value = SyncProgress()
-            val (_, msg) = classifyIptvNetworkError(e)
-            Result.failure(IllegalStateException(msg, e))
+            val (errStatus, msg) = classifyIptvNetworkError(e)
+            SmartValidationReport(
+                serverConnected = false,
+                streamValidated = false,
+                channelsTested = 0,
+                status = errStatus,
+                message = msg
+            )
+        }
+    }
+
+    /**
+     * Operation A: Lightweight smart validation (max 2 test channels, stops on first working stream).
+     */
+    suspend fun verifySample(subId: Long): Result<String> {
+        val report = validateSubscriptionSmart(subId)
+        return if (report.serverConnected) {
+            Result.success(report.message)
+        } else {
+            Result.failure(IllegalStateException(report.message))
         }
     }
 
@@ -642,54 +815,62 @@ class SubscriptionRepository(
                     }
 
                     // STAGE 1: Stream Live TV first so channels appear immediately without waiting for VOD/Series/EPG.
-                    val liveTargetId = if (existingLiveCount > 0 && stagingId > 0L) stagingId else subId
                     var liveSucceeded = false
-                    emitProgress("Chargement des chaînes Live TV...", 0.12f)
-                    try {
-                        val liveCats = xtreamClient.fetchLiveCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
-                        persistCategoryMap(subId, "LIVE", liveCats)
-                        val (loadedLiveCount, discoveredLiveCats) = xtreamClient.fetchLiveChannelsSmartBatched(
-                            subId = liveTargetId,
-                            baseUrl = sub.serverUrl,
-                            user = sub.username,
-                            pass = pass,
-                            categories = liveCats,
-                            liveExtension = authRes.preferredLiveExtension,
-                            timeoutSec = timeout,
-                            batchSize = 600,
-                            firstBatchSize = 150
-                        ) { batch ->
-                            dao.insertCatalogBatch(channels = batch)
-                            captureEpgCandidates(batch)
-                            val countNow = liveLoaded.addAndGet(batch.size)
-                            emitProgress("Live TV : $countNow chaînes...", 0f)
-                        }
-                        if (liveTargetId != subId) {
-                            if (loadedLiveCount > 0 || existingLiveCount == 0) {
-                                dao.commitStagedChannels(subId, liveTargetId)
-                            } else {
-                                dao.deleteChannelsForSubscription(liveTargetId)
+                    if (sub.showLive) {
+                        val liveTargetId = if (existingLiveCount > 0 && stagingId > 0L) stagingId else subId
+                        emitProgress("Chargement des chaînes Live TV...", 0.12f)
+                        try {
+                            val liveCats = xtreamClient.fetchLiveCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
+                            persistCategoryMap(subId, "LIVE", liveCats)
+                            val (loadedLiveCount, discoveredLiveCats) = xtreamClient.fetchLiveChannelsSmartBatched(
+                                subId = liveTargetId,
+                                baseUrl = sub.serverUrl,
+                                user = sub.username,
+                                pass = pass,
+                                categories = liveCats,
+                                liveExtension = authRes.preferredLiveExtension,
+                                timeoutSec = timeout,
+                                batchSize = 600,
+                                firstBatchSize = 150
+                            ) { batch ->
+                                dao.insertCatalogBatch(channels = batch)
+                                captureEpgCandidates(batch)
+                                val countNow = liveLoaded.addAndGet(batch.size)
+                                emitProgress("Live TV : $countNow chaînes...", 0f)
                             }
+                            if (liveTargetId != subId) {
+                                if (loadedLiveCount > 0 || existingLiveCount == 0) {
+                                    dao.commitStagedChannels(subId, liveTargetId)
+                                    channelsCount = loadedLiveCount
+                                } else {
+                                    dao.deleteChannelsForSubscription(liveTargetId)
+                                    channelsCount = existingLiveCount
+                                    stageWarnings.add("Live: catalogue vide reçu, cache conservé")
+                                }
+                            } else {
+                                channelsCount = loadedLiveCount
+                            }
+                            if (liveCats.isEmpty() && discoveredLiveCats.isNotEmpty()) {
+                                persistGroupCategories(subId, "LIVE", discoveredLiveCats)
+                            }
+                            liveSucceeded = true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
+                            liveErrRef.set(msg)
+                            stageWarnings.add("Live: $msg")
+                        } finally {
+                            liveDone.set(true)
                         }
-                        if (liveCats.isEmpty() && discoveredLiveCats.isNotEmpty()) {
-                            persistGroupCategories(subId, "LIVE", discoveredLiveCats)
-                        }
-                        channelsCount = loadedLiveCount
-                        liveSucceeded = true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
-                        liveErrRef.set(msg)
-                        stageWarnings.add("Live: $msg")
-                    } finally {
+                    } else {
                         liveDone.set(true)
                     }
 
-                    // STAGE 2: Stream VOD and Series concurrently (bounded parallelism = 2) with immediate DB batch flushes.
+                    // STAGE 2: Stream enabled VOD and Series concurrently (bounded parallelism = 2) with immediate DB batch flushes.
                     emitProgress("Chargement des films & séries...", 0.45f)
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = if (sub.showMovies) async {
                             val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -711,14 +892,18 @@ class SubscriptionRepository(
                                 if (vodTargetId != subId) {
                                     if (loadedVodCount > 0 || existingVodCount == 0) {
                                         dao.commitStagedMovies(subId, vodTargetId)
+                                        moviesCount = loadedVodCount
                                     } else {
                                         dao.deleteMoviesForSubscription(vodTargetId)
+                                        moviesCount = existingVodCount
+                                        stageWarnings.add("Films: catalogue vide reçu, cache conservé")
                                     }
+                                } else {
+                                    moviesCount = loadedVodCount
                                 }
                                 if (vodCats.isEmpty() && discoveredVodCats.isNotEmpty()) {
                                     persistGroupCategories(subId, "VOD", discoveredVodCats)
                                 }
-                                moviesCount = loadedVodCount
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -728,9 +913,12 @@ class SubscriptionRepository(
                             } finally {
                                 vodDone.set(true)
                             }
+                        } else {
+                            vodDone.set(true)
+                            null
                         }
 
-                        val seriesJob = async {
+                        val seriesJob = if (sub.showSeries) async {
                             val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -752,14 +940,18 @@ class SubscriptionRepository(
                                 if (seriesTargetId != subId) {
                                     if (loadedSeriesCount > 0 || existingSeriesCount == 0) {
                                         dao.commitStagedSeries(subId, seriesTargetId)
+                                        seriesCount = loadedSeriesCount
                                     } else {
                                         dao.deleteSeriesForSubscription(seriesTargetId)
+                                        seriesCount = existingSeriesCount
+                                        stageWarnings.add("Séries: catalogue vide reçu, cache conservé")
                                     }
+                                } else {
+                                    seriesCount = loadedSeriesCount
                                 }
                                 if (seriesCats.isEmpty() && discoveredSeriesCats.isNotEmpty()) {
                                     persistGroupCategories(subId, "SERIES", discoveredSeriesCats)
                                 }
-                                seriesCount = loadedSeriesCount
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -769,8 +961,11 @@ class SubscriptionRepository(
                             } finally {
                                 seriesDone.set(true)
                             }
+                        } else {
+                            seriesDone.set(true)
+                            null
                         }
-                        awaitAll(vodJob, seriesJob)
+                        listOfNotNull(vodJob, seriesJob).awaitAll()
                     }
 
                     // STAGE 3: Lightweight targeted EPG (<=12 channels, bounded concurrency 3, targeted row UPDATE only).
@@ -958,114 +1153,138 @@ class SubscriptionRepository(
                         persistCategoryMap(subId, "SERIES", seriesCats)
                     }
 
-                    // Live TV first with progressive batch persistence.
-                    val liveTargetId = if (existingLiveCount > 0 && stagingId > 0L) stagingId else subId
-                    emitProgress("Chargement chaînes Stalker...", 0.18f)
-                    try {
-                        val loadedLiveCount = withStalkerTokenRetry { tok, cookies, url ->
-                            stalkerClient.fetchItvChannelsBatched(
-                                subId = liveTargetId,
-                                portalUrl = url,
-                                mac = sub.macAddress,
-                                token = tok,
-                                timeoutSec = timeout,
-                                preloadedGenres = preloadedLiveGenres,
-                                initialCookies = cookies,
-                                batchSize = 250
-                            ) { batch ->
-                                dao.insertCatalogBatch(channels = batch)
-                                val nowCount = liveLoaded.addAndGet(batch.size)
-                                emitProgress("Live Stalker : $nowCount chaînes...", 0f)
+                    // Live TV first with progressive batch persistence (skipped safely when disabled).
+                    if (sub.showLive) {
+                        val liveTargetId = if (existingLiveCount > 0 && stagingId > 0L) stagingId else subId
+                        emitProgress("Chargement chaînes Stalker...", 0.18f)
+                        try {
+                            val loadedLiveCount = withStalkerTokenRetry { tok, cookies, url ->
+                                stalkerClient.fetchItvChannelsBatched(
+                                    subId = liveTargetId,
+                                    portalUrl = url,
+                                    mac = sub.macAddress,
+                                    token = tok,
+                                    timeoutSec = timeout,
+                                    preloadedGenres = preloadedLiveGenres,
+                                    initialCookies = cookies,
+                                    batchSize = 250
+                                ) { batch ->
+                                    dao.insertCatalogBatch(channels = batch)
+                                    val nowCount = liveLoaded.addAndGet(batch.size)
+                                    emitProgress("Live Stalker : $nowCount chaînes...", 0f)
+                                }
                             }
-                        }
-                        if (liveTargetId != subId) {
-                            if (loadedLiveCount > 0 || existingLiveCount == 0) {
-                                dao.commitStagedChannels(subId, liveTargetId)
+                            if (liveTargetId != subId) {
+                                if (loadedLiveCount > 0 || existingLiveCount == 0) {
+                                    dao.commitStagedChannels(subId, liveTargetId)
+                                    channelsCount = loadedLiveCount
+                                } else {
+                                    dao.deleteChannelsForSubscription(liveTargetId)
+                                    channelsCount = existingLiveCount
+                                    stageWarnings.add("Live: catalogue vide reçu, cache conservé")
+                                }
                             } else {
-                                dao.deleteChannelsForSubscription(liveTargetId)
+                                channelsCount = loadedLiveCount
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
+                            liveErrRef.set(msg)
+                            stageWarnings.add("Live: $msg")
+                        } finally {
+                            liveDone.set(true)
                         }
-                        channelsCount = loadedLiveCount
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
-                        liveErrRef.set(msg)
-                        stageWarnings.add("Live: $msg")
-                    } finally {
+                    } else {
                         liveDone.set(true)
                     }
 
-                    // VOD & Series with immediate page flushing.
-                    val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
-                    emitProgress("Chargement VOD Stalker...", 0.52f)
-                    try {
-                        val loadedVodCount = withStalkerTokenRetry { tok, cookies, url ->
-                            stalkerClient.fetchVodBatched(
-                                subId = vodTargetId,
-                                portalUrl = url,
-                                mac = sub.macAddress,
-                                token = tok,
-                                timeoutSec = timeout,
-                                preloadedCategories = preloadedVodCats,
-                                initialCookies = cookies
-                            ) { pageBatch ->
-                                dao.insertCatalogBatch(movies = pageBatch)
-                                val nowCount = vodLoaded.addAndGet(pageBatch.size)
-                                emitProgress("Live: ${liveLoaded.get()} • Films: $nowCount...", 0f)
+                    // VOD & Series with immediate page flushing (each section independently optional).
+                    if (sub.showMovies) {
+                        val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
+                        emitProgress("Chargement VOD Stalker...", 0.52f)
+                        try {
+                            val loadedVodCount = withStalkerTokenRetry { tok, cookies, url ->
+                                stalkerClient.fetchVodBatched(
+                                    subId = vodTargetId,
+                                    portalUrl = url,
+                                    mac = sub.macAddress,
+                                    token = tok,
+                                    timeoutSec = timeout,
+                                    preloadedCategories = preloadedVodCats,
+                                    initialCookies = cookies
+                                ) { pageBatch ->
+                                    dao.insertCatalogBatch(movies = pageBatch)
+                                    val nowCount = vodLoaded.addAndGet(pageBatch.size)
+                                    emitProgress("Live: ${liveLoaded.get()} • Films: $nowCount...", 0f)
+                                }
                             }
-                        }
-                        if (vodTargetId != subId) {
-                            if (loadedVodCount > 0 || existingVodCount == 0) {
-                                dao.commitStagedMovies(subId, vodTargetId)
+                            if (vodTargetId != subId) {
+                                if (loadedVodCount > 0 || existingVodCount == 0) {
+                                    dao.commitStagedMovies(subId, vodTargetId)
+                                    moviesCount = loadedVodCount
+                                } else {
+                                    dao.deleteMoviesForSubscription(vodTargetId)
+                                    moviesCount = existingVodCount
+                                    stageWarnings.add("Films: catalogue vide reçu, cache conservé")
+                                }
                             } else {
-                                dao.deleteMoviesForSubscription(vodTargetId)
+                                moviesCount = loadedVodCount
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
+                            vodErrRef.set(msg)
+                            stageWarnings.add("Films: $msg")
+                        } finally {
+                            vodDone.set(true)
                         }
-                        moviesCount = loadedVodCount
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
-                        vodErrRef.set(msg)
-                        stageWarnings.add("Films: $msg")
-                    } finally {
+                    } else {
                         vodDone.set(true)
                     }
 
-                    val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
-                    emitProgress("Chargement Séries Stalker...", 0.78f)
-                    try {
-                        val loadedSeriesCount = withStalkerTokenRetry { tok, cookies, url ->
-                            stalkerClient.fetchSeriesBatched(
-                                subId = seriesTargetId,
-                                portalUrl = url,
-                                mac = sub.macAddress,
-                                token = tok,
-                                timeoutSec = timeout,
-                                preloadedCategories = preloadedSeriesCats,
-                                initialCookies = cookies
-                            ) { pageBatch ->
-                                dao.insertCatalogBatch(series = pageBatch)
-                                val nowCount = seriesLoaded.addAndGet(pageBatch.size)
-                                emitProgress("Live: ${liveLoaded.get()} • Films: ${vodLoaded.get()} • Séries: $nowCount", 0f)
+                    if (sub.showSeries) {
+                        val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
+                        emitProgress("Chargement Séries Stalker...", 0.78f)
+                        try {
+                            val loadedSeriesCount = withStalkerTokenRetry { tok, cookies, url ->
+                                stalkerClient.fetchSeriesBatched(
+                                    subId = seriesTargetId,
+                                    portalUrl = url,
+                                    mac = sub.macAddress,
+                                    token = tok,
+                                    timeoutSec = timeout,
+                                    preloadedCategories = preloadedSeriesCats,
+                                    initialCookies = cookies
+                                ) { pageBatch ->
+                                    dao.insertCatalogBatch(series = pageBatch)
+                                    val nowCount = seriesLoaded.addAndGet(pageBatch.size)
+                                    emitProgress("Live: ${liveLoaded.get()} • Films: ${vodLoaded.get()} • Séries: $nowCount", 0f)
+                                }
                             }
-                        }
-                        if (seriesTargetId != subId) {
-                            if (loadedSeriesCount > 0 || existingSeriesCount == 0) {
-                                dao.commitStagedSeries(subId, seriesTargetId)
+                            if (seriesTargetId != subId) {
+                                if (loadedSeriesCount > 0 || existingSeriesCount == 0) {
+                                    dao.commitStagedSeries(subId, seriesTargetId)
+                                    seriesCount = loadedSeriesCount
+                                } else {
+                                    dao.deleteSeriesForSubscription(seriesTargetId)
+                                    seriesCount = existingSeriesCount
+                                    stageWarnings.add("Séries: catalogue vide reçu, cache conservé")
+                                }
                             } else {
-                                dao.deleteSeriesForSubscription(seriesTargetId)
+                                seriesCount = loadedSeriesCount
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
+                            seriesErrRef.set(msg)
+                            stageWarnings.add("Séries: $msg")
+                        } finally {
+                            seriesDone.set(true)
                         }
-                        seriesCount = loadedSeriesCount
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        val msg = redactSensitiveCredentials(classifyIptvNetworkError(e).second)
-                        seriesErrRef.set(msg)
-                        stageWarnings.add("Séries: $msg")
-                    } finally {
+                    } else {
                         seriesDone.set(true)
                     }
 
@@ -1092,24 +1311,27 @@ class SubscriptionRepository(
                 else -> ""
             }
             val finishTime = System.currentTimeMillis()
-            val shouldAutoActivate = !sub.isActive &&
-                sub.status != SubscriptionStatus.DISABLED.name &&
-                (channelsCount > 0 || moviesCount > 0 || seriesCount > 0)
-            dao.updateSubscription(
-                sub.copy(
-                    isActive = if (shouldAutoActivate) true else sub.isActive,
-                    status = finalStatus,
-                    expiryStatus = verifiedExpiryStatus.name,
-                    expiryEpochSeconds = verifiedExpiry,
-                    channelsCount = channelsCount,
-                    moviesCount = moviesCount,
-                    seriesCount = seriesCount,
-                    lastValidatedAt = finishTime,
-                    lastConnectedAt = finishTime,
-                    lastSyncAt = finishTime,
-                    lastError = finalError
+            val latestSub = dao.getSubscriptionById(subId)
+            if (latestSub != null) {
+                val shouldAutoActivate = !latestSub.isActive &&
+                    latestSub.status != SubscriptionStatus.DISABLED.name &&
+                    (channelsCount > 0 || moviesCount > 0 || seriesCount > 0)
+                dao.updateSubscription(
+                    latestSub.copy(
+                        isActive = if (shouldAutoActivate) true else latestSub.isActive,
+                        status = finalStatus,
+                        expiryStatus = verifiedExpiryStatus.name,
+                        expiryEpochSeconds = verifiedExpiry,
+                        channelsCount = channelsCount,
+                        moviesCount = moviesCount,
+                        seriesCount = seriesCount,
+                        lastValidatedAt = finishTime,
+                        lastConnectedAt = finishTime,
+                        lastSyncAt = finishTime,
+                        lastError = finalError
+                    )
                 )
-            )
+            }
             _syncProgress.value = SyncProgress(
                 subscriptionId = subId,
                 isSyncing = false,
@@ -1233,7 +1455,7 @@ class SubscriptionRepository(
             when (type) {
                 SubscriptionType.XTREAM -> {
                     coroutineScope {
-                        val vodJob = async {
+                        val vodJob = if (sub.showMovies) async {
                             val targetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val vodCats = xtreamClient.fetchVodCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1253,11 +1475,17 @@ class SubscriptionRepository(
                                     emitVodProgress("Films: $now • Séries: ${seriesLoaded.get()}")
                                 }
                                 if (targetId != subId) {
-                                    if (count > 0 || existingVodCount == 0) dao.commitStagedMovies(subId, targetId)
-                                    else dao.deleteMoviesForSubscription(targetId)
+                                    if (count > 0 || existingVodCount == 0) {
+                                        dao.commitStagedMovies(subId, targetId)
+                                        moviesCount = count
+                                    } else {
+                                        dao.deleteMoviesForSubscription(targetId)
+                                        moviesCount = existingVodCount
+                                    }
+                                } else {
+                                    moviesCount = count
                                 }
                                 if (vodCats.isEmpty() && discovered.isNotEmpty()) persistGroupCategories(subId, "VOD", discovered)
-                                moviesCount = count
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -1265,8 +1493,11 @@ class SubscriptionRepository(
                             } finally {
                                 vodDone.set(true)
                             }
+                        } else {
+                            vodDone.set(true)
+                            null
                         }
-                        val seriesJob = async {
+                        val seriesJob = if (sub.showSeries) async {
                             val targetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
                             try {
                                 val seriesCats = xtreamClient.fetchSeriesCategories(sub.serverUrl, sub.username, pass, timeoutSec = timeout)
@@ -1286,11 +1517,17 @@ class SubscriptionRepository(
                                     emitVodProgress("Films: ${vodLoaded.get()} • Séries: $now")
                                 }
                                 if (targetId != subId) {
-                                    if (count > 0 || existingSeriesCount == 0) dao.commitStagedSeries(subId, targetId)
-                                    else dao.deleteSeriesForSubscription(targetId)
+                                    if (count > 0 || existingSeriesCount == 0) {
+                                        dao.commitStagedSeries(subId, targetId)
+                                        seriesCount = count
+                                    } else {
+                                        dao.deleteSeriesForSubscription(targetId)
+                                        seriesCount = existingSeriesCount
+                                    }
+                                } else {
+                                    seriesCount = count
                                 }
                                 if (seriesCats.isEmpty() && discovered.isNotEmpty()) persistGroupCategories(subId, "SERIES", discovered)
-                                seriesCount = count
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -1298,107 +1535,181 @@ class SubscriptionRepository(
                             } finally {
                                 seriesDone.set(true)
                             }
+                        } else {
+                            seriesDone.set(true)
+                            null
                         }
-                        awaitAll(vodJob, seriesJob)
+                        listOfNotNull(vodJob, seriesJob).awaitAll()
                     }
                 }
                 SubscriptionType.STALKER -> {
                     val handshake = stalkerClient.handshakeAndProfile(sub.serverUrl, sub.macAddress, timeoutSec = timeout)
                     if (!handshake.ok || handshake.token.isBlank()) {
                         val msg = redactSensitiveCredentials(handshake.message)
-                        vodErrRef.set(msg)
-                        seriesErrRef.set(msg)
+                        if (sub.showMovies) vodErrRef.set(msg)
+                        if (sub.showSeries) seriesErrRef.set(msg)
                         vodDone.set(true)
                         seriesDone.set(true)
                     } else {
-                        val portalBase = handshake.resolvedPortalUrl.ifBlank { sub.serverUrl }
-                        val cookies = handshake.sessionCookies
-                        val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
-                        try {
-                            val count = stalkerClient.fetchVodBatched(
-                                subId = vodTargetId,
-                                portalUrl = portalBase,
-                                mac = sub.macAddress,
-                                token = handshake.token,
-                                timeoutSec = timeout,
-                                initialCookies = cookies
-                            ) { batch ->
-                                dao.insertCatalogBatch(movies = batch)
-                                emitVodProgress("Films: ${vodLoaded.addAndGet(batch.size)}...")
+                        var currentToken = handshake.token
+                        var currentCookies = handshake.sessionCookies.toMap()
+                        var portalBase = handshake.resolvedPortalUrl.ifBlank { sub.serverUrl }
+                        suspend fun <T> withStalkerRetry(block: suspend (String, Map<String, String>, String) -> T): T {
+                            return try {
+                                block(currentToken, currentCookies, portalBase)
+                            } catch (_: IptvAuthException) {
+                                val refreshed = stalkerClient.handshakeAndProfile(portalBase, sub.macAddress, timeoutSec = timeout)
+                                if (refreshed.ok && refreshed.token.isNotBlank()) {
+                                    currentToken = refreshed.token
+                                    currentCookies = refreshed.sessionCookies.toMap()
+                                    portalBase = refreshed.resolvedPortalUrl.ifBlank { portalBase }
+                                    block(currentToken, currentCookies, portalBase)
+                                } else {
+                                    throw IptvAuthException(refreshed.message)
+                                }
                             }
-                            if (vodTargetId != subId) {
-                                if (count > 0 || existingVodCount == 0) dao.commitStagedMovies(subId, vodTargetId)
-                                else dao.deleteMoviesForSubscription(vodTargetId)
+                        }
+                        var preloadedVodCats: Map<String, String>? = null
+                        var preloadedSeriesCats: Map<String, String>? = null
+                        runCatching {
+                            val (_, vodCats, seriesCats) = withStalkerRetry { tok, cookies, url ->
+                                stalkerClient.fetchAllCategories(url, sub.macAddress, tok, timeoutSec = timeout, initialCookies = cookies)
                             }
-                            moviesCount = count
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            vodErrRef.set(redactSensitiveCredentials(classifyIptvNetworkError(e).second))
-                        } finally {
+                            preloadedVodCats = vodCats
+                            preloadedSeriesCats = seriesCats
+                            persistCategoryMap(subId, "VOD", vodCats)
+                            persistCategoryMap(subId, "SERIES", seriesCats)
+                        }
+                        if (sub.showMovies) {
+                            val vodTargetId = if (existingVodCount > 0 && stagingId > 0L) stagingId else subId
+                            try {
+                                val count = withStalkerRetry { tok, cookies, url ->
+                                    stalkerClient.fetchVodBatched(
+                                        subId = vodTargetId,
+                                        portalUrl = url,
+                                        mac = sub.macAddress,
+                                        token = tok,
+                                        timeoutSec = timeout,
+                                        preloadedCategories = preloadedVodCats,
+                                        initialCookies = cookies
+                                    ) { batch ->
+                                        dao.insertCatalogBatch(movies = batch)
+                                        emitVodProgress("Films: ${vodLoaded.addAndGet(batch.size)}...")
+                                    }
+                                }
+                                if (vodTargetId != subId) {
+                                    if (count > 0 || existingVodCount == 0) {
+                                        dao.commitStagedMovies(subId, vodTargetId)
+                                        moviesCount = count
+                                    } else {
+                                        dao.deleteMoviesForSubscription(vodTargetId)
+                                        moviesCount = existingVodCount
+                                    }
+                                } else {
+                                    moviesCount = count
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                vodErrRef.set(redactSensitiveCredentials(classifyIptvNetworkError(e).second))
+                            } finally {
+                                vodDone.set(true)
+                            }
+                        } else {
                             vodDone.set(true)
                         }
-                        val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
-                        try {
-                            val count = stalkerClient.fetchSeriesBatched(
-                                subId = seriesTargetId,
-                                portalUrl = portalBase,
-                                mac = sub.macAddress,
-                                token = handshake.token,
-                                timeoutSec = timeout,
-                                initialCookies = cookies
-                            ) { batch ->
-                                dao.insertCatalogBatch(series = batch)
-                                emitVodProgress("Films: ${vodLoaded.get()} • Séries: ${seriesLoaded.addAndGet(batch.size)}")
+                        if (sub.showSeries) {
+                            val seriesTargetId = if (existingSeriesCount > 0 && stagingId > 0L) stagingId else subId
+                            try {
+                                val count = withStalkerRetry { tok, cookies, url ->
+                                    stalkerClient.fetchSeriesBatched(
+                                        subId = seriesTargetId,
+                                        portalUrl = url,
+                                        mac = sub.macAddress,
+                                        token = tok,
+                                        timeoutSec = timeout,
+                                        preloadedCategories = preloadedSeriesCats,
+                                        initialCookies = cookies
+                                    ) { batch ->
+                                        dao.insertCatalogBatch(series = batch)
+                                        emitVodProgress("Films: ${vodLoaded.get()} • Séries: ${seriesLoaded.addAndGet(batch.size)}")
+                                    }
+                                }
+                                if (seriesTargetId != subId) {
+                                    if (count > 0 || existingSeriesCount == 0) {
+                                        dao.commitStagedSeries(subId, seriesTargetId)
+                                        seriesCount = count
+                                    } else {
+                                        dao.deleteSeriesForSubscription(seriesTargetId)
+                                        seriesCount = existingSeriesCount
+                                    }
+                                } else {
+                                    seriesCount = count
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                seriesErrRef.set(redactSensitiveCredentials(classifyIptvNetworkError(e).second))
+                            } finally {
+                                seriesDone.set(true)
                             }
-                            if (seriesTargetId != subId) {
-                                if (count > 0 || existingSeriesCount == 0) dao.commitStagedSeries(subId, seriesTargetId)
-                                else dao.deleteSeriesForSubscription(seriesTargetId)
-                            }
-                            seriesCount = count
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            seriesErrRef.set(redactSensitiveCredentials(classifyIptvNetworkError(e).second))
-                        } finally {
+                        } else {
                             seriesDone.set(true)
                         }
                     }
                 }
-                else -> {}
+                SubscriptionType.M3U, SubscriptionType.M3U8 -> Unit
             }
             if (stagingId > 0L) {
                 discardM3uStagingSubscription(stagingId)
                 stagingId = 0L
             }
             val nowMs = System.currentTimeMillis()
-            dao.updateSubscription(
-                sub.copy(
-                    moviesCount = moviesCount,
-                    seriesCount = seriesCount,
-                    lastSyncAt = nowMs,
-                    lastError = listOfNotNull(
-                        vodErrRef.get().takeIf { it.isNotBlank() }?.let { "Films: $it" },
-                        seriesErrRef.get().takeIf { it.isNotBlank() }?.let { "Séries: $it" }
-                    ).joinToString(" • ")
+            val vodErr = vodErrRef.get()
+            val seriesErr = seriesErrRef.get()
+            val combinedErr = listOfNotNull(
+                vodErr.takeIf { it.isNotBlank() }?.let { "Films: $it" },
+                seriesErr.takeIf { it.isNotBlank() }?.let { "Séries: $it" }
+            ).joinToString(" • ")
+            val allRequestedFailed = (sub.showMovies || sub.showSeries) &&
+                (!sub.showMovies || vodErr.isNotBlank()) &&
+                (!sub.showSeries || seriesErr.isNotBlank())
+            val latestSub = dao.getSubscriptionById(subId)
+            if (latestSub != null) {
+                dao.updateSubscription(
+                    latestSub.copy(
+                        moviesCount = moviesCount,
+                        seriesCount = seriesCount,
+                        lastSyncAt = nowMs,
+                        lastError = combinedErr
+                    )
                 )
-            )
+            }
             _syncProgress.value = SyncProgress(
                 subscriptionId = subId,
                 isSyncing = false,
-                stageMessage = if (vodErrRef.get().isBlank() && seriesErrRef.get().isBlank()) "Films & Séries prêts" else "Actualisation partielle",
+                stageMessage = when {
+                    allRequestedFailed -> "Échec Films & Séries"
+                    combinedErr.isNotBlank() -> "Actualisation partielle"
+                    else -> "Films & Séries prêts"
+                },
                 progressFraction = 1f,
-                channelsLoaded = sub.channelsCount,
+                channelsLoaded = latestSub?.channelsCount ?: sub.channelsCount,
                 moviesLoaded = moviesCount,
                 seriesLoaded = seriesCount,
                 liveStageDone = true,
                 vodStageDone = true,
                 seriesStageDone = true,
-                vodError = vodErrRef.get(),
-                seriesError = seriesErrRef.get(),
+                vodError = vodErr,
+                seriesError = seriesErr,
                 elapsedMs = nowMs - syncStartMs
             )
-            Result.success("$moviesCount films • $seriesCount séries")
+            if (allRequestedFailed) {
+                Result.failure(IllegalStateException(combinedErr))
+            } else {
+                val suffix = if (combinedErr.isNotBlank()) " (partiel)" else ""
+                Result.success("$moviesCount films • $seriesCount séries$suffix")
+            }
         } catch (e: CancellationException) {
             if (stagingId > 0L) discardM3uStagingSubscription(stagingId)
             _syncProgress.value = SyncProgress()
@@ -1485,6 +1796,17 @@ class SubscriptionRepository(
                 status = restoredStatus
             )
         )
+    }
+
+    suspend fun updateSubscriptionSections(
+        subId: Long,
+        showLive: Boolean,
+        showMovies: Boolean,
+        showSeries: Boolean
+    ) {
+        // Strictly updates visibility flags without deleting any cached channels, movies, series, or episodes.
+        dao.updateSubscriptionSections(subId, showLive, showMovies, showSeries)
+        log("INFO", "SubscriptionSections", "Updated sections for #$subId: live=$showLive, movies=$showMovies, series=$showSeries")
     }
 
     suspend fun activateOnly(subId: Long) {

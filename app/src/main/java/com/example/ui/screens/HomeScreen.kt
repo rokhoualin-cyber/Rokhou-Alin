@@ -98,6 +98,7 @@ import com.example.ui.components.RokhouBrandHeader
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.SportDirectArenaCard
 import com.example.ui.components.StreamingPlatformShortcutsRow
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ui.theme.RoyalBlueDeep
 import com.example.ui.theme.RoyalBluePrimary
@@ -335,11 +336,15 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (unreadCount > 0) {
+                            var notifFocused by remember { mutableStateOf(false) }
                             IconButton(
                                 onClick = {
                                     showNotificationsSheet = true
                                     onMarkNotificationsRead()
-                                }
+                                },
+                                modifier = Modifier
+                                    .orbitingGoldenFocusGlow(focused = notifFocused, cornerRadius = 24.dp, strokeWidth = 2.2.dp)
+                                    .onFocusChanged { notifFocused = it.isFocused }
                             ) {
                                 BadgedBox(
                                     badge = {
@@ -348,30 +353,58 @@ fun HomeScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Notifications, contentDescription = strings.notificationsTitle, tint = SilverCrisp)
+                                    Icon(
+                                        Icons.Default.Notifications,
+                                        contentDescription = strings.notificationsTitle,
+                                        tint = RokhouIconColors.tint(focused = notifFocused, selected = false)
+                                    )
                                 }
                             }
                         }
 
+                        var searchFocused by remember { mutableStateOf(false) }
                         IconButton(
                             onClick = onNavigateSearch,
-                            modifier = Modifier.testTag("home_search_button")
+                            modifier = Modifier
+                                .orbitingGoldenFocusGlow(focused = searchFocused, cornerRadius = 24.dp, strokeWidth = 2.2.dp)
+                                .onFocusChanged { searchFocused = it.isFocused }
+                                .testTag("home_search_button")
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = strings.menuSearch, tint = SilverCrisp)
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = strings.menuSearch,
+                                tint = RokhouIconColors.tint(focused = searchFocused, selected = false)
+                            )
                         }
 
+                        var wallFocused by remember { mutableStateOf(false) }
                         IconButton(
                             onClick = onOpenWallpapers,
-                            modifier = Modifier.testTag("home_wallpaper_button")
+                            modifier = Modifier
+                                .orbitingGoldenFocusGlow(focused = wallFocused, cornerRadius = 24.dp, strokeWidth = 2.2.dp)
+                                .onFocusChanged { wallFocused = it.isFocused }
+                                .testTag("home_wallpaper_button")
                         ) {
-                            Icon(Icons.Default.Wallpaper, contentDescription = "Wallpapers", tint = SilverText)
+                            Icon(
+                                Icons.Default.Wallpaper,
+                                contentDescription = "Wallpapers",
+                                tint = RokhouIconColors.tint(focused = wallFocused, selected = false)
+                            )
                         }
 
+                        var settingsFocused by remember { mutableStateOf(false) }
                         IconButton(
                             onClick = onNavigateSettings,
-                            modifier = Modifier.testTag("home_settings_button")
+                            modifier = Modifier
+                                .orbitingGoldenFocusGlow(focused = settingsFocused, cornerRadius = 24.dp, strokeWidth = 2.2.dp)
+                                .onFocusChanged { settingsFocused = it.isFocused }
+                                .testTag("home_settings_button")
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = strings.menuSettings, tint = SoftGold)
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = strings.menuSettings,
+                                tint = RokhouIconColors.tint(focused = settingsFocused, selected = false)
+                            )
                         }
                     }
                 }
@@ -793,15 +826,15 @@ fun HomeScreen(
                         items(quickRubrics, key = { it.first }) { (key, label, icon) ->
                             var isFocused by remember { mutableStateOf(false) }
                             Surface(
-                                color = if (isFocused) RoyalBluePrimary.copy(alpha = 0.92f) else RoyalSurface.copy(alpha = 0.80f),
+                                color = if (isFocused) RokhouIconColors.GoldCore.copy(alpha = 0.16f) else RoyalSurface.copy(alpha = 0.62f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(50))
-                                    .border(
-                                        width = if (isFocused) 2.dp else 1.dp,
-                                        color = if (isFocused) SubtleGold else SilverBorder,
-                                        shape = RoundedCornerShape(50)
+                                    .orbitingGoldenFocusGlow(
+                                        focused = isFocused,
+                                        cornerRadius = 26.dp,
+                                        strokeWidth = 2.4.dp
                                     )
                                     .onFocusChanged { isFocused = it.isFocused }
                                     .clickable { onNavigateRubricKey(key) }
@@ -815,13 +848,13 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = label,
-                                        tint = if (isFocused) SubtleGold else SilverText,
+                                        tint = RokhouIconColors.tint(focused = isFocused, selected = false),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = if (isFocused) SilverCrisp else SilverText,
+                                        color = if (isFocused) RokhouIconColors.GoldBright else SilverText,
                                         maxLines = 1
                                     )
                                 }
@@ -896,16 +929,11 @@ private fun HomeCoreHubCard(
             .background(
                 Brush.linearGradient(
                     if (isFocused) {
-                        listOf(RoyalSurfaceElevated.copy(alpha = 0.96f), tile.accent.copy(alpha = 0.28f))
+                        listOf(RoyalSurfaceElevated.copy(alpha = 0.94f), RokhouIconColors.GoldCore.copy(alpha = 0.16f))
                     } else {
-                        listOf(Color(0xB312233E), Color(0x8A0D182C))
+                        listOf(Color(0x9912233E), Color(0x660D182C))
                     }
                 )
-            )
-            .border(
-                width = if (isFocused) 0.dp else 1.dp,
-                color = tile.accent.copy(alpha = 0.34f),
-                shape = shape
             )
             .orbitingGoldenFocusGlow(
                 focused = isFocused,
@@ -927,14 +955,16 @@ private fun HomeCoreHubCard(
                 modifier = Modifier
                     .size(if (compact) 42.dp else 50.dp)
                     .clip(CircleShape)
-                    .background(tile.accent.copy(alpha = if (isFocused) 0.28f else 0.16f))
-                    .border(1.dp, tile.accent.copy(alpha = 0.55f), CircleShape)
+                    .background(
+                        if (isFocused) RokhouIconColors.Focused.copy(alpha = 0.18f)
+                        else RokhouIconColors.Normal.copy(alpha = 0.16f)
+                    )
             ) {
                 Icon(
                     imageVector = tile.icon,
                     contentDescription = tile.title,
-                    tint = if (isFocused) SoftGold else tile.accent,
-                    modifier = Modifier.size(if (compact) 22.dp else 26.dp)
+                    tint = RokhouIconColors.tint(focused = isFocused, selected = false),
+                    modifier = Modifier.size(if (compact) 23.dp else 27.dp)
                 )
             }
             Column(
@@ -945,14 +975,14 @@ private fun HomeCoreHubCard(
                     text = tile.title,
                     style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = SilverCrisp,
+                    color = if (isFocused) RokhouIconColors.GoldBright else SilverCrisp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = tile.subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isFocused) SoftGold else SilverText,
+                    color = if (isFocused) RokhouIconColors.Selected else SilverText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -989,10 +1019,10 @@ private fun HomeFloatingAppShortcut(
             modifier = Modifier
                 .size(54.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .border(
-                    width = if (focused) 2.dp else 0.dp,
-                    color = if (focused) SubtleGold else Color.Transparent,
-                    shape = RoundedCornerShape(16.dp)
+                .orbitingGoldenFocusGlow(
+                    focused = focused,
+                    cornerRadius = 16.dp,
+                    strokeWidth = 2.4.dp
                 )
         ) {
             val bmp = iconBmp
@@ -1003,13 +1033,18 @@ private fun HomeFloatingAppShortcut(
                     modifier = Modifier.size(48.dp)
                 )
             } else {
-                Icon(Icons.Default.Apps, contentDescription = app.label, tint = SubtleGold, modifier = Modifier.size(30.dp))
+                Icon(
+                    Icons.Default.Apps,
+                    contentDescription = app.label,
+                    tint = RokhouIconColors.tint(focused = focused, selected = false),
+                    modifier = Modifier.size(30.dp)
+                )
             }
         }
         Text(
             text = app.label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (focused) SubtleGold else SilverText,
+            color = if (focused) RokhouIconColors.GoldBright else SilverText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

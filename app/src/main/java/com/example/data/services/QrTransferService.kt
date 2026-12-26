@@ -3,6 +3,7 @@ package com.example.data.services
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.example.data.iptv.StalkerClient
+import com.example.data.iptv.optCleanString
 import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionType
 import com.google.zxing.BarcodeFormat
@@ -43,7 +44,10 @@ data class QrTransferPayload(
     val serverUrl: String,
     val username: String = "",
     val password: String = "",
-    val macAddress: String = ""
+    val macAddress: String = "",
+    val showLive: Boolean = true,
+    val showMovies: Boolean = true,
+    val showSeries: Boolean = true
 )
 
 data class QrSessionState(
@@ -247,22 +251,28 @@ class QrTransferServer(
                 }
                 JSONObject(map)
             }
-            if (!tokensEqualConstantTime(json.optString("token"), expectedToken)) return null
-            val typeStr = json.optString("type", "XTREAM").uppercase()
+            if (!tokensEqualConstantTime(json.optCleanString("token"), expectedToken)) return null
+            val typeStr = json.optCleanString("type", "XTREAM").uppercase()
             val type = SubscriptionType.fromStringOrNull(typeStr) ?: return null
-            val serverUrl = sanitizeIptvCredential(json.optString("serverUrl"))
+            val serverUrl = sanitizeIptvCredential(json.optCleanString("serverUrl"))
             val parsedUrl = serverUrl.toHttpUrlOrNull()
             if (parsedUrl == null || parsedUrl.host.isBlank() || (parsedUrl.scheme != "http" && parsedUrl.scheme != "https")) return null
-            val rawMac = sanitizeIptvCredential(json.optString("macAddress"))
+            val rawMac = sanitizeIptvCredential(json.optCleanString("macAddress"))
             val stalker = StalkerClient()
             if (type == SubscriptionType.STALKER && !stalker.isValidMacAddress(rawMac)) return null
+            val showLive = json.optBooleanOrString("showLive", true)
+            val showMovies = json.optBooleanOrString("showMovies", true)
+            val showSeries = json.optBooleanOrString("showSeries", true)
             QrTransferPayload(
-                name = json.optString("name").trim().ifBlank { "Abonnement QR" },
+                name = json.optCleanString("name").trim().ifBlank { "Abonnement QR" },
                 type = type,
                 serverUrl = serverUrl,
-                username = sanitizeIptvCredential(json.optString("username")),
-                password = sanitizeIptvCredential(json.optString("password")),
-                macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac
+                username = sanitizeIptvCredential(json.optCleanString("username")),
+                password = sanitizeIptvCredential(json.optCleanString("password")),
+                macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac,
+                showLive = showLive,
+                showMovies = showMovies,
+                showSeries = showSeries
             )
         } catch (_: Exception) {
             null
@@ -296,6 +306,21 @@ class QrTransferServer(
                 ?.hostAddress
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun JSONObject.optBooleanOrString(key: String, defaultValue: Boolean): Boolean {
+        if (!has(key)) return defaultValue
+        val raw = opt(key) ?: return defaultValue
+        return when (raw) {
+            is Boolean -> raw
+            is Number -> raw.toInt() != 0
+            is String -> when (raw.trim().lowercase()) {
+                "true", "1", "yes", "on" -> true
+                "false", "0", "no", "off" -> false
+                else -> defaultValue
+            }
+            else -> defaultValue
         }
     }
 
@@ -337,6 +362,11 @@ class QrTransferServer(
               <label>Utilisateur (Xtream)</label><input name="username"/>
               <label>Mot de passe (Xtream)</label><input name="password" type="password"/>
               <label>Adresse MAC (Stalker)</label><input name="macAddress" placeholder="00:1A:79:..."/>
+              <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+                <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" name="showLive" checked style="width:auto"/>القنوات (Live)</label>
+                <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" name="showMovies" checked style="width:auto"/>الأفلام (VOD)</label>
+                <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" name="showSeries" checked style="width:auto"/>المسلسلات (Series)</label>
+              </div>
               <button id="btn" type="submit">Envoyer vers la TV</button>
               <div id="msg"></div>
             </form>
@@ -350,7 +380,11 @@ class QrTransferServer(
               msg.className = '';
               msg.textContent = 'Envoi en cours...';
               try {
-                const data = Object.fromEntries(new FormData(e.target).entries());
+                const fd = new FormData(e.target);
+                const data = Object.fromEntries(fd.entries());
+                data.showLive = !!e.target.querySelector('[name="showLive"]').checked;
+                data.showMovies = !!e.target.querySelector('[name="showMovies"]').checked;
+                data.showSeries = !!e.target.querySelector('[name="showSeries"]').checked;
                 const res = await fetch('/api/transfer', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
                 const text = await res.text();
                 let j = null;
@@ -392,18 +426,22 @@ class QrPhoneSender(
             if (token.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("Jeton QR manquant dans l'URL"))
             }
-            val parsedServer = payload.serverUrl.trim().toHttpUrlOrNull()
+            val cleanServerUrl = sanitizeIptvCredential(payload.serverUrl)
+            val cleanUsername = sanitizeIptvCredential(payload.username)
+            val cleanPassword = sanitizeIptvCredential(payload.password)
+            val cleanMac = sanitizeIptvCredential(payload.macAddress)
+            val parsedServer = cleanServerUrl.toHttpUrlOrNull()
             if (parsedServer == null || parsedServer.host.isBlank() || (parsedServer.scheme != "http" && parsedServer.scheme != "https")) {
                 return@withContext Result.failure(IllegalArgumentException("URL du serveur IPTV invalide"))
             }
             val stalker = StalkerClient()
-            if (payload.type == SubscriptionType.STALKER && !stalker.isValidMacAddress(payload.macAddress)) {
+            if (payload.type == SubscriptionType.STALKER && !stalker.isValidMacAddress(cleanMac)) {
                 return@withContext Result.failure(IllegalArgumentException("Adresse MAC Stalker invalide"))
             }
             val normalizedMac = if (payload.type == SubscriptionType.STALKER) {
-                stalker.normalizeMacAddress(payload.macAddress)
+                stalker.normalizeMacAddress(cleanMac)
             } else {
-                payload.macAddress.trim()
+                cleanMac
             }
             val basePostUrl = parsedTransfer.newBuilder()
                 .encodedPath("/api/transfer")
@@ -415,10 +453,13 @@ class QrPhoneSender(
                 put("token", token)
                 put("name", payload.name.ifBlank { "Abonnement QR" })
                 put("type", payload.type.name)
-                put("serverUrl", payload.serverUrl.trim())
-                put("username", payload.username.trim())
-                put("password", payload.password)
+                put("serverUrl", cleanServerUrl)
+                put("username", cleanUsername)
+                put("password", cleanPassword)
                 put("macAddress", normalizedMac)
+                put("showLive", payload.showLive)
+                put("showMovies", payload.showMovies)
+                put("showSeries", payload.showSeries)
             }
             val req = Request.Builder()
                 .url(basePostUrl)
@@ -431,7 +472,7 @@ class QrPhoneSender(
                 if (ok) {
                     Result.success("Abonnement transmis à la TV avec succès")
                 } else {
-                    val err = bodyJson?.optString("error")?.takeIf { it.isNotBlank() }
+                    val err = bodyJson?.optCleanString("error")?.takeIf { it.isNotBlank() }
                         ?: "Échec du transfert (${resp.code})"
                     Result.failure(IllegalStateException(com.example.data.iptv.redactSensitiveCredentials(err)))
                 }

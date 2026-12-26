@@ -65,6 +65,7 @@ import com.example.ui.components.MediaPosterCard
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import androidx.compose.foundation.BorderStroke
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
@@ -269,7 +270,9 @@ fun RamadanScreen(
                             borderColor = SilverBorder,
                             selectedBorderColor = SkyBlueGlow
                         ),
-                        modifier = Modifier.testTag("ramadan_tab_${tab.name}")
+                        modifier = Modifier
+                            .rokhouFocusFrame(cornerRadius = 24.dp, selected = activeMode == tab)
+                            .testTag("ramadan_tab_${tab.name}")
                     )
                 }
             }

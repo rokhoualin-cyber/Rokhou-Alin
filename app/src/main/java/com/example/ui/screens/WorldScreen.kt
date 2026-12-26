@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -63,9 +64,11 @@ import com.example.data.services.StremioCatalogRef
 import com.example.data.services.StremioMetaItem
 import com.example.data.services.StremioStreamOption
 import com.example.ui.components.MediaPosterCard
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalSurface
@@ -139,18 +142,34 @@ fun WorldScreen(
         }
         if (openPlaylists.isNotEmpty()) {
             item {
+                var selectedPresetId by remember { mutableStateOf<String?>(null) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(openPlaylists, key = { it.id }) { preset ->
+                        var chipFocused by remember { mutableStateOf(false) }
+                        val isSelected = selectedPresetId == preset.id
                         FilterChip(
-                            selected = false,
-                            onClick = { onLoadOpenStreams(preset.m3uUrl) },
+                            selected = isSelected,
+                            onClick = {
+                                selectedPresetId = preset.id
+                                onLoadOpenStreams(preset.m3uUrl)
+                            },
                             label = { Text(preset.label) },
                             shape = RoundedCornerShape(50),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = RoyalSurface.copy(alpha = 0.85f),
-                                labelColor = SilverCrisp
+                                containerColor = RoyalSurface.copy(alpha = 0.78f),
+                                labelColor = RokhouIconColors.NormalSoft,
+                                selectedContainerColor = RokhouIconColors.SelectedDeep.copy(alpha = 0.28f),
+                                selectedLabelColor = RokhouIconColors.Selected
                             ),
-                            modifier = Modifier.testTag("world_open_preset_${preset.id}")
+                            modifier = Modifier
+                                .orbitingGoldenFocusGlow(
+                                    focused = chipFocused,
+                                    cornerRadius = 24.dp,
+                                    strokeWidth = 2.3.dp,
+                                    selected = isSelected
+                                )
+                                .onFocusChanged { chipFocused = it.isFocused }
+                                .testTag("world_open_preset_${preset.id}")
                         )
                     }
                 }

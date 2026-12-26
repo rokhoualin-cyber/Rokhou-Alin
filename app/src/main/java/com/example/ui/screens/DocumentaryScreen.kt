@@ -65,6 +65,8 @@ import com.example.ui.components.MediaPosterCard
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.orbitingGoldenFocusGlow
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalSurface
@@ -204,6 +206,7 @@ fun DocumentaryScreen(
                         ),
                         modifier = Modifier
                             .onFocusChanged { isFocused = it.isFocused }
+                            .orbitingGoldenFocusGlow(focused = isFocused, selected = activeCategory == cat, cornerRadius = 24.dp, strokeWidth = 2.dp)
                             .testTag("doc_cat_${cat.name}")
                     )
                 }
@@ -229,7 +232,8 @@ fun DocumentaryScreen(
                             Button(
                                 onClick = onOpenWorldDocs,
                                 shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                                modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp)
                             ) {
                                 Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -238,7 +242,8 @@ fun DocumentaryScreen(
                             OutlinedButton(
                                 onClick = onOpenSubscriptions,
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, SilverBorder)
+                                border = BorderStroke(1.dp, SilverBorder),
+                                modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp)
                             ) {
                                 Text("Abonnements", color = SilverCrisp)
                             }

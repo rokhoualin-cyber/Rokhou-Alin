@@ -459,6 +459,9 @@ class M3uParser(
                     }
                 }
             }
+            val contentTypeHeader = resp.header("Content-Type").orEmpty()
+                .ifBlank { resp.body?.contentType()?.toString().orEmpty() }
+            val declaredCharset = extractCharset(contentTypeHeader)
             var initialized = false
             buffered.use { stream ->
                 parseStreamChunked(
@@ -468,6 +471,7 @@ class M3uParser(
                     sourceUrl = cleanUrl,
                     batchSize = batchSize,
                     firstBatchSize = firstBatchSize,
+                    declaredCharset = declaredCharset,
                     onProgress = onProgress
                 ) { batch ->
                     if (!initialized) {
@@ -725,7 +729,11 @@ class M3uParser(
         }
     }
 
-    private suspend fun forEachDecodedLineSuspend(inputStream: InputStream, onLine: suspend (String) -> Boolean) {
+    private suspend fun forEachDecodedLineSuspend(
+        inputStream: InputStream,
+        declaredCharset: Charset? = null,
+        onLine: suspend (String) -> Boolean
+    ) {
         val buffered = BufferedInputStream(inputStream, 32 * 1024)
         buffered.mark(4)
         val b0 = buffered.read()
@@ -746,8 +754,12 @@ class M3uParser(
             buffered.reset()
         }
 
-        if (bomCharset == Charsets.UTF_16BE || bomCharset == Charsets.UTF_16LE) {
-            BufferedReader(InputStreamReader(buffered, bomCharset), 32 * 1024).use { reader ->
+        val explicitNonUtf8 = if (bomCharset == null && declaredCharset != null && declaredCharset != Charsets.UTF_8) {
+            declaredCharset
+        } else null
+        if (bomCharset == Charsets.UTF_16BE || bomCharset == Charsets.UTF_16LE || explicitNonUtf8 != null) {
+            val activeCharset = bomCharset ?: explicitNonUtf8 ?: Charsets.UTF_8
+            BufferedReader(InputStreamReader(buffered, activeCharset), 32 * 1024).use { reader ->
                 var lineNum = 0
                 while (true) {
                     if (lineNum % 256 == 0) currentCoroutineContext().ensureActive()
@@ -794,6 +806,7 @@ class M3uParser(
         sourceUrl: String = "",
         batchSize: Int = 600,
         firstBatchSize: Int = 120,
+        declaredCharset: Charset? = null,
         onProgress: (Int) -> Unit = {},
         onBatch: suspend (M3uParseOutput) -> Unit
     ): M3uStreamCounts {
@@ -854,7 +867,7 @@ class M3uParser(
         }
 
         // True low-memory streaming parse: each full batch is flushed immediately to Room during EOF-less streaming
-        forEachDecodedLineSuspend(inputStream) { rawLine ->
+        forEachDecodedLineSuspend(inputStream, declaredCharset = declaredCharset) { rawLine ->
             val line = rawLine.trim().removePrefix("\uFEFF")
             if (line.isEmpty()) return@forEachDecodedLineSuspend true
 
@@ -918,6 +931,8 @@ class M3uParser(
                     val isSeriesItem = streamUrl.contains("/series/", ignoreCase = true) || seriesEpisodeRegex.containsMatchIn(title)
                     val isMovieItem = !isSeriesItem && (
                         streamUrl.contains("/movie/", ignoreCase = true) ||
+                            streamUrl.contains("/movies/", ignoreCase = true) ||
+                            streamUrl.contains("/vod/", ignoreCase = true) ||
                             hasVideoFileExtension(streamUrl)
                         )
 
@@ -935,6 +950,7 @@ class M3uParser(
                             val cleanSeriesName = title
                                 .replace(cleanSeriesRegex1, "")
                                 .replace(cleanSeriesRegex2, "")
+                                .trimEnd(' ', '-', ':', '|', '•', '_', '–', '—')
                                 .trim()
                                 .ifBlank { title }
                             val keyHash = fnv1a64(cleanSeriesName)
@@ -1273,49 +1289,165 @@ class M3uParser(
         return M3uParseOutput(channels, movies, seriesMap.values.toList(), episodes)
     }
 
-    suspend fun verifyStreamReachability(streamUrl: String): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val parsed = streamUrl.trim().toHttpUrlOrNull() ?: return@withContext false
-            for (ua in IPTV_FALLBACK_USER_AGENTS) {
-                val headReq = Request.Builder()
-                    .url(parsed)
-                    .head()
-                    .header("User-Agent", ua)
-                    .build()
-                val headRes = runCatching {
-                    http.newCall(headReq).execute().use { resp ->
-                        when {
-                            resp.isSuccessful || resp.code in 300..399 -> true
-                            isUserAgentRetryableHttpCode(resp.code) -> null
-                            else -> false
-                        }
-                    }
-                }.getOrNull()
-                if (headRes == true) return@withContext true
-
-                val rangeReq = Request.Builder()
-                    .url(parsed)
-                    .header("Range", "bytes=0-512")
-                    .header("User-Agent", ua)
-                    .build()
-                val rangeOk = runCatching {
-                    http.newCall(rangeReq).execute().use { resp ->
-                        when {
-                            resp.isSuccessful || resp.code == 206 -> true
-                            isUserAgentRetryableHttpCode(resp.code) -> null
-                            else -> false
-                        }
-                    }
-                }.getOrNull()
-                if (rangeOk == true) return@withContext true
-                if (rangeOk == false && headRes == false) return@withContext false
-            }
-            false
-        } catch (_: Exception) {
-            false
+    suspend fun verifyStreamReachabilityDetailed(
+        streamUrl: String,
+        headers: Map<String, String> = emptyMap()
+    ): StreamProbeResult = withContext(Dispatchers.IO) {
+        val cleaned = streamUrl.trim()
+        val parsed = cleaned.toHttpUrlOrNull()
+            ?: return@withContext StreamProbeResult(
+                ok = false,
+                error = StreamProbeError.INVALID_STREAM,
+                detail = "Lien de flux invalide"
+            )
+        if (parsed.scheme != "http" && parsed.scheme != "https") {
+            return@withContext StreamProbeResult(
+                ok = false,
+                error = StreamProbeError.INVALID_STREAM,
+                detail = "Protocole de flux non pris en charge"
+            )
         }
+        val probeClient = IptvNetworkPool.fastProbeClient(http)
+        val probeAgents = IPTV_FALLBACK_USER_AGENTS.take(2)
+        var lastResult = StreamProbeResult(false, StreamProbeError.INVALID_STREAM, "Flux indisponible")
+
+        fun applyHeaders(builder: Request.Builder, ua: String) {
+            headers.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank() && !k.equals("User-Agent", ignoreCase = true)) {
+                    builder.header(k, v)
+                }
+            }
+            builder.header("User-Agent", ua)
+        }
+
+        fun classifyFailure(code: Int, contentType: String, sample: String): StreamProbeResult {
+            val isWaf = isLikelyWafHtmlResponse(code, contentType, sample)
+            return when {
+                isWaf -> StreamProbeResult(false, StreamProbeError.WAF_BLOCKED, "Blocage WAF/Proxy (HTTP $code)", code)
+                code == 401 -> StreamProbeResult(false, StreamProbeError.AUTH_FAILED, "Authentification flux refusée (HTTP 401)", code)
+                code == 403 -> StreamProbeResult(false, StreamProbeError.HTTP_403, "Accès flux refusé (HTTP 403)", code)
+                code == 404 || code == 410 -> StreamProbeResult(false, StreamProbeError.INVALID_STREAM, "Flux introuvable (HTTP $code)", code)
+                code == 429 || code == 503 -> StreamProbeResult(false, StreamProbeError.SLOW_SERVER, "Serveur momentanément surchargé (HTTP $code)", code)
+                else -> StreamProbeResult(false, StreamProbeError.NETWORK_ERROR, "Flux inaccessible (HTTP $code)", code)
+            }
+        }
+
+        fun isHtmlBody(contentType: String, sample: String): Boolean {
+            val lt = contentType.lowercase(Locale.ROOT)
+            val ls = sample.trimStart().lowercase(Locale.ROOT)
+            return lt.contains("text/html") || ls.startsWith("<!doctype") || ls.startsWith("<html")
+        }
+
+        for (idx in probeAgents.indices) {
+            val ua = probeAgents[idx]
+            val isLastUa = idx == probeAgents.lastIndex
+            var retryNextUa = false
+
+            val headReq = Request.Builder().url(parsed).head().also { applyHeaders(it, ua) }.build()
+            val headOutcome = try {
+                probeClient.newCall(headReq).execute().use { resp ->
+                    val ct = resp.header("Content-Type").orEmpty()
+                    when {
+                        resp.isSuccessful || resp.code in 300..399 -> {
+                            if (isHtmlBody(ct, "")) {
+                                StreamProbeResult(false, StreamProbeError.WAF_BLOCKED, "Page HTML/WAF reçue au lieu du flux", resp.code)
+                            } else {
+                                StreamProbeResult(true, StreamProbeError.NONE, "Flux joignable", resp.code)
+                            }
+                        }
+                        resp.code == 400 || resp.code == 405 || resp.code == 501 -> null // fallback to Range GET
+                        !isLastUa && isUserAgentRetryableHttpCode(resp.code) -> {
+                            retryNextUa = true
+                            null
+                        }
+                        else -> classifyFailure(resp.code, ct, "")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                lastResult = StreamProbeResult(false, StreamProbeError.TIMEOUT, "Délai de réponse du flux dépassé (Timeout)")
+                return@withContext lastResult
+            } catch (e: UnknownHostException) {
+                return@withContext StreamProbeResult(false, StreamProbeError.SERVER_OFFLINE, "Serveur de flux hors ligne (DNS introuvable)")
+            } catch (e: java.net.ConnectException) {
+                return@withContext StreamProbeResult(false, StreamProbeError.SERVER_OFFLINE, "Connexion au flux refusée (hors ligne)")
+            } catch (_: Exception) {
+                null
+            }
+            if (headOutcome != null) {
+                if (headOutcome.ok) return@withContext headOutcome
+                lastResult = headOutcome
+            }
+            if (retryNextUa) continue
+
+            // Lightweight partial GET (never downloads the full stream)
+            val rangeReq = Request.Builder()
+                .url(parsed)
+                .header("Range", "bytes=0-512")
+                .also { applyHeaders(it, ua) }
+                .build()
+            val rangeOutcome = try {
+                probeClient.newCall(rangeReq).execute().use { resp ->
+                    val ct = resp.header("Content-Type").orEmpty()
+                    val sample = runCatching { resp.peekBody(512).string() }.getOrDefault("")
+                    when {
+                        resp.isSuccessful || resp.code == 206 -> {
+                            if (isHtmlBody(ct, sample)) {
+                                StreamProbeResult(false, StreamProbeError.WAF_BLOCKED, "Page HTML/WAF reçue au lieu du flux", resp.code)
+                            } else {
+                                StreamProbeResult(true, StreamProbeError.NONE, "Flux joignable", resp.code)
+                            }
+                        }
+                        !isLastUa && isUserAgentRetryableHttpCode(resp.code) -> {
+                            retryNextUa = true
+                            null
+                        }
+                        else -> classifyFailure(resp.code, ct, sample)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: java.net.SocketTimeoutException) {
+                StreamProbeResult(false, StreamProbeError.TIMEOUT, "Délai de réponse du flux dépassé (Timeout)")
+            } catch (e: UnknownHostException) {
+                StreamProbeResult(false, StreamProbeError.SERVER_OFFLINE, "Serveur de flux hors ligne (DNS introuvable)")
+            } catch (e: java.net.ConnectException) {
+                StreamProbeResult(false, StreamProbeError.SERVER_OFFLINE, "Connexion au flux refusée (hors ligne)")
+            } catch (e: Exception) {
+                StreamProbeResult(false, StreamProbeError.NETWORK_ERROR, redactSensitiveCredentials(e.localizedMessage ?: "Erreur réseau sur le flux"))
+            }
+            if (rangeOutcome != null) {
+                if (rangeOutcome.ok) return@withContext rangeOutcome
+                lastResult = rangeOutcome
+                if (!retryNextUa) return@withContext lastResult
+            }
+        }
+        lastResult
     }
+
+    suspend fun verifyStreamReachability(streamUrl: String): Boolean =
+        verifyStreamReachabilityDetailed(streamUrl).ok
 }
+
+enum class StreamProbeError {
+    NONE,
+    INVALID_STREAM,
+    SERVER_OFFLINE,
+    AUTH_FAILED,
+    HTTP_403,
+    WAF_BLOCKED,
+    TIMEOUT,
+    SLOW_SERVER,
+    NETWORK_ERROR
+}
+
+data class StreamProbeResult(
+    val ok: Boolean,
+    val error: StreamProbeError = StreamProbeError.NONE,
+    val detail: String = "",
+    val httpCode: Int? = null
+)
 
 private val genericCategoryNames = setOf(
     "", "général", "general", "live", "live tv", "stalker live", "divers",

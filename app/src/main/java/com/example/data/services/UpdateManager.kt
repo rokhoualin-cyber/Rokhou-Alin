@@ -9,7 +9,10 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -162,6 +165,7 @@ class UpdateManager(
                         var copied = 0L
                         var lastPct = -1
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             out.write(buffer, 0, read)
@@ -173,6 +177,10 @@ class UpdateManager(
                                     onProgress(pct)
                                 }
                             }
+                        }
+                        if (totalLength > 0L && copied != totalLength) {
+                            tmpFile.delete()
+                            return@withContext Result.failure(IllegalStateException("Téléchargement interrompu ($copied / $totalLength octets)."))
                         }
                     }
                 }
@@ -206,6 +214,9 @@ class UpdateManager(
             cleanOldUpdateApks(keepVersionCode = info.versionCode)
             onProgress(100)
             Result.success(outFile)
+        } catch (e: CancellationException) {
+            tmpFile.delete()
+            throw e
         } catch (e: Exception) {
             tmpFile.delete()
             Result.failure(e)

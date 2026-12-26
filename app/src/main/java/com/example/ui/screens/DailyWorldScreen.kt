@@ -54,6 +54,7 @@ import com.example.data.services.WorldNewsItem
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalSurface
@@ -174,7 +175,9 @@ fun DailyWorldScreen(
                                     selectedContainerColor = RoyalBluePrimary,
                                     selectedLabelColor = SilverCrisp
                                 ),
-                                modifier = Modifier.testTag("daily_world_preset_${preset.id}")
+                                modifier = Modifier
+                                    .rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedPreset.id == preset.id)
+                                    .testTag("daily_world_preset_${preset.id}")
                             )
                         }
                     }
@@ -193,7 +196,9 @@ fun DailyWorldScreen(
                         enabled = !isLoading,
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
-                        modifier = Modifier.testTag("daily_world_load_button")
+                        modifier = Modifier
+                            .rokhouFocusFrame(cornerRadius = 24.dp)
+                            .testTag("daily_world_load_button")
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
@@ -254,7 +259,8 @@ fun DailyWorldScreen(
                                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link)))
                                         }
                                     },
-                                    shape = RoundedCornerShape(50)
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp)
                                 ) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = null, tint = SilverText, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))

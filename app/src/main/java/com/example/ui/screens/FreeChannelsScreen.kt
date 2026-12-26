@@ -67,6 +67,7 @@ import com.example.data.services.FreeChannelContinent
 import com.example.data.services.FreeTvSourcePreset
 import com.example.data.services.FreeWorldChannel
 import com.example.ui.components.RoyalGlassCard
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalSurfaceElevated
 import com.example.ui.theme.SilverBorder
@@ -203,7 +204,9 @@ fun FreeChannelsScreen(
                                     borderColor = SilverBorder,
                                     selectedBorderColor = SkyBlueGlow
                                 ),
-                                modifier = Modifier.testTag("free_preset_${preset.id}")
+                                modifier = Modifier
+                                    .rokhouFocusFrame(cornerRadius = 24.dp, selected = isSelected)
+                                    .testTag("free_preset_${preset.id}")
                             )
                         }
                     }
@@ -245,7 +248,9 @@ fun FreeChannelsScreen(
                             selectedContainerColor = SubtleGold.copy(alpha = 0.25f),
                             selectedLabelColor = SubtleGold
                         ),
-                        modifier = Modifier.testTag("free_filter_favorites")
+                        modifier = Modifier
+                            .rokhouFocusFrame(cornerRadius = 24.dp, selected = showFavoritesOnly)
+                            .testTag("free_filter_favorites")
                     )
                     FreeChannelCategory.entries.forEach { cat ->
                         FilterChip(
@@ -259,7 +264,9 @@ fun FreeChannelsScreen(
                                 selectedContainerColor = RoyalBluePrimary,
                                 selectedLabelColor = SilverCrisp
                             ),
-                            modifier = Modifier.testTag("free_cat_${cat.name}")
+                            modifier = Modifier
+                                .rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedCategory == cat)
+                                .testTag("free_cat_${cat.name}")
                         )
                     }
                 }
@@ -285,7 +292,9 @@ fun FreeChannelsScreen(
                                 borderColor = SilverBorder,
                                 selectedBorderColor = SubtleGold
                             ),
-                            modifier = Modifier.testTag("free_cont_${cont.name}")
+                            modifier = Modifier
+                                .rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedContinent == cont)
+                                .testTag("free_cont_${cont.name}")
                         )
                     }
                 }

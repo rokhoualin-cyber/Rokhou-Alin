@@ -11,7 +11,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,8 +35,11 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -61,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,9 +85,11 @@ import com.example.data.services.QrSessionState
 import com.example.data.services.QrTransferPayload
 import com.example.i18n.LocalStrings
 import com.example.security.CredentialVault
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalSurface
@@ -562,6 +570,9 @@ private fun PhoneSenderTab(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var mac by remember { mutableStateOf("") }
+    var showLive by remember { mutableStateOf(true) }
+    var showMovies by remember { mutableStateOf(true) }
+    var showSeries by remember { mutableStateOf(true) }
 
     var showScanner by remember { mutableStateOf(false) }
     var hasCameraPerm by remember {
@@ -595,6 +606,9 @@ private fun PhoneSenderTab(
                                         username = s.username
                                         password = CredentialVault.decrypt(s.encryptedPassword)
                                         mac = s.macAddress
+                                        showLive = s.showLive
+                                        showMovies = s.showMovies
+                                        showSeries = s.showSeries
                                     },
                                     label = { Text(s.name) },
                                     shape = RoundedCornerShape(50)
@@ -669,6 +683,36 @@ private fun PhoneSenderTab(
                         OutlinedTextField(value = mac, onValueChange = { mac = it }, label = { Text("MAC") }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
                     }
 
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SubscriptionSectionToggleChip(
+                            label = "القنوات",
+                            icon = Icons.Default.LiveTv,
+                            enabled = showLive,
+                            tag = "qr_toggle_live",
+                            onToggle = { showLive = !showLive }
+                        )
+                        SubscriptionSectionToggleChip(
+                            label = "الأفلام",
+                            icon = Icons.Default.Movie,
+                            enabled = showMovies,
+                            tag = "qr_toggle_movies",
+                            onToggle = { showMovies = !showMovies }
+                        )
+                        SubscriptionSectionToggleChip(
+                            label = "المسلسلات",
+                            icon = Icons.Default.Tv,
+                            enabled = showSeries,
+                            tag = "qr_toggle_series",
+                            onToggle = { showSeries = !showSeries }
+                        )
+                    }
+
+                    var sendFocused by remember { mutableStateOf(false) }
                     Button(
                         enabled = tvUrl.isNotBlank() && serverUrl.isNotBlank(),
                         onClick = {
@@ -680,7 +724,10 @@ private fun PhoneSenderTab(
                                     serverUrl = serverUrl,
                                     username = username,
                                     password = password,
-                                    macAddress = mac
+                                    macAddress = mac,
+                                    showLive = showLive,
+                                    showMovies = showMovies,
+                                    showSeries = showSeries
                                 )
                             )
                         },
@@ -688,9 +735,11 @@ private fun PhoneSenderTab(
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { sendFocused = it.isFocused }
+                            .orbitingGoldenFocusGlow(sendFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
                             .testTag("qr_phone_send_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = RokhouIconColors.tint(sendFocused, true))
                         Spacer(Modifier.width(8.dp))
                         Text("Transmettre à la TV", fontWeight = FontWeight.Bold)
                     }

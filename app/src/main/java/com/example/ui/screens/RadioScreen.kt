@@ -78,6 +78,7 @@ import com.example.player.RadioPlaybackController
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalSurfaceElevated
@@ -364,7 +365,8 @@ fun RadioScreen(
                                     selected = false,
                                     onClick = { onSearchWorldRadios("", cc) },
                                     label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                    shape = RoundedCornerShape(50)
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp)
                                 )
                             }
                         }
@@ -412,7 +414,9 @@ fun RadioScreen(
                                 borderColor = SilverBorder,
                                 selectedBorderColor = SkyBlueGlow
                             ),
-                            modifier = Modifier.testTag("radio_tab_${tab.name}")
+                            modifier = Modifier
+                                .rokhouFocusFrame(cornerRadius = 24.dp, selected = activeTab == tab)
+                                .testTag("radio_tab_${tab.name}")
                         )
                     }
                 }
@@ -430,7 +434,8 @@ fun RadioScreen(
                                 selected = selectedGenre == g,
                                 onClick = { selectedGenre = g },
                                 label = { Text(g, style = MaterialTheme.typography.labelSmall) },
-                                shape = RoundedCornerShape(50)
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.rokhouFocusFrame(cornerRadius = 24.dp, selected = selectedGenre == g)
                             )
                         }
                     }

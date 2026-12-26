@@ -748,13 +748,14 @@ fun RoyalGlassCard(
             .background(
                 if (isHighlighted) RoyalGradients.BloodAccentCard
                 else Brush.verticalGradient(
-                    listOf(Color(0x66172B43), Color(0x33101F32), Color.Transparent)
+                    listOf(Color(0x52172B43), Color(0x28101F32), Color.Transparent)
                 )
             )
-            .then(
-                if (isFocused || isHighlighted) {
-                    Modifier.border(if (isFocused) 1.35.dp else 0.75.dp, borderBrush, RoundedCornerShape(18.dp))
-                } else Modifier
+            .orbitingGoldenFocusGlow(
+                focused = isFocused,
+                cornerRadius = 18.dp,
+                strokeWidth = 2.4.dp,
+                selected = isHighlighted
             )
             .then(
                 if (onClick != null) {
@@ -806,7 +807,11 @@ fun CinemaPosterCard(
             .width(164.dp)
             .height(246.dp)
             .clip(RoundedCornerShape(16.dp))
-            .then(if (isFocused) Modifier.border(1.6.dp, Brush.verticalGradient(listOf(RoyalGold, Color(0xFFFFD98A))), RoundedCornerShape(16.dp)) else Modifier)
+            .orbitingGoldenFocusGlow(
+                focused = isFocused,
+                cornerRadius = 16.dp,
+                strokeWidth = 2.6.dp
+            )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
     ) {
@@ -869,24 +874,30 @@ fun CinemaPosterCard(
             }
 
             if (onToggleFavorite != null) {
+                var favFocused by remember { mutableStateOf(false) }
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(2.dp)
+                        .onFocusChanged { favFocused = it.isFocused }
                 ) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(CinemaNoir.copy(alpha = 0.68f))
-                            .border(1.dp, SilverBorder, CircleShape),
+                            .orbitingGoldenFocusGlow(
+                                focused = favFocused,
+                                cornerRadius = 17.dp,
+                                strokeWidth = 2.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Favori",
-                            tint = if (isFavorite) SubtleGold else SilverText,
+                            tint = RokhouIconColors.tint(focused = favFocused, selected = isFavorite),
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -927,10 +938,15 @@ fun CinemaPosterCard(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(CrimsonDeep),
+                            .background(CinemaNoir.copy(alpha = 0.72f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = SilverCrisp, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = RokhouIconColors.tint(focused = isFocused, selected = false),
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
                 if (progressFraction != null && progressFraction > 0.01f) {
@@ -964,12 +980,10 @@ fun SportDirectArenaCard(
             .width(264.dp)
             .height(142.dp)
             .clip(RoundedCornerShape(18.dp))
-            .then(
-                if (isFocused) Modifier.border(
-                    1.5.dp,
-                    Brush.linearGradient(listOf(RoyalGold, Color(0xFFFFD98A))),
-                    RoundedCornerShape(18.dp)
-                ) else Modifier
+            .orbitingGoldenFocusGlow(
+                focused = isFocused,
+                cornerRadius = 18.dp,
+                strokeWidth = 2.6.dp
             )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(onClick = onClick)
@@ -1046,7 +1060,12 @@ fun SportDirectArenaCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFFFFD98A), modifier = Modifier.size(30.dp))
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = RokhouIconColors.tint(focused = isFocused, selected = false),
+                    modifier = Modifier.size(30.dp)
+                )
             }
         }
     }

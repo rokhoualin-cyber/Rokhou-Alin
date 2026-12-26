@@ -99,6 +99,7 @@ import com.example.data.local.SubscriptionEntity
 import com.example.i18n.LocalStrings
 import com.example.player.Media3Diagnostics
 import com.example.player.PLAYER_FALLBACK_USER_AGENTS
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.SpectralLivePulseDot
 import com.example.ui.components.orbitingGoldenFocusGlow
@@ -347,13 +348,26 @@ fun LiveTvScreen(
                     )
                 }
                 if (isWideTv) {
+                    var pickFocused by remember { mutableStateOf(false) }
                     TextButton(
                         onClick = triggerSmartPick,
-                        modifier = Modifier.testTag("livetv_smart_pick_btn")
+                        modifier = Modifier
+                            .orbitingGoldenFocusGlow(focused = pickFocused, cornerRadius = 20.dp, strokeWidth = 2.2.dp)
+                            .onFocusChanged { pickFocused = it.isFocused }
+                            .testTag("livetv_smart_pick_btn")
                     ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SoftGold, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = RokhouIconColors.tint(focused = pickFocused, selected = false),
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(Modifier.width(4.dp))
-                        Text("اختر لي قناة الآن", color = SoftGold, fontWeight = FontWeight.Bold)
+                        Text(
+                            "اختر لي قناة الآن",
+                            color = if (pickFocused) RokhouIconColors.GoldBright else SoftGold,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -684,9 +698,9 @@ private fun BouquetsHorizontalStrip(
                 var isFocused by remember { mutableStateOf(false) }
                 val isSelected = bouquetName == selectedBouquet
                 val textColor = when {
-                    isSelected -> SkyBlueBright
-                    isFocused -> SoftGold
-                    else -> SilverCrisp.copy(alpha = 0.86f)
+                    isFocused -> RokhouIconColors.GoldBright
+                    isSelected -> RokhouIconColors.Selected
+                    else -> RokhouIconColors.NormalSoft
                 }
                 val shape = RoundedCornerShape(12.dp)
                 Box(
@@ -694,8 +708,19 @@ private fun BouquetsHorizontalStrip(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(shape)
-                        .background(if (isSelected) SkyBlueBright.copy(alpha = 0.20f) else Color.Transparent)
-                        .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 12.dp, strokeWidth = 2.4.dp)
+                        .background(
+                            when {
+                                isFocused -> RokhouIconColors.GoldCore.copy(alpha = 0.16f)
+                                isSelected -> RokhouIconColors.SelectedDeep.copy(alpha = 0.22f)
+                                else -> Color.Transparent
+                            }
+                        )
+                        .orbitingGoldenFocusGlow(
+                            focused = isFocused,
+                            cornerRadius = 12.dp,
+                            strokeWidth = 2.5.dp,
+                            selected = isSelected
+                        )
                         .onFocusChanged { isFocused = it.isFocused }
                         .clickable { onSelectBouquet(bouquetName) }
                         .padding(horizontal = if (compact) 12.dp else 15.dp, vertical = if (compact) 8.dp else 10.dp)
@@ -741,11 +766,17 @@ private fun VerticalChannelRow(
                 .clip(rowShape)
                 .background(
                     when {
-                        isPlaying -> SkyBlueBright.copy(alpha = 0.18f)
-                        else -> Color(0xFF0A1020).copy(alpha = 0.28f)
+                        isFocused -> RokhouIconColors.GoldCore.copy(alpha = 0.14f)
+                        isPlaying -> RokhouIconColors.SelectedDeep.copy(alpha = 0.20f)
+                        else -> Color(0xFF0A1020).copy(alpha = 0.22f)
                     }
                 )
-                .orbitingGoldenFocusGlow(focused = isFocused, cornerRadius = 14.dp, strokeWidth = 2.5.dp)
+                .orbitingGoldenFocusGlow(
+                    focused = isFocused,
+                    cornerRadius = 14.dp,
+                    strokeWidth = 2.5.dp,
+                    selected = isPlaying
+                )
                 .onFocusChanged { fs ->
                     isFocused = fs.isFocused
                     if (fs.isFocused) onFocus()
@@ -771,8 +802,8 @@ private fun VerticalChannelRow(
                     Icon(
                         Icons.Default.LiveTv,
                         contentDescription = null,
-                        tint = if (isPlaying) SkyBlueBright else SilverMuted,
-                        modifier = Modifier.size(20.dp)
+                        tint = RokhouIconColors.tint(focused = isFocused, selected = isPlaying),
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -780,15 +811,15 @@ private fun VerticalChannelRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isPlaying) {
-                        SpectralLivePulseDot(size = 7.dp, color = SkyBlueBright)
+                        SpectralLivePulseDot(size = 7.dp, color = RokhouIconColors.Selected)
                     }
                     Text(
                         text = channel.name,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = if (isPlaying || isFocused) FontWeight.ExtraBold else FontWeight.SemiBold,
                         color = when {
-                            isPlaying -> SkyBlueBright
-                            isFocused -> SoftGold
+                            isFocused -> RokhouIconColors.GoldBright
+                            isPlaying -> RokhouIconColors.Selected
                             else -> SilverCrisp
                         },
                         maxLines = 1,
@@ -799,7 +830,7 @@ private fun VerticalChannelRow(
                         Text(
                             text = qualityBadge,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isPlaying) SkyBlueBright else SoftGold,
+                            color = if (isPlaying) RokhouIconColors.Selected else SoftGold,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -807,25 +838,37 @@ private fun VerticalChannelRow(
                 Text(
                     text = channel.currentProgram.ifBlank { channel.category.ifBlank { channel.bouquet.ifBlank { "بث مباشر" } } },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPlaying) SkyBlueGlow else SilverText.copy(alpha = 0.78f),
+                    color = if (isPlaying) RokhouIconColors.Selected.copy(alpha = 0.85f) else SilverText.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            IconButton(onClick = onToggleFavorite) {
+            var favFocused by remember { mutableStateOf(false) }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .orbitingGoldenFocusGlow(focused = favFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                    .onFocusChanged { favFocused = it.isFocused }
+            ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "Favori",
-                    tint = if (isFavorite) SubtleGold else SilverMuted,
+                    tint = RokhouIconColors.tint(focused = favFocused, selected = isFavorite),
                     modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(onClick = onPlayFullscreen) {
+            var playFocused by remember { mutableStateOf(false) }
+            IconButton(
+                onClick = onPlayFullscreen,
+                modifier = Modifier
+                    .orbitingGoldenFocusGlow(focused = playFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                    .onFocusChanged { playFocused = it.isFocused }
+            ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "تشغيل ملء الشاشة",
-                    tint = if (isPlaying) SkyBlueBright else SilverCrisp
+                    tint = RokhouIconColors.tint(focused = playFocused || isFocused, selected = isPlaying)
                 )
             }
         }

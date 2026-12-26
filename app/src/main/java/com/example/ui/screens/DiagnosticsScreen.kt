@@ -49,6 +49,7 @@ import com.example.data.local.DiagnosticLogEntity
 import com.example.data.local.SubscriptionEntity
 import com.example.i18n.AppLanguage
 import com.example.ui.components.RoyalGlassCard
+import com.example.ui.components.rokhouFocusFrame
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.SilverCrisp
 import com.example.ui.theme.SilverMuted
@@ -140,7 +141,9 @@ fun DiagnosticsScreen(
                     )
                     OutlinedButton(
                         onClick = { onToggleEconomyMode(!economyMode) },
-                        modifier = Modifier.testTag("diag_economy_mode_toggle")
+                        modifier = Modifier
+                            .rokhouFocusFrame(cornerRadius = 24.dp, selected = economyMode)
+                            .testTag("diag_economy_mode_toggle")
                     ) {
                         Text(
                             when (language) {

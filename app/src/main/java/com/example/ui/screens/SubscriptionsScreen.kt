@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,11 +30,14 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -61,8 +65,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -80,9 +87,11 @@ import com.example.security.CredentialVault
 import com.example.ui.components.CompatiblePlatform
 import com.example.ui.components.CompatiblePlatformsStrip
 import com.example.ui.components.PlatformVectorEmblem
+import com.example.ui.components.RokhouIconColors
 import com.example.ui.components.RoyalGlassCard
 import com.example.ui.components.RubricIdentityBanner
 import com.example.ui.components.RubricVisualSpec
+import com.example.ui.components.orbitingGoldenFocusGlow
 import com.example.ui.theme.RoyalBluePrimary
 import com.example.ui.theme.RoyalCanvas
 import com.example.ui.theme.RoyalPurple
@@ -138,7 +147,23 @@ fun SubscriptionsScreen(
         extraParams: String,
         setDefault: Boolean
     ) -> Unit)? = null,
-    onCancelSync: (Long) -> Unit = {}
+    onCancelSync: (Long) -> Unit = {},
+    onUpdateSections: (subId: Long, showLive: Boolean, showMovies: Boolean, showSeries: Boolean) -> Unit = { _, _, _, _ -> },
+    onSaveSubscriptionWithSections: ((
+        existingId: Long,
+        name: String,
+        type: SubscriptionType,
+        serverUrl: String,
+        username: String,
+        password: String,
+        macAddress: String,
+        extraParams: String,
+        setDefault: Boolean,
+        showLive: Boolean,
+        showMovies: Boolean,
+        showSeries: Boolean,
+        verifyAndSync: Boolean
+    ) -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     val clipboard = LocalClipboardManager.current
@@ -207,6 +232,7 @@ fun SubscriptionsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.horizontalScroll(rememberScrollState())
                 ) {
+                    var pasteFocused by remember { mutableStateOf(false) }
                     OutlinedButton(
                         enabled = !isSensitiveLocked,
                         onClick = {
@@ -216,17 +242,29 @@ fun SubscriptionsScreen(
                             showFormSheet = true
                         },
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.testTag("paste_subscription_button")
+                        modifier = Modifier
+                            .onFocusChanged { pasteFocused = it.isFocused }
+                            .orbitingGoldenFocusGlow(pasteFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                            .testTag("paste_subscription_button")
                     ) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp), tint = SkyBlueGlow)
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp), tint = RokhouIconColors.tint(pasteFocused, false))
                         Spacer(Modifier.width(4.dp))
                         Text("لصق", color = SilverCrisp)
                     }
-                    OutlinedButton(onClick = onOpenQrTransfer, shape = RoundedCornerShape(50)) {
-                        Icon(Icons.Default.QrCode2, contentDescription = null, tint = SilverText)
+                    var qrFocused by remember { mutableStateOf(false) }
+                    OutlinedButton(
+                        onClick = onOpenQrTransfer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .onFocusChanged { qrFocused = it.isFocused }
+                            .orbitingGoldenFocusGlow(qrFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                            .testTag("sub_open_qr_button")
+                    ) {
+                        Icon(Icons.Default.QrCode2, contentDescription = null, tint = RokhouIconColors.tint(qrFocused, false))
                         Spacer(Modifier.width(4.dp))
                         Text("QR", color = SilverCrisp)
                     }
+                    var addFocused by remember { mutableStateOf(false) }
                     Button(
                         enabled = !isSensitiveLocked,
                         onClick = {
@@ -236,9 +274,12 @@ fun SubscriptionsScreen(
                         },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
-                        modifier = Modifier.testTag("add_subscription_button")
+                        modifier = Modifier
+                            .onFocusChanged { addFocused = it.isFocused }
+                            .orbitingGoldenFocusGlow(addFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                            .testTag("add_subscription_button")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
+                        Icon(Icons.Default.Add, contentDescription = null, tint = RokhouIconColors.tint(addFocused, true))
                         Spacer(Modifier.width(4.dp))
                         Text("Ajouter")
                     }
@@ -471,6 +512,43 @@ fun SubscriptionsScreen(
                         )
                     }
 
+                    // Independent non-exclusive sections: toggling hides/shows without deleting cached data.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SubscriptionSectionToggleChip(
+                            label = "القنوات (${sub.channelsCount})",
+                            icon = Icons.Default.LiveTv,
+                            enabled = sub.showLive,
+                            tag = "sub_toggle_live_${sub.id}",
+                            onToggle = {
+                                onUpdateSections(sub.id, !sub.showLive, sub.showMovies, sub.showSeries)
+                            }
+                        )
+                        SubscriptionSectionToggleChip(
+                            label = "الأفلام (${sub.moviesCount})",
+                            icon = Icons.Default.Movie,
+                            enabled = sub.showMovies,
+                            tag = "sub_toggle_movies_${sub.id}",
+                            onToggle = {
+                                onUpdateSections(sub.id, sub.showLive, !sub.showMovies, sub.showSeries)
+                            }
+                        )
+                        SubscriptionSectionToggleChip(
+                            label = "المسلسلات (${sub.seriesCount})",
+                            icon = Icons.Default.Tv,
+                            enabled = sub.showSeries,
+                            tag = "sub_toggle_series_${sub.id}",
+                            onToggle = {
+                                onUpdateSections(sub.id, sub.showLive, sub.showMovies, !sub.showSeries)
+                            }
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -478,29 +556,45 @@ fun SubscriptionsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(onClick = { onVerifySample(sub.id) }, shape = RoundedCornerShape(50)) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = StatusEmerald)
+                        var verifyFocused by remember { mutableStateOf(false) }
+                        OutlinedButton(
+                            onClick = { onVerifySample(sub.id) },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .onFocusChanged { verifyFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(verifyFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = RokhouIconColors.tint(verifyFocused, false))
                             Spacer(Modifier.width(4.dp))
                             Text(strings.verifySample, color = SilverCrisp)
                         }
+                        var syncFocused by remember { mutableStateOf(false) }
                         Button(
                             onClick = { onSyncFull(sub.id) },
                             shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp)
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalBluePrimary, contentColor = SilverCrisp),
+                            modifier = Modifier
+                                .onFocusChanged { syncFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(syncFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = RokhouIconColors.tint(syncFocused, false))
                             Spacer(Modifier.width(4.dp))
                             Text(strings.syncFull, fontWeight = FontWeight.Bold)
                         }
                         if (subscriptions.size > 1 && (!sub.isActive || !sub.isDefault)) {
+                            var actOnlyFocused by remember { mutableStateOf(false) }
                             OutlinedButton(
                                 onClick = { onActivateOnly(sub.id) },
                                 shape = RoundedCornerShape(50),
-                                modifier = Modifier.testTag("sub_activate_only_${sub.id}")
+                                modifier = Modifier
+                                    .onFocusChanged { actOnlyFocused = it.isFocused }
+                                    .orbitingGoldenFocusGlow(actOnlyFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                                    .testTag("sub_activate_only_${sub.id}")
                             ) {
                                 Text("Activer seul", color = SilverText)
                             }
                         }
+                        var pasteSubFocused by remember { mutableStateOf(false) }
                         OutlinedButton(
                             enabled = !isSensitiveLocked,
                             onClick = {
@@ -510,12 +604,16 @@ fun SubscriptionsScreen(
                                 showFormSheet = true
                             },
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.testTag("sub_paste_${sub.id}")
+                            modifier = Modifier
+                                .onFocusChanged { pasteSubFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(pasteSubFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                                .testTag("sub_paste_${sub.id}")
                         ) {
-                            Icon(Icons.Default.ContentPaste, contentDescription = "لصق", modifier = Modifier.size(16.dp), tint = SkyBlueGlow)
+                            Icon(Icons.Default.ContentPaste, contentDescription = "لصق", modifier = Modifier.size(16.dp), tint = RokhouIconColors.tint(pasteSubFocused, false))
                             Spacer(Modifier.width(4.dp))
                             Text("لصق", color = SilverCrisp)
                         }
+                        var editFocused by remember { mutableStateOf(false) }
                         OutlinedButton(
                             enabled = !isSensitiveLocked,
                             onClick = {
@@ -524,33 +622,51 @@ fun SubscriptionsScreen(
                                 showFormSheet = true
                             },
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.testTag("sub_edit_${sub.id}")
+                            modifier = Modifier
+                                .onFocusChanged { editFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(editFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                                .testTag("sub_edit_${sub.id}")
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "تعديل", modifier = Modifier.size(16.dp), tint = SubtleGold)
+                            Icon(Icons.Default.Edit, contentDescription = "تعديل", modifier = Modifier.size(16.dp), tint = RokhouIconColors.tint(editFocused, false))
                             Spacer(Modifier.width(4.dp))
                             Text("تعديل", color = SilverCrisp)
                         }
+                        var delFocused by remember { mutableStateOf(false) }
                         OutlinedButton(
                             enabled = !isSensitiveLocked,
                             onClick = { pendingDeleteSub = sub },
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.testTag("sub_delete_${sub.id}")
+                            modifier = Modifier
+                                .onFocusChanged { delFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(delFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                                .testTag("sub_delete_${sub.id}")
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = "مسح", modifier = Modifier.size(16.dp), tint = StatusAlert)
+                            Icon(Icons.Default.Delete, contentDescription = "مسح", modifier = Modifier.size(16.dp), tint = if (delFocused) RokhouIconColors.Focused else StatusAlert)
                             Spacer(Modifier.width(4.dp))
                             Text("مسح", color = StatusAlert)
                         }
+                        var docFocused by remember { mutableStateOf(false) }
                         IconButton(
                             onClick = { onOpenSmartDoctor(sub.id) },
-                            modifier = Modifier.testTag("sub_doctor_${sub.id}")
+                            modifier = Modifier
+                                .onFocusChanged { docFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(docFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                                .testTag("sub_doctor_${sub.id}")
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "طبيب الاشتراكات الذكي", tint = SkyBlueGlow)
+                            Icon(Icons.Default.AutoAwesome, contentDescription = "طبيب الاشتراكات الذكي", tint = RokhouIconColors.tint(docFocused, false))
                         }
-                        IconButton(enabled = !isSensitiveLocked, onClick = { onSetDefault(sub.id) }) {
+                        var starFocused by remember { mutableStateOf(false) }
+                        IconButton(
+                            enabled = !isSensitiveLocked,
+                            onClick = { onSetDefault(sub.id) },
+                            modifier = Modifier
+                                .onFocusChanged { starFocused = it.isFocused }
+                                .orbitingGoldenFocusGlow(starFocused, cornerRadius = 24.dp, strokeWidth = 2.dp)
+                        ) {
                             Icon(
                                 if (sub.isDefault) Icons.Default.Star else Icons.Default.StarBorder,
                                 contentDescription = strings.setAsDefault,
-                                tint = if (sub.isDefault) SubtleGold else SilverMuted
+                                tint = RokhouIconColors.tint(starFocused, sub.isDefault)
                             )
                         }
                     }
@@ -569,18 +685,26 @@ fun SubscriptionsScreen(
                 prefillPasteUrl = null
                 onImportM3uFile(name, uri)
             },
-            onSave = { id, name, type, url, user, pass, mac, extra, isDef ->
+            onSave = { id, name, type, url, user, pass, mac, extra, isDef, sLive, sMovies, sSeries ->
                 showFormSheet = false
                 prefillPasteUrl = null
-                onSaveSubscription(id, name, type, url, user, pass, mac, extra, isDef)
-            },
-            onSaveWithoutTest = onSaveWithoutTest?.let { saveOnly ->
-                { id, name, type, url, user, pass, mac, extra, isDef ->
-                    showFormSheet = false
-                    prefillPasteUrl = null
-                    saveOnly(id, name, type, url, user, pass, mac, extra, isDef)
+                if (onSaveSubscriptionWithSections != null) {
+                    onSaveSubscriptionWithSections(id, name, type, url, user, pass, mac, extra, isDef, sLive, sMovies, sSeries, true)
+                } else {
+                    onSaveSubscription(id, name, type, url, user, pass, mac, extra, isDef)
                 }
             },
+            onSaveWithoutTest = if (onSaveSubscriptionWithSections != null || onSaveWithoutTest != null) {
+                { id, name, type, url, user, pass, mac, extra, isDef, sLive, sMovies, sSeries ->
+                    showFormSheet = false
+                    prefillPasteUrl = null
+                    if (onSaveSubscriptionWithSections != null) {
+                        onSaveSubscriptionWithSections(id, name, type, url, user, pass, mac, extra, isDef, sLive, sMovies, sSeries, false)
+                    } else {
+                        onSaveWithoutTest?.invoke(id, name, type, url, user, pass, mac, extra, isDef)
+                    }
+                }
+            } else null,
             onDismiss = {
                 showFormSheet = false
                 prefillPasteUrl = null
@@ -619,21 +743,38 @@ private fun SubscriptionEditorSheet(
     prefillServerUrl: String? = null,
     onTestConnection: suspend (SubscriptionType, String, String, String, String) -> ConnectionTestReport,
     onImportM3uFile: (String, Uri) -> Unit,
-    onSave: (Long, String, SubscriptionType, String, String, String, String, String, Boolean) -> Unit,
-    onSaveWithoutTest: ((Long, String, SubscriptionType, String, String, String, String, String, Boolean) -> Unit)? = null,
+    onSave: (Long, String, SubscriptionType, String, String, String, String, String, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onSaveWithoutTest: ((Long, String, SubscriptionType, String, String, String, String, String, Boolean, Boolean, Boolean, Boolean) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val strings = LocalStrings.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
+    fun detectTypeFromUrl(raw: String): SubscriptionType? {
+        val lower = raw.lowercase()
+        if (raw.isBlank()) return null
+        return when {
+            extractXtreamCredentialsFromUrl(raw) != null || lower.contains("player_api.php") -> SubscriptionType.XTREAM
+            lower.contains("stalker_portal") || lower.contains("/portal.php") || lower.contains("load.php") || lower.contains("/c/") -> SubscriptionType.STALKER
+            lower.contains(".m3u8") || lower.contains("output=m3u8") || lower.contains("output=hls") -> SubscriptionType.M3U8
+            lower.contains(".m3u") || lower.contains("type=m3u") -> SubscriptionType.M3U
+            else -> null
+        }
+    }
+
+    val initialUrl = sanitizeIptvCredential(prefillServerUrl?.takeIf { it.isNotBlank() } ?: (initial?.serverUrl ?: ""))
+    val detectedInitialType = remember(initialUrl) {
+        if (initial == null) detectTypeFromUrl(initialUrl) else null
+    }
     var selectedType by remember {
         mutableStateOf(
-            enumValues<SubscriptionType>().firstOrNull { it.name == initial?.type } ?: SubscriptionType.XTREAM
+            enumValues<SubscriptionType>().firstOrNull { it.name == initial?.type }
+                ?: detectedInitialType
+                ?: SubscriptionType.XTREAM
         )
     }
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    val initialUrl = prefillServerUrl?.takeIf { it.isNotBlank() } ?: (initial?.serverUrl ?: "")
     val extractedInitial = remember(initialUrl) { extractXtreamCredentialsFromUrl(initialUrl) }
     var serverUrl by remember { mutableStateOf(initialUrl) }
     var username by remember {
@@ -649,17 +790,21 @@ private fun SubscriptionEditorSheet(
     var extraParams by remember { mutableStateOf(initial?.extraParamsJson ?: "") }
     var showPassword by remember { mutableStateOf(false) }
     var setDefault by remember { mutableStateOf(initial?.isDefault ?: true) }
+    var showLive by remember { mutableStateOf(initial?.showLive ?: true) }
+    var showMovies by remember { mutableStateOf(initial?.showMovies ?: true) }
+    var showSeries by remember { mutableStateOf(initial?.showSeries ?: true) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }
 
     fun applyServerUrlInput(raw: String) {
         val cleaned = sanitizeIptvCredential(raw)
         serverUrl = cleaned
-        if (selectedType == SubscriptionType.XTREAM) {
-            extractXtreamCredentialsFromUrl(cleaned)?.let { (u, p) ->
-                if (username.isBlank() && u.isNotBlank()) username = u
-                if (password.isBlank() && p.isNotBlank()) password = p
-            }
+        if (initial == null) {
+            detectTypeFromUrl(cleaned)?.let { selectedType = it }
+        }
+        extractXtreamCredentialsFromUrl(cleaned)?.let { (u, p) ->
+            if (username.isBlank() && u.isNotBlank()) username = u
+            if (password.isBlank() && p.isNotBlank()) password = p
         }
     }
 
@@ -875,13 +1020,47 @@ private fun SubscriptionEditorSheet(
                 )
             }
 
+            Text("الأقسام المفعّلة لهذا الاشتراك (مستقلة):", style = MaterialTheme.typography.labelLarge, color = SilverCrisp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SubscriptionSectionToggleChip(
+                    label = "القنوات (Live)",
+                    icon = Icons.Default.LiveTv,
+                    enabled = showLive,
+                    tag = "editor_toggle_live",
+                    onToggle = { showLive = !showLive }
+                )
+                SubscriptionSectionToggleChip(
+                    label = "الأفلام (Movies)",
+                    icon = Icons.Default.Movie,
+                    enabled = showMovies,
+                    tag = "editor_toggle_movies",
+                    onToggle = { showMovies = !showMovies }
+                )
+                SubscriptionSectionToggleChip(
+                    label = "المسلسلات (Series)",
+                    icon = Icons.Default.Tv,
+                    enabled = showSeries,
+                    tag = "editor_toggle_series",
+                    onToggle = { showSeries = !showSeries }
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     enabled = !isTesting && serverUrl.isNotBlank(),
                     onClick = {
                         isTesting = true
+                        val cleanUrl = sanitizeIptvCredential(serverUrl)
+                        val cleanUser = sanitizeIptvCredential(username)
+                        val cleanPass = sanitizeIptvCredential(password)
+                        val cleanMac = sanitizeIptvCredential(macAddress)
                         scope.launch {
-                            val res = onTestConnection(selectedType, serverUrl, username, password, macAddress)
+                            val res = onTestConnection(selectedType, cleanUrl, cleanUser, cleanPass, cleanMac)
                             testStatus = res.message
                             isTesting = false
                         }
@@ -897,14 +1076,17 @@ private fun SubscriptionEditorSheet(
                     onClick = {
                         onSave(
                             initial?.id ?: 0L,
-                            name,
+                            name.trim(),
                             selectedType,
-                            serverUrl,
-                            username,
-                            password,
-                            macAddress,
-                            extraParams,
-                            setDefault
+                            sanitizeIptvCredential(serverUrl),
+                            sanitizeIptvCredential(username),
+                            sanitizeIptvCredential(password),
+                            sanitizeIptvCredential(macAddress),
+                            extraParams.trim(),
+                            setDefault,
+                            showLive,
+                            showMovies,
+                            showSeries
                         )
                     },
                     shape = RoundedCornerShape(50),
@@ -920,14 +1102,17 @@ private fun SubscriptionEditorSheet(
                     onClick = {
                         onSaveWithoutTest(
                             initial?.id ?: 0L,
-                            name,
+                            name.trim(),
                             selectedType,
-                            serverUrl,
-                            username,
-                            password,
-                            macAddress,
-                            extraParams,
-                            setDefault
+                            sanitizeIptvCredential(serverUrl),
+                            sanitizeIptvCredential(username),
+                            sanitizeIptvCredential(password),
+                            sanitizeIptvCredential(macAddress),
+                            extraParams.trim(),
+                            setDefault,
+                            showLive,
+                            showMovies,
+                            showSeries
                         )
                     },
                     modifier = Modifier.fillMaxWidth().testTag("sub_save_without_test_button")
@@ -936,6 +1121,42 @@ private fun SubscriptionEditorSheet(
                 }
             }
             Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+internal fun SubscriptionSectionToggleChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    tag: String,
+    onToggle: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val tint = RokhouIconColors.tint(focused = focused, selected = enabled)
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (enabled) RoyalSurfaceElevated.copy(alpha = 0.92f) else RoyalCanvas.copy(alpha = 0.52f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .onFocusChanged { focused = it.isFocused }
+            .orbitingGoldenFocusGlow(focused = focused, selected = enabled, cornerRadius = 24.dp, strokeWidth = 2.dp)
+            .clickable(role = Role.Switch, onClick = onToggle)
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) SubtleGold else SilverMuted,
+                fontWeight = if (enabled) FontWeight.Bold else FontWeight.Normal
+            )
         }
     }
 }

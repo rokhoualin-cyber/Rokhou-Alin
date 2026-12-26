@@ -503,7 +503,12 @@ class SubscriptionForensicMatrixTest {
         helper.close()
 
         val migratedRoom = Room.databaseBuilder(context, RokhouDatabase::class.java, dbName)
-            .addMigrations(RokhouDatabase.MIGRATION_1_2, RokhouDatabase.MIGRATION_2_3, RokhouDatabase.MIGRATION_3_4)
+            .addMigrations(
+                RokhouDatabase.MIGRATION_1_2,
+                RokhouDatabase.MIGRATION_2_3,
+                RokhouDatabase.MIGRATION_3_4,
+                RokhouDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -513,6 +518,9 @@ class SubscriptionForensicMatrixTest {
                 assertEquals("Existing V2 Sub", loaded!!.name)
                 assertEquals("UNKNOWN", loaded.expiryStatus)
                 assertEquals(42, loaded.channelsCount)
+                assertTrue(loaded.showLive)
+                assertTrue(loaded.showMovies)
+                assertTrue(loaded.showSeries)
             }
         } finally {
             migratedRoom.close()

@@ -62,6 +62,8 @@ class RokhouApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        com.example.data.iptv.IptvNetworkPool.configureForLowRam(activityManager.isLowRamDevice)
         val legacyPrefs = getSharedPreferences("rokhou_subscriptions", MODE_PRIVATE)
         val hasUnmigratedLegacy = !legacyPrefs.getBoolean("migrated_to_room", false) && (
             !legacyPrefs.getString("subscriptions", null).isNullOrBlank() ||
@@ -87,6 +89,7 @@ class RokhouApplication : Application(), ImageLoaderFactory {
                 val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
                 val cachePercent = if (activityManager.isLowRamDevice) 0.06 else 0.10
                 ImageLoader.Builder(this)
+                    .okHttpClient { com.example.data.iptv.IptvNetworkPool.createSharedImageClient() }
                     .memoryCache {
                         MemoryCache.Builder(this)
                             .maxSizePercent(cachePercent)
@@ -126,5 +129,29 @@ class RokhouApplication : Application(), ImageLoaderFactory {
         SampledBackdropCache.clear()
         com.example.data.launcher.InstalledAppsRepository.clearIconCache()
         com.example.data.iptv.IptvNetworkPool.evictIdleConnections()
+        sharedImageLoader?.memoryCache?.clear()
+    }
+
+    companion object {
+        fun detectLowRamDevice(context: android.content.Context): Boolean {
+            val am = context.getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            return am.isLowRamDevice || am.memoryClass <= 128
+        }
+
+        fun trimCoilMemoryCache(context: android.content.Context, fullClear: Boolean = false) {
+            val app = context.applicationContext as? RokhouApplication
+            val cache = app?.sharedImageLoader?.memoryCache
+            if (cache != null) {
+                if (fullClear) {
+                    cache.clear()
+                } else {
+                    cache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+                }
+            }
+            SampledBackdropCache.clear()
+            if (fullClear) {
+                com.example.data.launcher.InstalledAppsRepository.clearIconCache()
+            }
+        }
     }
 }
