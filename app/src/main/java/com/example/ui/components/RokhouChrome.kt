@@ -52,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -272,11 +273,13 @@ fun WallpaperLibrarySheet(
         }
     }
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = {
             onPreviewChange(null, null)
             onDismiss()
         },
+        sheetState = sheetState,
         containerColor = CinemaObsidian,
         contentColor = SilverCrisp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)

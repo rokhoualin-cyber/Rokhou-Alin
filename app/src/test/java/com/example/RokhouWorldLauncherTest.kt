@@ -151,7 +151,12 @@ class RokhouWorldLauncherTest {
         composeRule.onNodeWithTag("apps_grid")
             .performScrollToNode(hasTestTag("pin_app_org.videolan.vlc"))
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("pin_app_org.videolan.vlc").performClick()
+        // The card itself is clickable (merges descendants), so target the real action
+        // node in the unmerged tree to verify pin is reachable without launching the app.
+        composeRule.onNodeWithTag("pin_app_org.videolan.vlc", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
         assertEquals("org.videolan.vlc", toggledPinPkg)
     }
 

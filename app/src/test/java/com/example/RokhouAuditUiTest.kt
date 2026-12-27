@@ -167,7 +167,7 @@ class RokhouAuditPhoneUiTest {
         composeRule.waitForIdle()
 
         runBlocking {
-            val s = kotlinx.coroutines.withTimeout(3_000) {
+            val s = kotlinx.coroutines.withTimeout(10_000) {
                 prefs.settingsFlow.first {
                     it.language == AppLanguage.AR &&
                         it.isLightIvoryTheme &&

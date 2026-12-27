@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.launcher.SystemControlShortcuts
@@ -436,6 +437,7 @@ fun StreamingPlatformInAppOverlay(
         IconButton(
             onClick = onDismiss,
             modifier = Modifier
+                .zIndex(2f)
                 .align(Alignment.TopEnd)
                 .padding(16.dp)
                 .testTag("platform_overlay_close")
