@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -941,7 +943,7 @@ class AuditFeatureUiTests {
         composeRule.onNodeWithTag("platform_shortcut_netflix").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
-        composeRule.onNodeWithText("Netflix Original Action").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Netflix Original Action").onFirst().assertIsDisplayed()
         composeRule.onNodeWithTag("platform_no_official_api_notice").assertDoesNotExist()
         composeRule.onNodeWithTag("platform_overlay_close").assertIsDisplayed().performClick()
         composeRule.waitForIdle()

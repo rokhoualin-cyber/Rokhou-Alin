@@ -477,50 +477,34 @@ fun AppsScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
+                                CompactAppActionButton(
                                     onClick = { onTogglePin(app.packageName) },
-                                    modifier = Modifier.testTag("pin_app_${app.packageName}")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                        contentDescription = if (isPinned) "Unpin app" else "Pin app",
-                                        tint = if (isPinned) SoftGold else SilverMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
+                                    testTag = "pin_app_${app.packageName}",
+                                    contentDescription = if (isPinned) "Unpin app" else "Pin app",
+                                    icon = if (isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                    tint = if (isPinned) SoftGold else SilverMuted
+                                )
+                                CompactAppActionButton(
                                     onClick = { onToggleHide(app.packageName) },
-                                    modifier = Modifier.testTag("hide_app_${app.packageName}")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = if (isHidden) "Show app" else "Hide app",
-                                        tint = if (isHidden) SkyBlueBright else SilverMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
+                                    testTag = "hide_app_${app.packageName}",
+                                    contentDescription = if (isHidden) "Show app" else "Hide app",
+                                    icon = if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    tint = if (isHidden) SkyBlueBright else SilverMuted
+                                )
+                                CompactAppActionButton(
                                     onClick = { folderAssignTarget = app },
-                                    modifier = Modifier.testTag("folder_app_${app.packageName}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Apps,
-                                        contentDescription = "Assign folder",
-                                        tint = if (app.packageName in lockedPackages) SoftGold else SilverMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
+                                    testTag = "folder_app_${app.packageName}",
+                                    contentDescription = "Assign folder",
+                                    icon = Icons.Default.Apps,
+                                    tint = if (app.packageName in lockedPackages) SoftGold else SilverMuted
+                                )
+                                CompactAppActionButton(
                                     onClick = { onOpenAppInfo(app.packageName) },
-                                    modifier = Modifier.testTag("info_app_${app.packageName}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Info,
-                                        contentDescription = "App info",
-                                        tint = SilverMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                    testTag = "info_app_${app.packageName}",
+                                    contentDescription = "App info",
+                                    icon = Icons.Default.Info,
+                                    tint = SilverMuted
+                                )
                             }
                         }
                     }
@@ -619,6 +603,36 @@ fun AppsScreen(
                     Text(when (language) { AppLanguage.AR -> "إغلاق"; AppLanguage.EN -> "Close"; AppLanguage.FR -> "Fermer" })
                 }
             }
+        )
+    }
+}
+
+/**
+ * Compact 32dp action used inside the 4-button row of an app card. Material IconButton
+ * enforces a 48dp minimum touch target, so four of them overflow and get clipped inside
+ * a narrow grid cell, making pin/hide/folder/info actions unreachable on phones.
+ */
+@Composable
+private fun CompactAppActionButton(
+    onClick: () -> Unit,
+    testTag: String,
+    contentDescription: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: androidx.compose.ui.graphics.Color
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(17.dp)
         )
     }
 }
