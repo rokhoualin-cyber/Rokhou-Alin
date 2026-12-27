@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -930,14 +931,23 @@ class AuditFeatureUiTests {
                     onResumeHistory = {},
                     onToggleFavorite = { _, _, _, _, _, _, _ -> },
                     onMarkNotificationsRead = {},
-                    streamingPlatforms = platforms,
+                    streamingPlatforms = platforms.filter { it.id == "netflix" || it.id == "youtube" },
                     onLaunchStreamingPlatform = {}
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("streaming_platforms_strip").assertIsDisplayed()
+        // Netflix has matching local subscription content: overlay shows it in-app, no fake external catalog.
         composeRule.onNodeWithTag("platform_shortcut_netflix").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
+        composeRule.onNodeWithText("Netflix Original Action").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_no_official_api_notice").assertDoesNotExist()
+        composeRule.onNodeWithTag("platform_overlay_close").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        // YouTube has no matching subscription content: honest no-official-API notice + subscription action.
+        composeRule.onNodeWithTag("platform_shortcut_youtube").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_no_official_api_notice").assertIsDisplayed()

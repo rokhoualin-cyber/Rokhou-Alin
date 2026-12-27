@@ -148,7 +148,10 @@ class RokhouWorldLauncherTest {
         composeRule.onNodeWithTag("installed_app_org.videolan.vlc").assertIsDisplayed().performClick()
         assertEquals("org.videolan.vlc", launchedPkg)
 
-        composeRule.onNodeWithTag("pin_app_org.videolan.vlc", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("apps_grid")
+            .performScrollToNode(hasTestTag("pin_app_org.videolan.vlc"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pin_app_org.videolan.vlc").performClick()
         assertEquals("org.videolan.vlc", toggledPinPkg)
     }
 

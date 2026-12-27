@@ -409,7 +409,7 @@ fun AppsScreen(
                 contentPadding = PaddingValues(bottom = 88.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().testTag("apps_grid")
             ) {
                 items(filteredApps, key = { it.packageName }) { app ->
                     var focused by remember { mutableStateOf(false) }

@@ -223,15 +223,6 @@ class M3uParser(
                     )
                 }
                 val contentType = resp.header("Content-Type").orEmpty()
-                if (contentType.contains("text/html", ignoreCase = true)) {
-                    val msg = "Page HTML de connexion reçue au lieu d'une playlist M3U"
-                    return@executeM3uGetWithUaFallback M3uProbeResult(
-                        false,
-                        SubscriptionStatus.ERROR,
-                        msg,
-                        buildResponseTrace("M3U_PROBE", cleanUrl, resp, latencyMs, msg)
-                    )
-                }
                 val stream = resp.body?.byteStream()
                     ?: return@executeM3uGetWithUaFallback M3uProbeResult(
                         false,

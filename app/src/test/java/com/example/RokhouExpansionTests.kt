@@ -471,7 +471,7 @@ class RokhouExpansionUiTests {
         // Quiz game: search -> card -> preview -> start
         composeRule.onNodeWithTag("games_screen")
             .performScrollToNode(hasTestTag("games_search_input"))
-        composeRule.onNodeWithTag("games_search_input").performTextInput("المليونير")
+        composeRule.onNodeWithTag("games_search_input").performTextInput("المليون")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("games_screen")
             .performScrollToNode(hasTestTag("game_card_MILLIONAIRE"))

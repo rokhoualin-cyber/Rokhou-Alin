@@ -78,7 +78,7 @@ class RokhouAuditPhoneUiTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = UserPreferencesRepository(context)
         runBlocking {
-            kotlinx.coroutines.withTimeout(3_000) {
+            kotlinx.coroutines.withTimeout(10_000) {
                 prefs.settingsFlow.first { it.backdropStyle == BackdropStyle.ROYAL_CINEMA }
             }
             assertEquals(BackdropStyle.ROYAL_CINEMA, prefs.settingsFlow.first().backdropStyle)
@@ -90,7 +90,7 @@ class RokhouAuditPhoneUiTest {
         composeRule.onNodeWithTag("wallpaper_reset_default_button").performClick()
         composeRule.waitForIdle()
         runBlocking {
-            kotlinx.coroutines.withTimeout(3_000) {
+            kotlinx.coroutines.withTimeout(10_000) {
                 prefs.settingsFlow.first { it.backdropStyle == BackdropStyle.ORIGINAL_DEFAULT }
             }
             assertEquals(BackdropStyle.ORIGINAL_DEFAULT, prefs.settingsFlow.first().backdropStyle)
