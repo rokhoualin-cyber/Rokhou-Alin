@@ -396,7 +396,7 @@ object WallpaperCatalog {
     private val gPureMinimal = listOf(RoyalBlueDeep, RoyalCanvas, RoyalPurpleDeep)
 
     val wallpapers: List<RoyalWallpaperSpec> = buildList {
-        // 1..7: Core official presets aligned 1:1 with BackdropStyle
+        // 1..8: Core official presets aligned 1:1 with BackdropStyle (+ Gold Obsidian extra)
         add(
             RoyalWallpaperSpec(
                 id = BackdropStyle.AUTO_BY_RUBRIC.name,
@@ -679,7 +679,7 @@ object WallpaperCatalog {
             )
         }
 
-        // 56..64: Coran, Ramadan & Radio (9 -> Total = 64 wallpapers!)
+        // 57..65: Coran, Ramadan & Radio (9 -> Total = 65 wallpapers)
         val sacredRadioThemes = listOf(
             Triple("wp_quran_sanctuary", "Sanctuaire du Coran", imgSacred to WallpaperPattern.ISLAMIC_STARS),
             Triple("wp_quran_gold_calligraphy", "Enluminure Or & Bleu", imgSacred to WallpaperPattern.DIAMOND_ROYAL),

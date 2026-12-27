@@ -818,12 +818,12 @@ class IptvAndMissionAuditTests {
     }
 
     @Test
-    fun streaming_platform_shortcuts_expose_all_10_required_platforms_and_rss_parsers_work() {
+    fun streaming_platform_shortcuts_expose_all_14_supported_platforms_and_rss_parsers_work() {
         val platforms = WorldStremioService().inspectStreamingPlatformShortcuts(context)
-        assertEquals(10, platforms.size)
+        assertEquals(14, platforms.size)
         val expectedIds = setOf(
-            "netflix", "prime_video", "disney_plus", "max", "apple_tv",
-            "paramount_plus", "hulu", "peacock", "crunchyroll", "youtube"
+            "netflix", "prime_video", "disney_plus", "shahid", "starzplay", "osn_plus", "tod",
+            "max", "apple_tv", "paramount_plus", "hulu", "peacock", "crunchyroll", "youtube"
         )
         assertEquals(expectedIds, platforms.map { it.id }.toSet())
 
@@ -939,11 +939,9 @@ class AuditFeatureUiTests {
         composeRule.onNodeWithTag("streaming_platforms_strip").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_shortcut_netflix").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("platform_detail_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("platform_logo_reveal_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("platform_open_subscription_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("platform_launch_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("platform_open_subscription_button").performClick()
+        composeRule.onNodeWithTag("platform_in_app_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_no_official_api_notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("platform_overlay_go_subs").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertTrue(navigatedToSub)
     }
@@ -1220,9 +1218,9 @@ class FinalDeliveryServiceVerificationTests {
     }
 
     @Test
-    fun wallpaper_catalog_full_64_rotation_cycle_covers_all_unique_wallpapers() {
+    fun wallpaper_catalog_full_65_rotation_cycle_covers_all_unique_wallpapers() {
         val list = WallpaperCatalog.wallpapers
-        assertEquals(64, list.size)
+        assertEquals(65, list.size)
 
         val visitedIds = mutableListOf<String>()
         var currentId = list.first().id
@@ -1233,7 +1231,7 @@ class FinalDeliveryServiceVerificationTests {
             currentId = nextSpec.id
         }
 
-        assertEquals(64, visitedIds.distinct().size)
+        assertEquals(65, visitedIds.distinct().size)
         assertEquals(list.first().id, currentId)
     }
 }

@@ -34,7 +34,7 @@ class ExampleRobolectricTest {
     fun app_name_and_royal_drawables_exist() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("ROKHOU DIGITAL PRO", appName)
+        assertEquals("ROKHOU WORLD LAUNCHER", appName)
 
         // Verify all wallpapers and rubric banners resolve to valid drawable resources
         BackdropStyle.entries.forEach { style ->

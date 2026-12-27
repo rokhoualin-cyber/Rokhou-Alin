@@ -665,7 +665,7 @@ class RokhouRepairsVerificationTest {
 
     @Test
     fun all_rubrics_and_five_new_section_backdrops_map_cleanly_across_catalog_and_chrome() {
-        assertEquals(64, WallpaperCatalog.wallpapers.size)
+        assertEquals(65, WallpaperCatalog.wallpapers.size)
         RubricVisualSpec.entries.forEach { spec ->
             assertTrue("Banner drawable missing for ${spec.key}", spec.bannerDrawableRes != 0)
             val resolved = resolveBackdropDrawable(BackdropStyle.AUTO_BY_RUBRIC, spec.key)
@@ -725,14 +725,14 @@ class RokhouRepairsVerificationTest {
     }
 
     @Test
-    fun all_24_app_destinations_are_preserved() {
-        assertEquals(27, AppDestination.entries.size)
+    fun all_28_app_destinations_are_preserved() {
+        assertEquals(28, AppDestination.entries.size)
         val expected = setOf(
             "HOME", "AI_HUB", "LIVE_TV", "MOVIES", "SERIES", "SPORT", "KIDS", "REPLAY",
             "FAVORITES", "HISTORY", "SEARCH", "SUBSCRIPTIONS", "STORE",
             "SETTINGS", "SUPPORT", "QR_TRANSFER", "ADMIN", "WORLD",
             "DAILY_WORLD", "COUNTRIES", "RADIO", "QURAN", "RAMADAN",
-            "GAMES", "DOCUMENTARY", "APPS", "DIAGNOSTICS"
+            "GAMES", "DOCUMENTARY", "APPS", "DIAGNOSTICS", "FREE_CHANNELS"
         )
         assertEquals(expected, AppDestination.entries.map { it.name }.toSet())
     }
@@ -1076,6 +1076,8 @@ class RokhouRepairsUiVerificationTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movies_toggle_filters_chip").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bouquet Vide VOD").performClick()
         composeRule.waitForIdle()

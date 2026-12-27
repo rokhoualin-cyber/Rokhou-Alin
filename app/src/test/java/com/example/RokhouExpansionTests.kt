@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -330,7 +331,7 @@ class RokhouExpansionServicesAndDbTest {
 
         SampledBackdropCache.clear()
         val uniqueRes = WallpaperCatalog.wallpapers.mapNotNull { it.drawableRes }.distinct()
-        assertEquals(12, uniqueRes.size)
+        assertEquals(14, uniqueRes.size)
         uniqueRes.forEach { resId ->
             val bmp = SampledBackdropCache.getOrDecode(context, resId, 240, 140)
             assertNotNull("Failed sampled decode for drawable $resId", bmp)
@@ -450,7 +451,7 @@ class RokhouExpansionUiTests {
     }
 
     @Test
-    fun games_screen_switches_tabs_and_plays_quiz_memory_and_morpion() {
+    fun games_screen_filters_and_plays_quiz_and_memory_match() {
         var recordedWin = false
         composeRule.setContent {
             RokhouProTheme {
@@ -465,19 +466,40 @@ class RokhouExpansionUiTests {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_quiz_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("quiz_option_0").performClick()
-        composeRule.onNodeWithTag("quiz_next_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("games_tab_MEMORY").performClick()
+        // Quiz game: search -> card -> preview -> start
+        composeRule.onNodeWithTag("games_screen")
+            .performScrollToNode(hasTestTag("games_search_input"))
+        composeRule.onNodeWithTag("games_search_input").performTextInput("المليونير")
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("games_screen")
+            .performScrollToNode(hasTestTag("game_card_MILLIONAIRE"))
+        composeRule.onNodeWithTag("game_card_MILLIONAIRE").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("game_preview_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("games_active_screen")
+            .performScrollToNode(hasTestTag("game_millionaire_board"))
+        composeRule.onNodeWithTag("game_millionaire_board").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_back_to_hub").performClick()
+        composeRule.waitForIdle()
+
+        // Memory game: clear search -> search -> card -> preview -> start
+        composeRule.onNodeWithTag("games_screen")
+            .performScrollToNode(hasTestTag("games_search_input"))
+        composeRule.onNodeWithTag("games_search_input").performTextClearance()
+        composeRule.onNodeWithTag("games_search_input").performTextInput("مطابقة")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("games_screen")
+            .performScrollToNode(hasTestTag("game_card_MEMORY_MATCH"))
+        composeRule.onNodeWithTag("game_card_MEMORY_MATCH").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("game_preview_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("games_active_screen")
+            .performScrollToNode(hasTestTag("game_memory_board"))
         composeRule.onNodeWithTag("game_memory_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("memory_card_0").performClick()
-
-        composeRule.onNodeWithTag("games_tab_MORPION").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("game_morpion_board").assertIsDisplayed()
-        composeRule.onNodeWithTag("morpion_cell_4").performClick()
         composeRule.waitForIdle()
         assertEquals(false, recordedWin)
     }
@@ -640,12 +662,12 @@ class RokhouExpansionMainNavTest {
         composeRule.onNodeWithText("RADIOS & CORAN FM").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_quran")
-        composeRule.onNodeWithText("CORAN NUMÉRIQUE").assertIsDisplayed()
+        composeRule.onNodeWithTag("quran_screen").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_ramadan")
-        composeRule.onNodeWithText("CALENDRIER RAMADAN").assertIsDisplayed()
+        composeRule.onNodeWithTag("ramadan_screen").assertIsDisplayed()
 
         openDrawerAndNavigate("drawer_nav_games")
-        composeRule.onNodeWithText("DIVERTISSEMENTS").assertIsDisplayed()
+        composeRule.onNodeWithTag("games_screen").assertIsDisplayed()
     }
 }
