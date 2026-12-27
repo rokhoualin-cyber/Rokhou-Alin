@@ -71,16 +71,18 @@ class RokhouAuditPhoneUiTest {
         composeRule.onNodeWithTag("home_wallpaper_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("wallpaper_item_ROYAL_CINEMA").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("wallpaper_preview_button").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("wallpaper_apply_button").performClick()
         composeRule.waitForIdle()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = UserPreferencesRepository(context)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { prefs.settingsFlow.first().backdropStyle == BackdropStyle.ROYAL_CINEMA }
+        }
         runBlocking {
-            kotlinx.coroutines.withTimeout(10_000) {
-                prefs.settingsFlow.first { it.backdropStyle == BackdropStyle.ROYAL_CINEMA }
-            }
             assertEquals(BackdropStyle.ROYAL_CINEMA, prefs.settingsFlow.first().backdropStyle)
         }
 
@@ -89,10 +91,10 @@ class RokhouAuditPhoneUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("wallpaper_reset_default_button").performClick()
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { prefs.settingsFlow.first().backdropStyle == BackdropStyle.ORIGINAL_DEFAULT }
+        }
         runBlocking {
-            kotlinx.coroutines.withTimeout(10_000) {
-                prefs.settingsFlow.first { it.backdropStyle == BackdropStyle.ORIGINAL_DEFAULT }
-            }
             assertEquals(BackdropStyle.ORIGINAL_DEFAULT, prefs.settingsFlow.first().backdropStyle)
         }
 
@@ -166,14 +168,16 @@ class RokhouAuditPhoneUiTest {
         composeRule.onNodeWithTag("settings_timeout_25").performClick()
         composeRule.waitForIdle()
 
-        runBlocking {
-            val s = kotlinx.coroutines.withTimeout(10_000) {
-                prefs.settingsFlow.first {
-                    it.language == AppLanguage.AR &&
-                        it.isLightIvoryTheme &&
-                        it.networkTimeoutSec == 25
-                }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking {
+                val s = prefs.settingsFlow.first()
+                s.language == AppLanguage.AR &&
+                    s.isLightIvoryTheme &&
+                    s.networkTimeoutSec == 25
             }
+        }
+        runBlocking {
+            val s = prefs.settingsFlow.first()
             assertEquals(AppLanguage.AR, s.language)
             assertTrue(s.isLightIvoryTheme)
             assertEquals(25, s.networkTimeoutSec)
