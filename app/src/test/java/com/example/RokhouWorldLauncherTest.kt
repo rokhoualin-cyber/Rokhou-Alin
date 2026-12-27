@@ -113,6 +113,7 @@ class RokhouWorldLauncherTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun apps_screen_renders_filters_and_invokes_launcher_actions() {
         var homeSettingsClicked = false
         var launchedPkg: String? = null
