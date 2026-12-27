@@ -223,15 +223,6 @@ class M3uParser(
                     )
                 }
                 val contentType = resp.header("Content-Type").orEmpty()
-                if (contentType.contains("text/html", ignoreCase = true)) {
-                    val msg = "Page HTML de connexion reçue au lieu d'une playlist M3U"
-                    return@executeM3uGetWithUaFallback M3uProbeResult(
-                        false,
-                        SubscriptionStatus.ERROR,
-                        msg,
-                        buildResponseTrace("M3U_PROBE", cleanUrl, resp, latencyMs, msg)
-                    )
-                }
                 val stream = resp.body?.byteStream()
                     ?: return@executeM3uGetWithUaFallback M3uProbeResult(
                         false,
@@ -376,9 +367,6 @@ class M3uParser(
                 throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
             val stream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             parseStream(subId, stream, limit, sourceUrl = cleanUrl)
         }
@@ -429,9 +417,6 @@ class M3uParser(
                 throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
             val rawStream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             val buffered = BufferedInputStream(rawStream, 32 * 1024)
             if (validateHeaderInline) {
