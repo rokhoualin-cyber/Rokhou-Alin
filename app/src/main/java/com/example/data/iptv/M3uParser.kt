@@ -367,9 +367,8 @@ class M3uParser(
                 throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
+            // Some providers mislabel valid M3U playlists as text/html. Validate the
+            // body signature during parsing instead of rejecting by MIME type alone.
             val stream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             parseStream(subId, stream, limit, sourceUrl = cleanUrl)
         }
@@ -420,9 +419,8 @@ class M3uParser(
                 throw IllegalStateException(errMsg)
             }
             if (resp.code == 204) throw IllegalStateException("Réponse M3U vide (HTTP 204)")
-            if (resp.header("Content-Type")?.contains("text/html", ignoreCase = true) == true) {
-                throw IllegalStateException("Page HTML de connexion reçue au lieu d'une playlist M3U")
-            }
+            // Some providers mislabel valid M3U playlists as text/html. The inline body
+            // validation below rejects real login/error pages while accepting valid M3U.
             val rawStream = resp.body?.byteStream() ?: throw IllegalStateException("Flux vide")
             val buffered = BufferedInputStream(rawStream, 32 * 1024)
             if (validateHeaderInline) {
