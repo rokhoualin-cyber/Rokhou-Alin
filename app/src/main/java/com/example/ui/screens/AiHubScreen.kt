@@ -707,7 +707,7 @@ private fun AiDoctorPane(
                                 Icon(
                                     imageVector = if (probe.ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
                                     contentDescription = null,
-                                    tint = if (probe.ok) Color(0xFF4ADE80) else Color(0xFFFBBF24),
+                                    tint = if (probe.ok) Color(0xFF58C7AD) else Color(0xFFF0B040),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -766,8 +766,8 @@ private fun AiDoctorPane(
                                     },
                                     contentDescription = null,
                                     tint = when (diag.severity) {
-                                        "OK" -> Color(0xFF4ADE80)
-                                        "CRITICAL" -> Color(0xFFFDA4AF)
+                                        "OK" -> Color(0xFF58C7AD)
+                                        "CRITICAL" -> Color(0xFFF5B28E)
                                         else -> SoftGold
                                     }
                                 )
@@ -809,7 +809,7 @@ private fun AiErrorBanner(message: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFBBF24))
+            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFF0B040))
             Text(text = message, style = MaterialTheme.typography.bodySmall, color = SilverCrisp)
         }
     }

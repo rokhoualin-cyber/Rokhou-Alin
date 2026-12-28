@@ -98,39 +98,60 @@ import com.example.ui.theme.SubtleGold
 
 @Composable
 fun RokhouGoldenCrownIcon(size: Dp = 24.dp, modifier: Modifier = Modifier) {
+    // Saffron Sky emblem: astrolabe ring + 8-point star cradling the R monogram with a play prism.
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
+        val c = Offset(w * 0.5f, h * 0.5f)
+        val r = w * 0.46f
         val gold = Brush.linearGradient(
-            colors = listOf(Color(0xFFFFE8B0), RoyalGold, RoyalGoldDeep),
+            colors = listOf(Color(0xFFFAE1B8), RoyalGold, Color(0xFFF3B059)),
             start = Offset(0f, 0f), end = Offset(w, h)
         )
+        val ring = Brush.linearGradient(
+            colors = listOf(Color(0xFF82C7B7), Color(0xFFECF0F5), RoyalGold),
+            start = Offset(0f, 0f), end = Offset(w, h)
+        )
+        // astrolabe outer ring
+        drawCircle(brush = ring, radius = r, center = c, style = Stroke(width = w * 0.07f))
+        // 8-point saffron star
+        val star = Path().apply {
+            for (i in 0 until 16) {
+                val angle = Math.PI * i / 8.0 - Math.PI / 2.0
+                val rad = if (i % 2 == 0) r * 0.92f else r * 0.40f
+                val x = c.x + (Math.cos(angle) * rad).toFloat()
+                val y = c.y + (Math.sin(angle) * rad).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        drawPath(star, brush = gold, alpha = 0.92f)
+        // night medallion
+        drawCircle(color = Color(0xFF0D162F), radius = r * 0.56f, center = c)
+        drawCircle(brush = ring, radius = r * 0.56f, center = c, style = Stroke(width = w * 0.045f))
+        // R monogram
+        val m = r * 0.82f
         val monogram = Path().apply {
-            moveTo(w * 0.78f, h * 0.12f)
-            lineTo(w * 0.32f, h * 0.12f)
-            quadraticTo(w * 0.12f, h * 0.12f, w * 0.12f, h * 0.32f)
-            lineTo(w * 0.12f, h * 0.88f)
-            lineTo(w * 0.30f, h * 0.88f)
-            lineTo(w * 0.30f, h * 0.36f)
-            quadraticTo(w * 0.30f, h * 0.29f, w * 0.39f, h * 0.29f)
-            lineTo(w * 0.65f, h * 0.29f)
-            quadraticTo(w * 0.76f, h * 0.29f, w * 0.76f, h * 0.42f)
-            quadraticTo(w * 0.76f, h * 0.54f, w * 0.63f, h * 0.54f)
-            lineTo(w * 0.43f, h * 0.54f)
-            lineTo(w * 0.76f, h * 0.88f)
-            lineTo(w * 0.96f, h * 0.88f)
-            lineTo(w * 0.68f, h * 0.62f)
-            quadraticTo(w * 0.93f, h * 0.58f, w * 0.93f, h * 0.41f)
-            quadraticTo(w * 0.93f, h * 0.12f, w * 0.78f, h * 0.12f)
+            moveTo(c.x - m * 0.34f, c.y + m * 0.42f)
+            lineTo(c.x - m * 0.34f, c.y - m * 0.42f)
+            lineTo(c.x + m * 0.06f, c.y - m * 0.42f)
+            quadraticTo(c.x + m * 0.40f, c.y - m * 0.42f, c.x + m * 0.40f, c.y - m * 0.13f)
+            quadraticTo(c.x + m * 0.40f, c.y + m * 0.10f, c.x + m * 0.10f, c.y + m * 0.13f)
+            lineTo(c.x - m * 0.08f, c.y + m * 0.13f)
+            lineTo(c.x + m * 0.42f, c.y + m * 0.42f)
+            lineTo(c.x + m * 0.14f, c.y + m * 0.42f)
+            lineTo(c.x - m * 0.20f, c.y + m * 0.10f)
+            lineTo(c.x - m * 0.34f, c.y + m * 0.02f)
             close()
         }
         drawPath(monogram, brush = gold)
+        // play prism inside the bowl
         drawPath(Path().apply {
-            moveTo(w * 0.40f, h * 0.37f)
-            lineTo(w * 0.61f, h * 0.43f)
-            lineTo(w * 0.40f, h * 0.49f)
+            moveTo(c.x - m * 0.14f, c.y - m * 0.30f)
+            lineTo(c.x + m * 0.12f, c.y - m * 0.16f)
+            lineTo(c.x - m * 0.14f, c.y - m * 0.02f)
             close()
-        }, color = Color(0xFF071321))
+        }, color = Color(0xFF82C7B7))
     }
 }
 
@@ -161,7 +182,7 @@ fun RokhouRoyalLogo(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_rokhou_3d_r_mark),
-                contentDescription = "ROKHOU 3D Emblem",
+                contentDescription = "ROKHOU Saffron Sky Emblem",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(emblemSize)
             )
@@ -176,11 +197,11 @@ fun RokhouRoyalLogo(
                 )
                 if (showSubtitle) {
                     Text(
-                        text = "GOLDEN EDITION",
+                        text = "SAFFRON SKY",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.6.sp,
-                        color = Color(0xFFDDC89A).copy(alpha = 0.88f),
+                        color = Color(0xFFFAE1B8).copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -205,14 +226,14 @@ fun RokhouRoyalLogo(
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    Color(0xFF1A2235),
-                                    if (aiFocused) RoyalGold.copy(alpha = 0.45f) else Color(0xFF0E1626)
+                                    Color(0xFF132043),
+                                    if (aiFocused) RoyalGold.copy(alpha = 0.45f) else Color(0xFF0E1832)
                                 )
                             )
                         )
                         .border(
                             width = if (aiFocused) 1.5.dp else 1.dp,
-                            color = if (hasAiAlert) Color(0xFFFFB74D) else RoyalGold.copy(alpha = 0.72f),
+                            color = if (hasAiAlert) Color(0xFFF4BD68) else RoyalGold.copy(alpha = 0.72f),
                             shape = RoundedCornerShape(10.dp)
                         )
                 ) {
@@ -221,7 +242,7 @@ fun RokhouRoyalLogo(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
-                        color = if (aiFocused) Color(0xFFFFF3C4) else SubtleGold
+                        color = if (aiFocused) Color(0xFFFBE8C6) else SubtleGold
                     )
                 }
             }
@@ -423,20 +444,20 @@ fun StreamingPlatformBadgeIcon(
     modifier: Modifier = Modifier
 ) {
     val (bgColor, accentColor, monogram) = when (platformId) {
-        "netflix" -> Triple(Color(0xFF1A0709), Color(0xFFE50914), "N")
-        "prime_video" -> Triple(Color(0xFF0A141E), Color(0xFF00A8E1), "PV")
-        "disney_plus" -> Triple(Color(0xFF0D1422), Color(0xFF63D2FF), "D+")
-        "shahid" -> Triple(Color(0xFF042620), Color(0xFF00C896), "SH")
-        "starzplay" -> Triple(Color(0xFF281904), Color(0xFFF5A623), "SP")
-        "osn_plus" -> Triple(Color(0xFF1C0C3A), Color(0xFF8B5CF6), "O+")
-        "tod" -> Triple(Color(0xFF120A2D), Color(0xFF34F5D5), "TOD")
-        "max" -> Triple(Color(0xFF0D111C), Color(0xFF8AA8FF), "MAX")
-        "apple_tv" -> Triple(Color(0xFF141720), SilverCrisp, "TV+")
-        "paramount_plus" -> Triple(Color(0xFF101824), SilverText, "P+")
-        "hulu" -> Triple(Color(0xFF0A1C16), Color(0xFF1CE783), "h")
-        "peacock" -> Triple(Color(0xFF151820), SubtleGold, "PK")
-        "crunchyroll" -> Triple(Color(0xFF221108), Color(0xFFF47521), "CR")
-        "youtube" -> Triple(Color(0xFF22080A), Color(0xFFFF0033), "YT")
+        "netflix" -> Triple(Color(0xFF0E1321), Color(0xFFE66418), "N")
+        "prime_video" -> Triple(Color(0xFF0F1524), Color(0xFF184BC1), "PV")
+        "disney_plus" -> Triple(Color(0xFF0D162F), Color(0xFFA5C7E9), "D+")
+        "shahid" -> Triple(Color(0xFF0F1524), Color(0xFF26A285), "SH")
+        "starzplay" -> Triple(Color(0xFF3B2709), Color(0xFFEBA83E), "SP")
+        "osn_plus" -> Triple(Color(0xFF131A35), Color(0xFF6480DD), "O+")
+        "tod" -> Triple(Color(0xFF0F1934), Color(0xFF4FE2D4), "TOD")
+        "max" -> Triple(Color(0xFF0F1524), Color(0xFFA5C7E9), "MAX")
+        "apple_tv" -> Triple(Color(0xFF4F6687), SilverCrisp, "TV+")
+        "paramount_plus" -> Triple(Color(0xFF0E1832), SilverText, "P+")
+        "hulu" -> Triple(Color(0xFF0F1524), Color(0xFF35C9A6), "h")
+        "peacock" -> Triple(Color(0xFF4F6687), SubtleGold, "PK")
+        "crunchyroll" -> Triple(Color(0xFF0F1524), Color(0xFFEA9E3C), "CR")
+        "youtube" -> Triple(Color(0xFF0F1524), Color(0xFFEC671A), "YT")
         else -> Triple(CinemaSurfaceElevated, SilverCrisp, "TV")
     }
     Box(

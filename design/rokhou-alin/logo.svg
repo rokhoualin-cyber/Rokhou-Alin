@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16337A"/><stop offset=".5" stop-color="#0B1B40"/><stop offset="1" stop-color="#050B1A"/></linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".32" r=".68"><stop offset="0" stop-color="#F2B33D" stop-opacity=".38"/><stop offset=".5" stop-color="#FF8A3D" stop-opacity=".12"/><stop offset="1" stop-color="#FF8A3D" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow2" cx=".15" cy=".9" r=".6"><stop offset="0" stop-color="#7FD8C4" stop-opacity=".30"/><stop offset="1" stop-color="#7FD8C4" stop-opacity="0"/></radialGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2B33D"/><stop offset=".5" stop-color="#FF8A3D"/><stop offset="1" stop-color="#7FD8C4"/></linearGradient>
+  <clipPath id="clip"><rect x="16" y="16" width="480" height="480" rx="116"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+  <rect x="16" y="16" width="480" height="480" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" fill="url(#glow)"/>
+  <rect x="16" y="16" width="480" height="480" fill="url(#glow2)"/>
+  <!-- astrolabe rings sweeping into background -->
+  <g fill="none" stroke="#EAF1F6" opacity=".18">
+    <ellipse cx="360" cy="120" rx="220" ry="90" stroke-width="1.6" transform="rotate(-24 360 120)"/>
+    <ellipse cx="360" cy="120" rx="170" ry="64" stroke-width="1.2" transform="rotate(-24 360 120)"/>
+    <ellipse cx="130" cy="440" rx="200" ry="70" stroke-width="1.4" transform="rotate(-18 130 440)"/>
+  </g>
+  <!-- desert arches along bottom -->
+  <path d="M16 440 L52 440 L52 404 Q76 372 100 404 L100 440 L188 440 L188 392 Q232 340 276 392 L276 440 L412 440 L412 398 Q438 366 464 398 L464 440 L496 440 L496 512 L16 512 Z" fill="#040917" opacity=".55"/>
+  <path d="M188 392 Q232 340 276 392" fill="none" stroke="#F2B33D" stroke-width="3" opacity=".85"/>
+  <path d="M52 404 Q76 372 100 404 M412 398 Q438 366 464 398" fill="none" stroke="#7FD8C4" stroke-width="2.4" opacity=".8"/>
+  <circle cx="232" cy="380" r="26" fill="#F2B33D" opacity=".22"/>
+  <circle cx="50" cy="70" r="1.4" fill="#EAF1F6" opacity=".65"/><circle cx="102" cy="96" r="2.4" fill="#FFE3A6" opacity=".65"/><circle cx="154" cy="122" r="1.4" fill="#EAF1F6" opacity=".65"/><circle cx="206" cy="70" r="2.4" fill="#FFE3A6" opacity=".65"/><circle cx="258" cy="96" r="1.4" fill="#EAF1F6" opacity=".65"/><circle cx="310" cy="122" r="2.4" fill="#FFE3A6" opacity=".65"/><circle cx="362" cy="70" r="1.4" fill="#EAF1F6" opacity=".65"/><circle cx="414" cy="96" r="2.4" fill="#FFE3A6" opacity=".65"/><circle cx="466" cy="122" r="1.4" fill="#EAF1F6" opacity=".65"/>
+  <g transform="translate(256 238) scale(2.02)">
+  <defs>
+    <linearGradient id="rkSaff" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE3A6"/><stop offset=".5" stop-color="#F2B33D"/><stop offset="1" stop-color="#FF8A3D"/></linearGradient>
+    <linearGradient id="rkRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7FD8C4"/><stop offset=".55" stop-color="#EAF1F6"/><stop offset="1" stop-color="#F2B33D"/></linearGradient>
+    <linearGradient id="rkR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3D6"/><stop offset=".55" stop-color="#FFE3A6"/><stop offset="1" stop-color="#F2B33D"/></linearGradient>
+  </defs>
+  <!-- astrolabe outer rings -->
+  <circle r="58" fill="none" stroke="url(#rkRing)" stroke-width="3.2"/>
+  <circle r="50" fill="none" stroke="#7FD8C4" stroke-width="1.3" opacity=".7"/>
+  <line x1="51.00" y1="0.00" x2="58.00" y2="0.00" stroke="#FFE3A6" stroke-width="3" stroke-linecap="round" opacity="1"/><line x1="52.16" y1="13.98" x2="56.02" y2="15.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="46.77" y1="27.00" x2="50.23" y2="29.00" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="38.18" y1="38.18" x2="41.01" y2="41.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="27.00" y1="46.77" x2="29.00" y2="50.23" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="13.98" y1="52.16" x2="15.01" y2="56.02" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="0.00" y1="51.00" x2="0.00" y2="58.00" stroke="#FFE3A6" stroke-width="3" stroke-linecap="round" opacity="1"/><line x1="-13.98" y1="52.16" x2="-15.01" y2="56.02" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-27.00" y1="46.77" x2="-29.00" y2="50.23" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-38.18" y1="38.18" x2="-41.01" y2="41.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-46.77" y1="27.00" x2="-50.23" y2="29.00" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-52.16" y1="13.98" x2="-56.02" y2="15.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-51.00" y1="0.00" x2="-58.00" y2="0.00" stroke="#FFE3A6" stroke-width="3" stroke-linecap="round" opacity="1"/><line x1="-52.16" y1="-13.98" x2="-56.02" y2="-15.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-46.77" y1="-27.00" x2="-50.23" y2="-29.00" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-38.18" y1="-38.18" x2="-41.01" y2="-41.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-27.00" y1="-46.77" x2="-29.00" y2="-50.23" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-13.98" y1="-52.16" x2="-15.01" y2="-56.02" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="-0.00" y1="-51.00" x2="-0.00" y2="-58.00" stroke="#FFE3A6" stroke-width="3" stroke-linecap="round" opacity="1"/><line x1="13.98" y1="-52.16" x2="15.01" y2="-56.02" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="27.00" y1="-46.77" x2="29.00" y2="-50.23" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="38.18" y1="-38.18" x2="41.01" y2="-41.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="46.77" y1="-27.00" x2="50.23" y2="-29.00" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/><line x1="52.16" y1="-13.98" x2="56.02" y2="-15.01" stroke="#EAF1F6" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+  <!-- 8-point astrolabe star -->
+  <polygon points="0.00,-47.00 7.27,-19.55 31.82,-33.82 17.55,-9.27 45.00,-2.00 17.55,5.27 31.82,29.82 7.27,15.55 0.00,43.00 -7.27,15.55 -31.82,29.82 -17.55,5.27 -45.00,-2.00 -17.55,-9.27 -31.82,-33.82 -7.27,-19.55" fill="#F2B33D" opacity=".24"/>
+  <polygon points="0.00,-47.00 7.27,-19.55 31.82,-33.82 17.55,-9.27 45.00,-2.00 17.55,5.27 31.82,29.82 7.27,15.55 0.00,43.00 -7.27,15.55 -31.82,29.82 -17.55,5.27 -45.00,-2.00 -17.55,-9.27 -31.82,-33.82 -7.27,-19.55" fill="none" stroke="#FFE3A6" stroke-width="1.8" opacity=".9"/>
+  <polygon points="31.82,-33.82 19.00,-2.00 31.82,29.82 0.00,17.00 -31.82,29.82 -19.00,-2.00 -31.82,-33.82 -0.00,-21.00" fill="#7FD8C4" opacity=".35"/>
+  <!-- center medallion -->
+  <circle cx="0" cy="-2" r="30" fill="#081427" stroke="url(#rkSaff)" stroke-width="3"/>
+  <circle cx="0" cy="-2" r="24.5" fill="none" stroke="#7FD8C4" stroke-width="1.2" opacity=".65"/>
+  <!-- geometric R monogram -->
+  <g transform="translate(0 -2)">
+    <path d="M-13 -16 L2 -16 Q 15 -16 15 -5 Q 15 4 4 5 L15 17 L6 17 L-4 6 L-13 6 Z M-4 -8 L-4 -3 L1 -3 Q 6 -3 6 -5.5 Q 6 -8 1 -8 Z" fill="url(#rkR)" fill-rule="evenodd"/>
+    <!-- play triangle nested in the bowl -->
+    <path d="M-8 -9 L-8 -1 L-2 -5 Z" fill="#FF8A3D"/>
+  </g>
+  <!-- desert arch horizon accents -->
+  <path d="M-38 40 Q -30 30 -22 40 M22 40 Q 30 30 38 40" fill="none" stroke="#FFE3A6" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+  <circle cx="-50" cy="-34" r="2.6" fill="#7FD8C4"/>
+  <circle cx="50" cy="-34" r="2.6" fill="#FF8A3D"/>
+</g>
+</g>
+<rect x="16" y="16" width="480" height="480" rx="116" fill="none" stroke="url(#rim)" stroke-width="5"/>
+<rect x="30" y="30" width="452" height="452" rx="102" fill="none" stroke="#EAF1F6" stroke-width="1.2" opacity=".22"/>
+</svg>

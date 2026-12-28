@@ -160,7 +160,7 @@ fun RoyalBackdropLayer(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(IvoryWhite, Color(0xFFE7E1D3), Color(0xFFDCDDE3))
+                        listOf(IvoryWhite, Color(0xFFEBE3D6), Color(0xFFD3DAE5))
                     )
                 )
         ) {
@@ -190,7 +190,7 @@ fun RoyalBackdropLayer(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF102744))
+                    listOf(CinemaNoir, CinemaObsidian, Color(0xFF142146))
                 )
             )
     ) {
@@ -582,7 +582,7 @@ fun RoyalIntroOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF030710))
+                .background(Color(0xFF0A0F19))
                 .onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown) {
                         when (ev.nativeKeyEvent.keyCode) {
@@ -612,9 +612,9 @@ fun RoyalIntroOverlay(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0x331B1508),
-                                Color(0x99040812),
-                                Color(0xE002050B)
+                                Color(0x240A1428),
+                                Color(0x70081224),
+                                Color(0xCC050B1A)
                             )
                         )
                     )
@@ -639,7 +639,7 @@ fun RoyalIntroOverlay(
                                 Brush.radialGradient(
                                     colors = listOf(
                                         RoyalGold.copy(alpha = 0.28f),
-                                        Color(0x18D4A84B),
+                                        Color(0x18D2A75E),
                                         Color.Transparent
                                     )
                                 )
@@ -673,7 +673,7 @@ fun RoyalIntroOverlay(
                     Text(
                         text = "WORLD LAUNCHER",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF0DFB8),
+                        color = Color(0xFFEAF1F6),
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 6.sp,
                         textAlign = TextAlign.Center
@@ -684,7 +684,7 @@ fun RoyalIntroOverlay(
                     modifier = Modifier
                         .width(200.dp)
                         .height(2.dp)
-                        .background(Color(0x33D4AF37))
+                        .background(Color(0x44F2B33D))
                 ) {
                     Box(
                         modifier = Modifier
@@ -692,16 +692,16 @@ fun RoyalIntroOverlay(
                             .height(2.dp)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(Color(0xFFB38728), Color(0xFFFBF5B7), RoyalGold)
+                                    listOf(Color(0xFFC97F18), RoyalGold, Color(0xFF7FD8C4))
                                 )
                             )
                     )
                 }
 
                 Text(
-                    text = "GOLDEN EDITION",
+                    text = "SAFFRON SKY",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFCBB686),
+                    color = Color(0xFFFFE3A6),
                     letterSpacing = 4.sp,
                     textAlign = TextAlign.Center
                 )
@@ -751,7 +751,7 @@ fun RoyalGlassCard(
             .background(
                 if (isHighlighted) RoyalGradients.BloodAccentCard
                 else Brush.verticalGradient(
-                    listOf(Color(0x52172B43), Color(0x28101F32), Color.Transparent)
+                    listOf(Color(0x5215234A), Color(0x28111C3B), Color.Transparent)
                 )
             )
             .orbitingGoldenFocusGlow(
@@ -869,7 +869,7 @@ fun CinemaPosterCard(
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF071321),
+                        color = Color(0xFF0F1524),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -1002,7 +1002,7 @@ fun SportDirectArenaCard(
         Box(
             modifier = Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xE6071426), Color(0x68101F32), Color(0xD9071426))
+                    listOf(Color(0xE60D162E), Color(0x68111C3B), Color(0xD90D162E))
                 )
             )
         )
@@ -1016,11 +1016,11 @@ fun SportDirectArenaCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFFD98A)))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFF8D79F)))
                     Text(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFFE8B5),
+                        color = Color(0xFFFBE7C6),
                         fontWeight = FontWeight.Bold
                     )
                 }

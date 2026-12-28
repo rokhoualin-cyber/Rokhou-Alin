@@ -280,10 +280,10 @@ fun HomeScreen(
             CoreHubTile("MOVIES", strings.menuMovies, moviesSub, Icons.Default.Movie, SoftGold) {
                 onNavigateRubricKey("MOVIES")
             },
-            CoreHubTile("SERIES", strings.menuSeries, seriesSub, Icons.Default.Tv, Color(0xFFA78BFA)) {
+            CoreHubTile("SERIES", strings.menuSeries, seriesSub, Icons.Default.Tv, Color(0xFFA8C7E6)) {
                 onNavigateRubricKey("SERIES")
             },
-            CoreHubTile("SETTINGS", strings.menuSettings, settingsSub, Icons.Default.Settings, Color(0xFF5EEAD4)) {
+            CoreHubTile("SETTINGS", strings.menuSettings, settingsSub, Icons.Default.Settings, Color(0xFF72DDD3)) {
                 onNavigateSettings()
             }
         )
@@ -348,7 +348,7 @@ fun HomeScreen(
                             ) {
                                 BadgedBox(
                                     badge = {
-                                        Badge(containerColor = SubtleGold, contentColor = Color(0xFF0A0D14)) {
+                                        Badge(containerColor = SubtleGold, contentColor = Color(0xFF0D1220)) {
                                             Text(unreadCount.toString())
                                         }
                                     }
@@ -452,7 +452,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0x330F213B))
+                            .background(Color(0x33121E40))
                             .border(0.8.dp, if (isOnline) StatusEmerald.copy(alpha = 0.45f) else StatusAlert.copy(alpha = 0.55f), RoundedCornerShape(50))
                             .clickable(onClick = onNavigateSubscriptions)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -931,7 +931,7 @@ private fun HomeCoreHubCard(
                     if (isFocused) {
                         listOf(RoyalSurfaceElevated.copy(alpha = 0.94f), RokhouIconColors.GoldCore.copy(alpha = 0.16f))
                     } else {
-                        listOf(Color(0x9912233E), Color(0x660D182C))
+                        listOf(Color(0x99132044), Color(0x660F1935))
                     }
                 )
             )

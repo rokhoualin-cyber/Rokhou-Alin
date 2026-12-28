@@ -165,7 +165,7 @@ fun QuickControlCenterSheet(
     val context = LocalContext.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xF5070E1A),
+        containerColor = Color(0xF50E1321),
         contentColor = SilverCrisp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
@@ -421,7 +421,7 @@ fun StreamingPlatformInAppOverlay(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(brandTheme.bgTop.copy(alpha = 0.98f), Color(0xFA030711), brandTheme.bgBottom)
+                    listOf(brandTheme.bgTop.copy(alpha = 0.98f), Color(0xFA0B0F1A), brandTheme.bgBottom)
                 )
             )
             .onPreviewKeyEvent {
@@ -520,7 +520,7 @@ fun StreamingPlatformInAppOverlay(
                                     onDismiss()
                                     onNavigateSubscriptions()
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = SubtleGold, contentColor = Color(0xFF0A0D14)),
+                                colors = ButtonDefaults.buttonColors(containerColor = SubtleGold, contentColor = Color(0xFF0D1220)),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.testTag("platform_overlay_go_subs")
                             ) {

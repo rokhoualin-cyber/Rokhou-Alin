@@ -122,12 +122,12 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val IslamicMidnight = Color(0xFF061614)
-private val IslamicEmeraldDeep = Color(0xFF0C2B25)
-private val IslamicEmerald = Color(0xFF134E43)
-private val IslamicTealGlow = Color(0xFF2CB598)
-private val IslamicGold = Color(0xFFE5C170)
-private val IslamicParchment = Color(0xFFF6F1E3)
+private val IslamicMidnight = Color(0xFF0C121E)
+private val IslamicEmeraldDeep = Color(0xFF38948B)
+private val IslamicEmerald = Color(0xFF34988E)
+private val IslamicTealGlow = Color(0xFF3FA08A)
+private val IslamicGold = Color(0xFFE2BF82)
+private val IslamicParchment = Color(0xFFEFE5D2)
 
 enum class QuranSectionTab(val labelAr: String) {
     MUSHAF("المصحف"),

@@ -449,7 +449,7 @@ fun LiveTvScreen(
                             .weight(0.46f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF0A0F1F).copy(alpha = 0.52f))
+                            .background(Color(0xFF0F1524).copy(alpha = 0.52f))
                             .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -682,7 +682,7 @@ private fun BouquetsHorizontalStrip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0A0F1F).copy(alpha = 0.68f))
+            .background(Color(0xFF0F1524).copy(alpha = 0.68f))
             .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 6.dp)
     ) {
         LazyRow(
@@ -768,7 +768,7 @@ private fun VerticalChannelRow(
                     when {
                         isFocused -> RokhouIconColors.GoldCore.copy(alpha = 0.14f)
                         isPlaying -> RokhouIconColors.SelectedDeep.copy(alpha = 0.20f)
-                        else -> Color(0xFF0A1020).copy(alpha = 0.22f)
+                        else -> Color(0xFF0F1524).copy(alpha = 0.22f)
                     }
                 )
                 .orbitingGoldenFocusGlow(
@@ -912,7 +912,7 @@ private fun LivePhoneCompactInfoBar(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A1020).copy(alpha = 0.56f))
+            .background(Color(0xFF0F1524).copy(alpha = 0.56f))
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(

@@ -359,7 +359,7 @@ fun CinematicScreensaverOverlay(
             raw.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale(language.code)) else it.toString() }
         }
         val clockSize = if (isCompactWidth) 68.sp else 104.sp
-        val textShadow = Shadow(color = Color(0xCC040914), offset = Offset(0f, 4f), blurRadius = 18f)
+        val textShadow = Shadow(color = Color(0xCC0B101C), offset = Offset(0f, 4f), blurRadius = 18f)
 
         // Vibrant deep-sapphire fallback gradient only while the very first JPEG decodes (<100ms).
         Box(
@@ -367,7 +367,7 @@ fun CinematicScreensaverOverlay(
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(Color(0xFF0B1F4A), Color(0xFF132D63), Color(0xFF1C2754))
+                        colors = listOf(Color(0xFF142247), Color(0xFF162D65), Color(0xFF1F315C))
                     )
                 )
         ) {
@@ -396,10 +396,10 @@ fun CinematicScreensaverOverlay(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color(0x45050B18),
-                                0.38f to Color(0x18050B18),
-                                0.68f to Color(0x48050B18),
-                                1.0f to Color(0xA8040812)
+                                0.0f to Color(0x450D121F),
+                                0.38f to Color(0x180D121F),
+                                0.68f to Color(0x480D121F),
+                                1.0f to Color(0xA80B101B)
                             )
                         )
                     )
@@ -444,7 +444,7 @@ fun CinematicScreensaverOverlay(
                         color = SilverCrisp.copy(alpha = 0.92f),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0x55081124))
+                            .background(Color(0x550D152D))
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -492,7 +492,7 @@ fun CinematicScreensaverOverlay(
                         fontWeight = FontWeight.Normal,
                         shadow = textShadow
                     ),
-                    color = Color(0xFFF6E7B8),
+                    color = Color(0xFFF5E4C6),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("screensaver_date_text")
                 )

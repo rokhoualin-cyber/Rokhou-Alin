@@ -1038,7 +1038,7 @@ fun SettingsScreen(
                                 )
                             }
                             updateInstallState.errorMessage?.let { err ->
-                                Text(err, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), style = MaterialTheme.typography.bodySmall)
+                                Text(err, color = androidx.compose.ui.graphics.Color(0xFFF7A67E), style = MaterialTheme.typography.bodySmall)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 when {

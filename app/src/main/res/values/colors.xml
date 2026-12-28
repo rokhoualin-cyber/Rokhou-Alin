@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="royal_blue_primary">#FF173B8F</color>
-    <color name="royal_blue_canvas">#FF0E235C</color>
-    <color name="sky_blue_accent">#FF38BDF8</color>
-    <color name="royal_purple">#FF6D28D9</color>
-    <color name="silver_crisp">#FFF8FAFC</color>
-    <color name="soft_gold">#FFE6C567</color>
+    <color name="royal_blue_primary">#FF1E4FC2</color>
+    <color name="royal_blue_canvas">#FF050B1A</color>
+    <color name="sky_blue_accent">#FF7FC8F8</color>
+    <color name="royal_purple">#FF2C5FD6</color>
+    <color name="silver_crisp">#FFEAF1F6</color>
+    <color name="soft_gold">#FFF2B33D</color>
     <color name="white">#FFFFFFFF</color>
 </resources>
