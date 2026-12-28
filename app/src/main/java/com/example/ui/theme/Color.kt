@@ -6,27 +6,27 @@ import androidx.compose.ui.graphics.Color
 // ROKHOU ALIN — « Saffron Sky » (2026-12): Sapphire / Saffron / Tangerine / Seafoam / Cloud.
 // Legacy names are retained to avoid breaking existing screen APIs and tests.
 
-val RoyalBlue = Color(0xFF1E4FC2)
-val RoyalBlueDeep = Color(0xFF0B1C46)
-val RoyalBlueMid = Color(0xFF2C5FD6)
-val RoyalBlueSurface = Color(0xCC12295C)
-val RoyalBlueSurfaceLight = Color(0x991C3F86)
+val RoyalBlue = Color(0xFF123B78)
+val RoyalBlueDeep = Color(0xFF0A1E48)
+val RoyalBlueMid = Color(0xFF1D4F9C)
+val RoyalBlueSurface = Color(0xCC123B78)
+val RoyalBlueSurfaceLight = Color(0x991D4F9C)
 
 val RoyalBlood = RoyalBlue
 val RoyalBloodBright = Color(0xFFF2B33D)
 val RoyalBloodSubtle = Color(0x38F2B33D)
 
-val RoyalGold = Color(0xFFF2B33D)
-val RoyalGoldDeep = Color(0xFFC97F18)
-val RoyalGoldSubtle = Color(0x2EF2B33D)
+val RoyalGold = Color(0xFFFFD36A)
+val RoyalGoldDeep = Color(0xFFD9A53E)
+val RoyalGoldSubtle = Color(0x2EFFD36A)
 
-val IvoryWhite = Color(0xFFEAF1F6)
-val IvoryLightSurface = Color(0xFFF3F7FA)
-val IvoryMuted = Color(0xFFC9D6E6)
+val IvoryWhite = Color(0xFFF4F1E9)
+val IvoryLightSurface = Color(0xFFF8F5EE)
+val IvoryMuted = Color(0xFFD8D4CA)
 
-val BlueSilver = Color(0xFFA8BDD8)
-val BlueSilverBorder = Color(0x4DA8BDD8)
-val BlueSilverSubtle = Color(0x1FA8BDD8)
+val BlueSilver = Color(0xFFAEBBD0)
+val BlueSilverBorder = Color(0x4DAEBBD0)
+val BlueSilverSubtle = Color(0x1FAEBBD0)
 
 val CinemaNoir = Color(0xFF050B1A)
 val CinemaObsidian = Color(0xFF081427)
@@ -45,7 +45,7 @@ val SilverMuted = Color(0xFF93A3BA)
 val SilverBorder = Color(0x35D5DEEA)
 val SilverSurfaceSubtle = Color(0x14D5DEEA)
 
-val SubtleGold = Color(0xFFF2B33D)
+val SubtleGold = RoyalGold
 
 val StatusEmerald = Color(0xFF2EC4A0)
 val StatusAmber = Color(0xFFF2B33D)
