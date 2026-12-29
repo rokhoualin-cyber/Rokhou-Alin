@@ -6,6 +6,7 @@ import com.example.data.iptv.StalkerClient
 import com.example.data.iptv.optCleanString
 import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionType
+import com.example.data.iptv.detectSubscriptionText
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -252,28 +253,74 @@ class QrTransferServer(
                 JSONObject(map)
             }
             if (!tokensEqualConstantTime(json.optCleanString("token"), expectedToken)) return null
-            val typeStr = json.optCleanString("type", "XTREAM").uppercase()
-            val type = SubscriptionType.fromStringOrNull(typeStr) ?: return null
-            val serverUrl = sanitizeIptvCredential(json.optCleanString("serverUrl"))
-            val parsedUrl = serverUrl.toHttpUrlOrNull()
-            if (parsedUrl == null || parsedUrl.host.isBlank() || (parsedUrl.scheme != "http" && parsedUrl.scheme != "https")) return null
-            val rawMac = sanitizeIptvCredential(json.optCleanString("macAddress"))
-            val stalker = StalkerClient()
-            if (type == SubscriptionType.STALKER && !stalker.isValidMacAddress(rawMac)) return null
             val showLive = json.optBooleanOrString("showLive", true)
             val showMovies = json.optBooleanOrString("showMovies", true)
             val showSeries = json.optBooleanOrString("showSeries", true)
-            QrTransferPayload(
-                name = json.optCleanString("name").trim().ifBlank { "Abonnement QR" },
-                type = type,
-                serverUrl = serverUrl,
-                username = sanitizeIptvCredential(json.optCleanString("username")),
-                password = sanitizeIptvCredential(json.optCleanString("password")),
-                macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac,
-                showLive = showLive,
-                showMovies = showMovies,
-                showSeries = showSeries
-            )
+            val stalker = StalkerClient()
+            val rawText = json.optCleanString("rawText").ifBlank { json.optCleanString("text") }
+            val declaredType = SubscriptionType.fromStringOrNull(json.optCleanString("type", "").uppercase())
+            val rawServer = sanitizeIptvCredential(json.optCleanString("serverUrl"))
+            val rawUser = sanitizeIptvCredential(json.optCleanString("username"))
+            val rawPass = sanitizeIptvCredential(json.optCleanString("password"))
+            val rawMac = sanitizeIptvCredential(json.optCleanString("macAddress"))
+            val declaredName = json.optCleanString("name").trim()
+
+            // Universal detection: covers links pasted from any app/provider (Xtream get.php /
+            // player_api.php / xtream://, M3U/M3U8, Stalker + MAC, JSON payloads, messages).
+            val combined = if (rawText.isNotBlank()) rawText else buildString {
+                append(rawServer)
+                if (rawUser.isNotBlank()) append("\nUsername: ").append(rawUser)
+                if (rawPass.isNotBlank()) append("\nPassword: ").append(rawPass)
+                if (rawMac.isNotBlank()) append("\nMAC: ").append(rawMac)
+                if (declaredName.isNotBlank()) append("\nName: ").append(declaredName)
+            }
+            val detected = if (combined.isNotBlank()) detectSubscriptionText(combined) else null
+
+            fun isComplete(type: SubscriptionType?, server: String, user: String, password: String, mac: String): Boolean {
+                val parsed = server.toHttpUrlOrNull() ?: return false
+                if (parsed.host.isBlank() || (parsed.scheme != "http" && parsed.scheme != "https")) return false
+                return when (type) {
+                    SubscriptionType.XTREAM -> user.isNotBlank() && password.isNotBlank()
+                    SubscriptionType.STALKER -> stalker.isValidMacAddress(mac)
+                    SubscriptionType.M3U, SubscriptionType.M3U8 -> true
+                    null -> false
+                }
+            }
+
+            val useDetected = detected != null && detected.serverUrl.isNotBlank() &&
+                !isComplete(declaredType, rawServer, rawUser, rawPass, rawMac)
+            // Prefer the universal parse when the declared fields are incomplete or point to a raw link.
+            if (useDetected && detected != null) {
+                val resolvedMac = if (detected.type == SubscriptionType.STALKER) stalker.normalizeMacAddress(detected.macAddress) else ""
+                QrTransferPayload(
+                    name = declaredName.ifBlank { detected.name }.ifBlank { "Abonnement QR" },
+                    type = detected.type,
+                    serverUrl = detected.serverUrl,
+                    username = detected.username,
+                    password = detected.password,
+                    macAddress = resolvedMac,
+                    showLive = showLive,
+                    showMovies = showMovies,
+                    showSeries = showSeries
+                )
+            } else {
+                val type = declaredType ?: return null
+                val serverUrl = rawServer
+                val parsedUrl = serverUrl.toHttpUrlOrNull()
+                if (parsedUrl == null || parsedUrl.host.isBlank() || (parsedUrl.scheme != "http" && parsedUrl.scheme != "https")) return null
+                if (type == SubscriptionType.STALKER && !stalker.isValidMacAddress(rawMac)) return null
+                QrTransferPayload(
+                    name = declaredName.ifBlank { "Abonnement QR" },
+                    type = type,
+                    serverUrl = serverUrl,
+                    username = rawUser,
+                    password = rawPass,
+                    macAddress = if (type == SubscriptionType.STALKER) stalker.normalizeMacAddress(rawMac) else rawMac,
+                    showLive = showLive,
+                    showMovies = showMovies,
+                    showSeries = showSeries
+                )
+            }
         } catch (_: Exception) {
             null
         }

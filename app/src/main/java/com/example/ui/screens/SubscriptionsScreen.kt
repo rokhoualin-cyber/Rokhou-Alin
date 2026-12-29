@@ -80,6 +80,7 @@ import com.example.data.iptv.extractXtreamCredentialsFromUrl
 import com.example.data.iptv.redactSensitiveCredentials
 import com.example.data.iptv.sanitizeIptvCredential
 import com.example.data.local.SubscriptionEntity
+import com.example.data.iptv.detectSubscriptionText
 import com.example.data.local.SubscriptionStatus
 import com.example.data.local.SubscriptionType
 import com.example.i18n.LocalStrings
@@ -764,8 +765,11 @@ private fun SubscriptionEditorSheet(
     }
 
     val initialUrl = sanitizeIptvCredential(prefillServerUrl?.takeIf { it.isNotBlank() } ?: (initial?.serverUrl ?: ""))
+    val detectedInitial = remember(initialUrl) {
+        if (initial == null) detectSubscriptionText(initialUrl) else null
+    }
     val detectedInitialType = remember(initialUrl) {
-        if (initial == null) detectTypeFromUrl(initialUrl) else null
+        if (initial == null) detectedInitial?.type ?: detectTypeFromUrl(initialUrl) else null
     }
     var selectedType by remember {
         mutableStateOf(
@@ -774,19 +778,25 @@ private fun SubscriptionEditorSheet(
                 ?: SubscriptionType.XTREAM
         )
     }
-    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var name by remember { mutableStateOf(initial?.name?.ifBlank { detectedInitial?.name.orEmpty() } ?: detectedInitial?.name.orEmpty()) }
     val extractedInitial = remember(initialUrl) { extractXtreamCredentialsFromUrl(initialUrl) }
-    var serverUrl by remember { mutableStateOf(initialUrl) }
+    var serverUrl by remember { mutableStateOf(detectedInitial?.serverUrl?.takeIf { it.isNotBlank() } ?: initialUrl) }
     var username by remember {
-        mutableStateOf(initial?.username?.takeIf { it.isNotBlank() } ?: extractedInitial?.first.orEmpty())
+        mutableStateOf(
+            initial?.username?.takeIf { it.isNotBlank() }
+                ?: detectedInitial?.username?.takeIf { it.isNotBlank() }
+                ?: extractedInitial?.first.orEmpty()
+        )
     }
     var password by remember {
         mutableStateOf(
             initial?.encryptedPassword?.let { CredentialVault.decrypt(it) }?.takeIf { it.isNotBlank() }
+                ?: detectedInitial?.password?.takeIf { it.isNotBlank() }
                 ?: extractedInitial?.second.orEmpty()
         )
     }
-    var macAddress by remember { mutableStateOf(initial?.macAddress ?: "") }
+    var macAddress by remember { mutableStateOf(initial?.macAddress?.takeIf { it.isNotBlank() } ?: detectedInitial?.macAddress.orEmpty()) }
+    var smartFeedback by remember { mutableStateOf<String?>(null) }
     var extraParams by remember { mutableStateOf(initial?.extraParamsJson ?: "") }
     var showPassword by remember { mutableStateOf(false) }
     var setDefault by remember { mutableStateOf(initial?.isDefault ?: true) }
@@ -796,8 +806,26 @@ private fun SubscriptionEditorSheet(
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }
 
-    fun applyServerUrlInput(raw: String) {
+    fun applyServerUrlInput(raw: String, autoDetect: Boolean = true) {
         val cleaned = sanitizeIptvCredential(raw)
+        if (autoDetect && cleaned.length > 12) {
+            val detected = detectSubscriptionText(cleaned)
+            if (detected != null && detected.serverUrl.isNotBlank()) {
+                serverUrl = detected.serverUrl
+                selectedType = detected.type
+                if (name.isBlank() && detected.name.isNotBlank()) name = detected.name
+                if (detected.username.isNotBlank()) username = detected.username
+                if (detected.password.isNotBlank()) password = detected.password
+                if (detected.macAddress.isNotBlank()) macAddress = detected.macAddress
+                smartFeedback = when (detected.type) {
+                    SubscriptionType.XTREAM -> if (detected.complete) "Abonnement Xtream détecté : champs remplis automatiquement." else "Informations Xtream incomplètes : vérifiez l'utilisateur et le mot de passe."
+                    SubscriptionType.STALKER -> if (detected.complete) "Portail Stalker détecté : adresse et MAC remplies." else "Portail Stalker détecté : ajoutez l'adresse MAC."
+                    SubscriptionType.M3U8 -> "Playlist M3U8 détectée : champ rempli automatiquement."
+                    else -> "Playlist M3U détectée : champ rempli automatiquement."
+                }
+                return
+            }
+        }
         serverUrl = cleaned
         if (initial == null) {
             detectTypeFromUrl(cleaned)?.let { selectedType = it }
@@ -873,16 +901,20 @@ private fun SubscriptionEditorSheet(
 
             OutlinedTextField(
                 value = serverUrl,
-                onValueChange = { applyServerUrlInput(it) },
+                onValueChange = { value ->
+                    smartFeedback = null
+                    applyServerUrlInput(value, autoDetect = value.length - serverUrl.length > 12 || value.contains('\n'))
+                },
                 label = {
                     Text(
                         when (selectedType) {
-                            SubscriptionType.XTREAM -> "Adresse du serveur (http://...)"
+                            SubscriptionType.XTREAM -> "Adresse du serveur ou lien Xtream (get.php, player_api.php, xtream://)"
                             SubscriptionType.STALKER -> "Adresse du portail Stalker"
                             else -> "URL M3U / M3U8"
                         }
                     )
                 },
+                supportingText = smartFeedback?.let { { Text(it, color = SkyBlueGlow) } },
                 shape = RoundedCornerShape(18.dp),
                 singleLine = true,
                 trailingIcon = {
@@ -896,7 +928,10 @@ private fun SubscriptionEditorSheet(
                             }
                         }
                         IconButton(
-                            onClick = { applyServerUrlInput(clipboard.getText()?.text.orEmpty()) },
+                            onClick = {
+                                smartFeedback = null
+                                applyServerUrlInput(clipboard.getText()?.text.orEmpty(), autoDetect = true)
+                            },
                             modifier = Modifier.testTag("sub_url_paste_btn")
                         ) {
                             Icon(Icons.Default.ContentPaste, contentDescription = "لصق", tint = SkyBlueGlow)
