@@ -88,7 +88,6 @@ class SubscriptionRepository(
 
     suspend fun migrateLegacySharedPreferencesIfNeeded() {
         if (legacyMigrationChecked) return
-        legacyMigrationChecked = true
         runCatching {
             val prefs = context.getSharedPreferences("rokhou_subscriptions", Context.MODE_PRIVATE)
             if (prefs.getBoolean("migrated_to_room", false)) return
@@ -97,11 +96,13 @@ class SubscriptionRepository(
                 ?: prefs.getString("items", null)
             if (rawJson.isNullOrBlank()) {
                 prefs.edit().putBoolean("migrated_to_room", true).apply()
+                legacyMigrationChecked = true
                 return
             }
             val arr = runCatching { JSONArray(rawJson) }.getOrNull()
             if (arr == null) {
                 prefs.edit().putBoolean("migrated_to_room", true).apply()
+                legacyMigrationChecked = true
                 return
             }
             val existingSubs = dao.getAllSubscriptionsOnce()
@@ -138,6 +139,7 @@ class SubscriptionRepository(
                 if (makeDefault) hasDefault = true
             }
             prefs.edit().putBoolean("migrated_to_room", true).apply()
+            legacyMigrationChecked = true
         }
     }
 
