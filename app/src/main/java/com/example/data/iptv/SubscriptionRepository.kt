@@ -90,7 +90,10 @@ class SubscriptionRepository(
         if (legacyMigrationChecked) return
         runCatching {
             val prefs = context.getSharedPreferences("rokhou_subscriptions", Context.MODE_PRIVATE)
-            if (prefs.getBoolean("migrated_to_room", false)) return
+            if (prefs.getBoolean("migrated_to_room", false)) {
+                legacyMigrationChecked = true
+                return
+            }
             val rawJson = prefs.getString("subscriptions", null)
                 ?: prefs.getString("subscriptions_json", null)
                 ?: prefs.getString("items", null)
