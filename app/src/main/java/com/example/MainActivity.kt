@@ -1309,6 +1309,7 @@ fun RokhouAppRoot(
                         playerCaptionState = playerCaptionState,
                         onTranslateCaption = viewModel::translatePlayerCaption,
                         onClearCaption = viewModel::clearPlayerCaption,
+                        onZapByNumber = { viewModel.zapChannelByNumber(it) },
                         onBack = {
                             viewModel.clearPlaybackHelp()
                             viewModel.clearPlayerCaption()

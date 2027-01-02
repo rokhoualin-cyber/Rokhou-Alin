@@ -85,6 +85,7 @@ import com.example.data.services.UpdateManager
 import com.example.data.services.WorldNewsItem
 import com.example.data.services.WorldStremioService
 import com.example.i18n.AppLanguage
+import com.example.player.ChannelNumberZap
 import com.example.player.PlaybackRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -728,6 +729,19 @@ class MainViewModel(
         if (idx < 0) return
         val target = list.getOrNull(idx + delta) ?: return
         playChannel(target)
+    }
+
+    /**
+     * TiviMate-style numeric zapping: channel numbers are 1-based positions in the active
+     * live list. Returns the resolved channel name, or null when the number is unknown.
+     */
+    fun zapChannelByNumber(channelNumber: Int): String? {
+        val list = channels.value
+        val index = ChannelNumberZap.resolveIndex(channelNumber.toString(), list.size) ?: return null
+        val target = list[index]
+        clearPlaybackHelp()
+        playChannel(target)
+        return target.name
     }
 
     fun playNextEpisode() {

@@ -101,7 +101,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.launch
 import com.example.data.prefs.AudioLangPref
 import com.example.data.prefs.SubtitleLangPref
 import com.example.data.prefs.VideoQualityPref
@@ -122,7 +126,7 @@ import com.example.ui.theme.SkyBlueGlow
 import com.example.ui.theme.SoftGold
 import kotlinx.coroutines.delay
 
-private enum class TrackSheetType { AUDIO, SUBTITLES, QUALITY, INFO, AI_TRANSLATE, SLEEP_TIMER }
+private enum class TrackSheetType { AUDIO, SUBTITLES, QUALITY, INFO, AI_TRANSLATE, SLEEP_TIMER, SPEED, ASPECT }
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -148,10 +152,17 @@ fun RokhouPlayerScreen(
     playerCaptionState: com.example.ai.AiLoadState<String> = com.example.ai.AiLoadState.Idle,
     onTranslateCaption: ((text: String, targetLang: String) -> Unit)? = null,
     onClearCaption: (() -> Unit)? = null,
+    onZapByNumber: ((channelNumber: Int) -> String?)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val scope = rememberCoroutineScope()
+    var playbackSpeed by remember(request.streamUrl) { mutableFloatStateOf(1f) }
+    var aspectMode by remember { mutableStateOf(VideoAspectMode.FIT) }
+    var zapBuffer by remember { mutableStateOf("") }
+    var zapFeedback by remember { mutableStateOf<String?>(null) }
+    var zapFeedbackIsError by remember { mutableStateOf(false) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isFullscreen by remember { mutableStateOf(false) }
@@ -199,6 +210,10 @@ fun RokhouPlayerScreen(
             .build().apply {
                 playWhenReady = true
             }
+    }
+
+    LaunchedEffect(playbackSpeed, exoPlayer) {
+        exoPlayer.setPlaybackSpeed(playbackSpeed)
     }
 
     LaunchedEffect(preferredQuality, preferredAudio, preferredSubtitle, exoPlayer) {
@@ -448,6 +463,35 @@ fun RokhouPlayerScreen(
                 // Never hijack D-pad navigation when a bottom sheet is open
                 if (activeSheet != null) return@onPreviewKeyEvent false
 
+                // TiviMate-style numeric zapping: type a channel number on the remote.
+                if (request.mediaType == "LIVE" && onZapByNumber != null) {
+                    val digit = zapDigitFromKeyCode(ev.nativeKeyEvent.keyCode)
+                    if (digit != null) {
+                        controlsVisible = false
+                        val updated = ChannelNumberZap.append(zapBuffer, digit)
+                        zapBuffer = updated
+                        zapFeedback = "Chaîne $updated"
+                        zapFeedbackIsError = false
+                        scope.launch {
+                            delay(1100L)
+                            if (zapBuffer == updated) {
+                                val number = ChannelNumberZap.parse(updated)
+                                val targetName = number?.let { onZapByNumber(it) }
+                                zapBuffer = ""
+                                if (targetName != null) {
+                                    zapFeedback = "▶ $targetName"
+                                } else {
+                                    zapFeedback = "Chaîne $updated introuvable"
+                                    zapFeedbackIsError = true
+                                }
+                                delay(1600L)
+                                if (zapBuffer.isEmpty()) zapFeedback = null
+                            }
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
+
                 when (ev.key) {
                     Key.MediaPlayPause -> {
                         controlsVisible = true
@@ -583,7 +627,10 @@ fun RokhouPlayerScreen(
                     )
                 }
             },
-            update = { view -> view.player = exoPlayer },
+            update = { view ->
+                view.player = exoPlayer
+                view.resizeMode = aspectMode.toResizeMode()
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -691,6 +738,49 @@ fun RokhouPlayerScreen(
             }
         }
 
+        // Numeric channel zapping feedback (visible even when controls are hidden)
+        zapFeedback?.let { feedback ->
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 28.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(RoyalBlueDeep.copy(alpha = 0.92f))
+                    .border(
+                        1.dp,
+                        if (zapFeedbackIsError) Color(0xFFFF6B81) else SoftGold,
+                        RoundedCornerShape(18.dp)
+                    )
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+                    .testTag("player_zap_overlay")
+            ) {
+                Text(
+                    feedback,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (zapFeedbackIsError) Color(0xFFFF6B81) else SoftGold,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (playbackSpeed != 1f || aspectMode != VideoAspectMode.FIT) {
+            Text(
+                buildString {
+                    if (playbackSpeed != 1f) append(PlaybackSpeedController.label(playbackSpeed))
+                    if (playbackSpeed != 1f && aspectMode != VideoAspectMode.FIT) append(" · ")
+                    if (aspectMode != VideoAspectMode.FIT) append(aspectMode.label)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = SoftGold,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 18.dp, end = 24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(RoyalBlueDeep.copy(alpha = 0.72f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("player_active_indicators")
+            )
+        }
+
         AnimatedVisibility(
             visible = controlsVisible,
             enter = fadeIn(),
@@ -791,6 +881,27 @@ fun RokhouPlayerScreen(
                         }
                         IconButton(onClick = { activeSheet = TrackSheetType.QUALITY }) {
                             Icon(Icons.Default.HighQuality, contentDescription = "Qualité", tint = SoftGold)
+                        }
+                        IconButton(
+                            onClick = { activeSheet = TrackSheetType.SPEED },
+                            modifier = Modifier.testTag("player_speed_button")
+                        ) {
+                            Text(
+                                PlaybackSpeedController.label(playbackSpeed),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (playbackSpeed == 1f) SilverCrisp else SoftGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        IconButton(
+                            onClick = { activeSheet = TrackSheetType.ASPECT },
+                            modifier = Modifier.testTag("player_aspect_button")
+                        ) {
+                            Text(
+                                if (aspectMode == VideoAspectMode.FIT) "▭" else "⛶",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (aspectMode == VideoAspectMode.FIT) SilverCrisp else SkyBlueBright
+                            )
                         }
                         IconButton(onClick = { activeSheet = TrackSheetType.INFO }) {
                             Icon(Icons.Default.Info, contentDescription = "Infos programme", tint = SilverCrisp)
@@ -1051,6 +1162,26 @@ fun RokhouPlayerScreen(
                     onDismiss = { activeSheet = null }
                 )
             }
+            TrackSheetType.SPEED -> {
+                PlayerSpeedSheet(
+                    currentSpeed = playbackSpeed,
+                    onSelectSpeed = { chosen ->
+                        playbackSpeed = PlaybackSpeedController.normalize(chosen)
+                        activeSheet = null
+                    },
+                    onDismiss = { activeSheet = null }
+                )
+            }
+            TrackSheetType.ASPECT -> {
+                PlayerAspectSheet(
+                    currentMode = aspectMode,
+                    onSelectMode = { chosen ->
+                        aspectMode = chosen
+                        activeSheet = null
+                    },
+                    onDismiss = { activeSheet = null }
+                )
+            }
             else -> {
                 TrackSelectorSheet(
                     type = activeSheet!!,
@@ -1157,6 +1288,99 @@ private fun PlayerAiTranslateSheet(
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSpeedSheet(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Vitesse de lecture", style = MaterialTheme.typography.titleLarge, color = SilverCrisp, fontWeight = FontWeight.Bold)
+            Text("Raccourci télécommande : ⏩ / ⏪ pendant la lecture.", style = MaterialTheme.typography.bodySmall, color = SilverText)
+            PlaybackSpeedController.options.forEach { speed ->
+                val selected = PlaybackSpeedController.normalize(currentSpeed) == speed
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) RoyalBluePrimary.copy(alpha = 0.22f) else Color.Transparent)
+                        .clickable { onSelectSpeed(speed) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        PlaybackSpeedController.label(speed),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) SoftGold else SilverCrisp,
+                        fontWeight = if (speed == 1f) FontWeight.Bold else FontWeight.Normal
+                    )
+                    if (selected) Text("✓", color = SoftGold, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerAspectSheet(
+    currentMode: VideoAspectMode,
+    onSelectMode: (VideoAspectMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Format d'image", style = MaterialTheme.typography.titleLarge, color = SilverCrisp, fontWeight = FontWeight.Bold)
+            Text("Choisissez comment adapter la vidéo à votre écran.", style = MaterialTheme.typography.bodySmall, color = SilverText)
+            VideoAspectMode.entries.forEach { mode ->
+                val selected = mode == currentMode
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) RoyalBluePrimary.copy(alpha = 0.22f) else Color.Transparent)
+                        .clickable { onSelectMode(mode) }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(mode.label, style = MaterialTheme.typography.bodyLarge, color = if (selected) SoftGold else SilverCrisp)
+                    if (selected) Text("✓", color = SoftGold, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+private fun zapDigitFromKeyCode(keyCode: Int): Char? = when (keyCode) {
+    AndroidKeyEvent.KEYCODE_0, AndroidKeyEvent.KEYCODE_NUMPAD_0 -> '0'
+    AndroidKeyEvent.KEYCODE_1, AndroidKeyEvent.KEYCODE_NUMPAD_1 -> '1'
+    AndroidKeyEvent.KEYCODE_2, AndroidKeyEvent.KEYCODE_NUMPAD_2 -> '2'
+    AndroidKeyEvent.KEYCODE_3, AndroidKeyEvent.KEYCODE_NUMPAD_3 -> '3'
+    AndroidKeyEvent.KEYCODE_4, AndroidKeyEvent.KEYCODE_NUMPAD_4 -> '4'
+    AndroidKeyEvent.KEYCODE_5, AndroidKeyEvent.KEYCODE_NUMPAD_5 -> '5'
+    AndroidKeyEvent.KEYCODE_6, AndroidKeyEvent.KEYCODE_NUMPAD_6 -> '6'
+    AndroidKeyEvent.KEYCODE_7, AndroidKeyEvent.KEYCODE_NUMPAD_7 -> '7'
+    AndroidKeyEvent.KEYCODE_8, AndroidKeyEvent.KEYCODE_NUMPAD_8 -> '8'
+    AndroidKeyEvent.KEYCODE_9, AndroidKeyEvent.KEYCODE_NUMPAD_9 -> '9'
+    else -> null
+}
+
+private fun VideoAspectMode.toResizeMode(): Int = when (this) {
+    VideoAspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    VideoAspectMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    VideoAspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+}
+
 private fun PlayerSleepTimerSheet(
     remainingMinutes: Int,
     onSelectMinutes: (Int) -> Unit,
