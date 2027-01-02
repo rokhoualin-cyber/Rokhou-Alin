@@ -1288,8 +1288,6 @@ private fun PlayerAiTranslateSheet(
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun PlayerSpeedSheet(
     currentSpeed: Float,
     onSelectSpeed: (Float) -> Unit,
@@ -1381,6 +1379,8 @@ private fun VideoAspectMode.toResizeMode(): Int = when (this) {
     VideoAspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
 }
 
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun PlayerSleepTimerSheet(
     remainingMinutes: Int,
     onSelectMinutes: (Int) -> Unit,
